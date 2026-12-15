@@ -33,10 +33,13 @@ targets:
   Prism27Tests:
     type: bundle.unit-test
     platform: iOS
+    # Host-less logic tests: LyricParser.swift is compiled directly into the
+    # test bundle and the target has no dependency on the app, so no
+    # TEST_HOST is generated (Xcode 27's test-host resolution was failing
+    # the hosted arrangement during scheme planning).
     sources:
-      - Tests
-    dependencies:
-      - target: Prism27
+      - path: Tests
+      - path: Sources/LyricParser.swift
     settings:
       base:
         IPHONEOS_DEPLOYMENT_TARGET: "15.0"

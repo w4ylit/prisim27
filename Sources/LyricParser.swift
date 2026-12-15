@@ -1,5 +1,15 @@
 import Foundation
 
+/// One line of lyrics. Lives here (not in MusicEngine) so the test target
+/// can compile this file directly as a host-less logic test.
+struct LyricLine: Identifiable, Equatable {
+    let id = UUID()
+    let time: TimeInterval
+    let text: String
+    /// False for plain (untimed) lyrics: never highlighted, never seeks.
+    var isTimed: Bool = true
+}
+
 /// Pure lyric-format helpers. Kept free of UIKit/player dependencies so the
 /// tricky parsing and timing logic can be unit tested.
 enum LyricParser {

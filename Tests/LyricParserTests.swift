@@ -1,6 +1,7 @@
 import XCTest
-@testable import Prism27
 
+// LyricParser.swift and LyricLine are compiled directly into this target
+// (host-less logic tests) — no @testable import of the app needed.
 final class LyricParserTests: XCTestCase {
 
     // MARK: - LRC parsing

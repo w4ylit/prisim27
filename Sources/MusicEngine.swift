@@ -36,14 +36,6 @@ struct MediaGroup: Identifiable, Hashable {
     var artworkTrack: TrackItem? { return tracks.first }
 }
 
-struct LyricLine: Identifiable, Equatable {
-    let id = UUID()
-    let time: TimeInterval
-    let text: String
-    /// False for plain (untimed) lyrics: never highlighted, never seeks.
-    var isTimed: Bool = true
-}
-
 class MusicEngine: ObservableObject {
     @Published var isAuthorized = false
     @Published var permissionDenied = false
