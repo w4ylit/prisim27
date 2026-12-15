@@ -52,6 +52,14 @@ xcodebuild test -project Prism27.xcodeproj -scheme Prism27 -destination 'platfor
 
 CI runs the test suite on every push and pull request, and publishes the unsigned IPA only after tests pass.
 
+## Alternative CI: Codemagic
+
+If GitHub's macOS runners are unavailable (they have recurring capacity outages), the repo also ships a [`codemagic.yaml`](codemagic.yaml) that runs the exact same pipeline on Codemagic's free cloud Macs:
+
+1. Sign up at [codemagic.io](https://codemagic.io) with GitHub — free plan includes 500 macOS minutes per month.
+2. Add the `w4ylit/prisim27` repository; Codemagic detects `codemagic.yaml` automatically.
+3. Start the **Build Prism 27 IPA** workflow (runs on every push). Download `Prism27.ipa` from the build page's **Artifacts** section — straight to your phone's browser if you like.
+
 ## License
 
 [MIT](LICENSE)
