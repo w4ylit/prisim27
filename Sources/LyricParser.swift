@@ -1,0 +1,74 @@
+import Foundation
+
+/// Pure lyric-format helpers. Kept free of UIKit/player dependencies so the
+/// tricky parsing and timing logic can be unit tested.
+enum LyricParser {
+
+    /// Parses LRC text into lyric lines sorted by time.
+    ///
+    /// Handles multiple timestamps per line (`[00:10.00][00:40.00]Chorus`),
+    /// comma decimal separators (`[00:03,50]`), and skips metadata tags
+    /// (`[ar:...]`, `[ti:...]`) as well as lines without text.
+    static func parseLRC(_ lrc: String) -> Array<LyricLine> {
+        var out = Array<LyricLine>()
+        for raw in lrc.components(separatedBy: .newlines) {
+            var rest = Substring(raw)
+            var times = Array<TimeInterval>()
+            while rest.first == "[" {
+                guard let close = rest.firstIndex(of: "]") else { break }
+                let tag = String(rest[rest.index(after: rest.startIndex)..<close])
+                guard let time = timestamp(tag) else { break }
+                times.append(time)
+                rest = rest[rest.index(after: close)...]
+            }
+            guard !times.isEmpty else { continue }
+            let text = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            for time in times {
+                out.append(LyricLine(time: time, text: text))
+            }
+        }
+        return out.sorted { $0.time < $1.time }
+    }
+
+    /// Converts plain (untimed) lyrics into lines that are never highlighted
+    /// and never seek when tapped.
+    static func plainLines(_ plain: String) -> Array<LyricLine> {
+        return plain
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .map { LyricLine(time: 0, text: $0, isTimed: false) }
+    }
+
+    /// Index of the active lyric line at `time`, or nil (e.g. before the
+    /// first line, or for untimed plain lyrics).
+    static func activeIndex(lyrics: Array<LyricLine>, time: TimeInterval) -> Int? {
+        var match: Int? = nil
+        for (i, line) in lyrics.enumerated() {
+            if !line.isTimed { continue }
+            if time >= line.time { match = i } else { break }
+        }
+        return match
+    }
+
+    /// Parses an LRC timestamp tag (`mm:ss`, `mm:ss.xx`, `mm:ss,xx`).
+    static func timestamp(_ tag: String) -> TimeInterval? {
+        let parts = tag.split(separator: ":")
+        guard parts.count == 2, let minutes = Double(String(parts[0])) else { return nil }
+        let secondsPart = String(parts[1]).replacingOccurrences(of: ",", with: ".")
+        guard let seconds = Double(secondsPart) else { return nil }
+        guard minutes >= 0, seconds >= 0 else { return nil }
+        return minutes * 60 + seconds
+    }
+
+    /// Strips common suffixes so lyric lookup matches more reliably, e.g.
+    /// "Song (feat. Someone)" / "Song (ft. Someone)" / "Song [Remix]" → "Song".
+    static func cleanedTitle(_ title: String) -> String {
+        var clean = title
+        if let r = clean.range(of: " (feat.", options: .caseInsensitive) { clean = String(clean[..<r.lowerBound]) }
+        if let r = clean.range(of: " (ft.", options: .caseInsensitive) { clean = String(clean[..<r.lowerBound]) }
+        if let r = clean.range(of: " [", options: .caseInsensitive) { clean = String(clean[..<r.lowerBound]) }
+        return clean.trimmingCharacters(in: .whitespaces)
+    }
+}

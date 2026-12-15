@@ -11,7 +11,7 @@ targets:
       - Sources
       - Assets.xcassets
     info:
-      path: Sources/Info.plist
+      path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Prism 27
         UILaunchScreen: {}
@@ -23,6 +23,25 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.custom.prism27
         IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets:
+        - Prism27Tests
+  Prism27Tests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - Tests
+    dependencies:
+      - target: Prism27
+    settings:
+      base:
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
