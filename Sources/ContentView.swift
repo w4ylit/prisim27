@@ -26,9 +26,15 @@ struct ContentView: View {
     @State private var query = ""
     @State private var showPlayer = false
     @State private var showSettings = false
-    @AppStorage(AppearanceSettings.amoledKey) private var amoled = false
     @State private var activePage: LibraryPage?
     @State private var selectedGroup: MediaGroup?
+
+    @AppStorage(AppearanceSettings.appThemeKey)
+    private var appThemeRaw = AppThemeMode.dark.rawValue
+    @AppStorage(AppearanceSettings.amoledKey)
+    private var amoled = false
+
+    private var theme: AppTheme { .current(appThemeRaw, amoled: amoled) }
 
     var filtered: Array<TrackItem> {
         query.isEmpty ? engine.allTracks : engine.allTracks.filter {
@@ -40,8 +46,11 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            (amoled ? Color.black : Color(red: 0.04, green: 0.04, blue: 0.06)).ignoresSafeArea()
-            if let img = engine.nowPlayingArtwork {
+            theme.background.ignoresSafeArea()
+
+            // Artwork-tinted backdrop only belongs to the dark chrome; the
+            // light theme stays clean white (Musyonchez style).
+            if theme.mode == .dark, let img = engine.nowPlayingArtwork {
                 GeometryReader { g in
                     Image(uiImage: img).resizable().scaledToFill()
                         .frame(width: g.size.width, height: g.size.height)
@@ -52,15 +61,17 @@ struct ContentView: View {
             // Main content — hosts the library-category sheet.
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(tab.rawValue).font(.system(size: 34, weight: .bold)).foregroundColor(.white)
+                    Text(tab.rawValue)
+                        .font(.system(size: 32, weight: .bold))
+                        .foregroundColor(theme.primaryText)
                     Spacer()
                     Button(action: { engine.loadLibrary() }) {
                         Group {
                             if engine.isLoadingLibrary {
-                                ProgressView().tint(.appleMusicRed)
+                                ProgressView().tint(theme.accent)
                             } else {
                                 Image(systemName: "arrow.clockwise").font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.appleMusicRed)
+                                    .foregroundColor(theme.accent)
                             }
                         }
                         .padding(9).background(.ultraThinMaterial).clipShape(Circle())
@@ -70,7 +81,7 @@ struct ContentView: View {
                     Button(action: { showSettings = true }) {
                         Image(systemName: "gearshape")
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.85))
+                            .foregroundColor(theme.primaryText)
                             .padding(9)
                             .background(.ultraThinMaterial)
                             .clipShape(Circle())
@@ -83,13 +94,14 @@ struct ContentView: View {
 
                 if !engine.isAuthorized {
                     VStack(spacing: 14) {
-                        Image(systemName: "music.note").font(.system(size: 42)).foregroundColor(.appleMusicRed)
-                        Text("Allow Apple Music Access").font(.headline).foregroundColor(.white)
+                        Image(systemName: "music.note").font(.system(size: 42)).foregroundColor(theme.accent)
+                        Text("Allow Apple Music Access")
+                            .font(.headline).foregroundColor(theme.primaryText)
                         Text(engine.permissionDenied
                              ? "Prism 27 needs permission to read your Apple Music library. Enable it in Settings to continue."
                              : "Your songs, albums, and playlists are read on-device and never leave your iPhone.")
                             .font(.subheadline)
-                            .foregroundColor(.white.opacity(0.65))
+                            .foregroundColor(theme.secondaryText)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 24)
                         if engine.permissionDenied {
@@ -102,137 +114,35 @@ struct ContentView: View {
                                 }
                             }
                             .font(.subheadline.bold()).padding(.horizontal, 22).padding(.vertical, 10)
-                            .background(Color.appleMusicRed).foregroundColor(.white).clipShape(Capsule())
+                            .background(theme.accent).foregroundColor(.white).clipShape(Capsule())
                         } else {
                             Button("Connect Library") { engine.requestAuthorization() }
                                 .font(.subheadline.bold()).padding(.horizontal, 22).padding(.vertical, 10)
-                                .background(Color.appleMusicRed).foregroundColor(.white).clipShape(Capsule())
+                                .background(theme.accent).foregroundColor(.white).clipShape(Capsule())
                         }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if tab == .library {
                     if engine.isLoadingLibrary && engine.allTracks.isEmpty {
                         VStack(spacing: 12) {
-                            ProgressView().tint(.white)
-                            Text("Loading your library…").font(.subheadline).foregroundColor(.white.opacity(0.65))
+                            ProgressView().tint(theme.accent)
+                            Text("Loading your library…")
+                                .font(.subheadline).foregroundColor(theme.secondaryText)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        ScrollView(showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 20) {
-                                VStack(spacing: 0) {
-                                    LibMenuRow(icon: "music.note.list", title: "Playlists", count: engine.playlists.count) { activePage = .playlists }
-                                    Divider().background(Color.white.opacity(0.14)).padding(.leading, 40)
-                                    LibMenuRow(icon: "square.stack.fill", title: "Albums", count: engine.albums.count) { activePage = .albums }
-                                    Divider().background(Color.white.opacity(0.14)).padding(.leading, 40)
-                                    LibMenuRow(icon: "music.note", title: "Songs", count: engine.allTracks.count) { activePage = .songs }
-                                }
-
-                                if engine.allTracks.isEmpty {
-                                    VStack(spacing: 10) {
-                                        Image(systemName: "music.note.list").font(.system(size: 34)).foregroundColor(.appleMusicRed)
-                                        Text("No Songs Found").font(.system(size: 18, weight: .semibold)).foregroundColor(.white)
-                                        Text("Add music to your Apple Music library to see it here.")
-                                            .font(.subheadline).foregroundColor(.white.opacity(0.6))
-                                            .multilineTextAlignment(.center)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.top, 40)
-                                } else if !engine.albums.isEmpty {
-                                    // Sheet lives on this inner view (not the
-                                    // root) so it never collides with the
-                                    // category/player sheets attached below.
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        Text("Recently Added").font(.system(size: 22, weight: .bold)).foregroundColor(.white)
-                                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 18) {
-                                            ForEach(engine.albums) { al in
-                                                VStack(alignment: .leading, spacing: 5) {
-                                                    ArtView(track: al.artworkTrack, size: 162, radius: 10)
-                                                    Text(al.title).font(.system(size: 14, weight: .medium)).foregroundColor(.white).lineLimit(1)
-                                                    Text(al.subtitle).font(.system(size: 13)).foregroundColor(.white.opacity(0.55)).lineLimit(1)
-                                                }.onTapGesture { selectedGroup = al }
-                                            }
-                                        }
-                                    }
-                                    .sheet(item: $selectedGroup) { grp in
-                                        GroupDetailSheet(group: grp, engine: engine, showPlayer: $showPlayer)
-                                    }
-                                }
-                            }.padding(.bottom, 150)
-                        }
+                        libraryHome
                     }
                 } else {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundColor(.white.opacity(0.55))
-                        TextField("Artists, Albums, and Songs", text: $query).foregroundColor(.white)
-                            .accessibilityLabel("Search library")
-                    }.padding(11).background(Color.white.opacity(0.1)).cornerRadius(12)
-
-                    ScrollView(showsIndicators: false) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(filtered) { track in
-                                AppleMusicTrackRow(track: track, isCurrent: engine.currentTrack?.id == track.id)
-                                    .onTapGesture { engine.play(track: track, context: filtered); showPlayer = true }
-                                Divider().background(Color.white.opacity(0.12)).padding(.leading, 62)
-                            }
-                        }.padding(.bottom, 150)
-                    }
+                    searchTab
                 }
             }.padding(.horizontal, 16)
             .sheet(item: $activePage) { page in
                 LibraryCategorySheet(page: page, engine: engine, showPlayer: $showPlayer)
             }
 
-            // Bottom bar — hosts the now-playing sheet (a different view from
-            // the sheets above so multiple sheets can be presented safely).
-            VStack(spacing: 10) {
-                if let track = engine.currentTrack {
-                    HStack(spacing: 11) {
-                        ArtView(track: track, size: 40, radius: 8)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(track.title).font(.system(size: 14, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                            Text(track.artist).font(.system(size: 12)).foregroundColor(.white.opacity(0.6)).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Button(action: { engine.togglePlayPause() }) {
-                            Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(width: 34, height: 34)
-                        }
-                        .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
-                        Button(action: { engine.nextTrack() }) {
-                            Image(systemName: "forward.fill").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 30, height: 34)
-                        }
-                        .accessibilityLabel("Next track")
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
-                    .contentShape(Rectangle())
-                    .onTapGesture { showPlayer = true }
-                }
-
-                HStack(spacing: 8) {
-                    ForEach(PrismTab.allCases, id: \.self) { item in
-                        Button(action: { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = item } }) {
-                            HStack(spacing: 6) {
-                                Image(systemName: item.icon).font(.system(size: 16, weight: .semibold))
-                                Text(item.rawValue).font(.system(size: 13, weight: .semibold))
-                            }
-                            .foregroundColor(tab == item ? .appleMusicRed : .white.opacity(0.65))
-                            .padding(.vertical, 10).padding(.horizontal, 20)
-                            .background(tab == item ? Color.white.opacity(0.16) : Color.clear).clipShape(Capsule())
-                        }
-                    }
-                }
-                .padding(5).background(.ultraThinMaterial).clipShape(Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.28), lineWidth: 0.8))
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
-            }.padding(.horizontal, 14).padding(.bottom, 8)
-            // Full-page player (not a sheet): its own page with no card
-            // edge; the drag handle inside closes it.
-            .fullScreenCover(isPresented: $showPlayer) {
-                FullNowPlayingView(engine: engine)
-            }
+            bottomBars
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(theme.preferredColorScheme)
         .alert("Playback", isPresented: Binding(
             get: { engine.playbackErrorMessage != nil },
             set: { present in if !present { engine.playbackErrorMessage = nil } }
@@ -240,6 +150,178 @@ struct ContentView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text(engine.playbackErrorMessage ?? "")
+        }
+    }
+
+    // MARK: - Library home (Apple Music-style shelves)
+
+    private var libraryHome: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 22) {
+                if engine.allTracks.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "music.note.list").font(.system(size: 34)).foregroundColor(theme.accent)
+                        Text("No Songs Found").font(.system(size: 18, weight: .semibold)).foregroundColor(theme.primaryText)
+                        Text("Add music to your Apple Music library to see it here.")
+                            .font(.subheadline).foregroundColor(theme.secondaryText)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 40)
+                } else {
+                    if !engine.albums.isEmpty {
+                        LibraryShelf(title: "Recently Added") {
+                            ForEach(engine.albums) { al in
+                                GroupCardView(group: al, width: 132)
+                                    .onTapGesture { selectedGroup = al }
+                            }
+                        }
+                    }
+                    if !engine.playlists.isEmpty {
+                        LibraryShelf(title: "Playlists") {
+                            ForEach(engine.playlists) { pl in
+                                GroupCardView(group: pl, width: 132)
+                                    .onTapGesture { selectedGroup = pl }
+                            }
+                        }
+                    }
+
+                    // Full lists live behind browse rows.
+                    VStack(spacing: 0) {
+                        LibMenuRow(icon: "music.note.list", title: "Playlists", count: engine.playlists.count) {
+                            activePage = .playlists
+                        }
+                        Divider().background(theme.divider).padding(.leading, 40)
+                        LibMenuRow(icon: "square.stack.fill", title: "Albums", count: engine.albums.count) {
+                            activePage = .albums
+                        }
+                        Divider().background(theme.divider).padding(.leading, 40)
+                        LibMenuRow(icon: "music.note", title: "Songs", count: engine.allTracks.count) {
+                            activePage = .songs
+                        }
+                    }
+                }
+            }.padding(.bottom, 150)
+        }
+        // Sheet lives on this inner view (not the root) so it never collides
+        // with the category/player presentations attached elsewhere.
+        .sheet(item: $selectedGroup) { grp in
+            GroupDetailSheet(group: grp, engine: engine, showPlayer: $showPlayer)
+        }
+    }
+
+    // MARK: - Search
+
+    private var searchTab: some View {
+        Group {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundColor(theme.secondaryText)
+                TextField("Artists, Albums, and Songs", text: $query)
+                    .foregroundColor(theme.primaryText)
+                    .tint(theme.accent)
+                    .accessibilityLabel("Search library")
+            }.padding(11).background(theme.fieldFill).cornerRadius(12)
+
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(filtered) { track in
+                        AppleMusicTrackRow(
+                            track: track,
+                            isCurrent: engine.currentTrack?.id == track.id,
+                            theme: theme
+                        )
+                        .onTapGesture { engine.play(track: track, context: filtered); showPlayer = true }
+                        Divider().background(theme.divider).padding(.leading, 62)
+                    }
+                }.padding(.bottom, 150)
+            }
+        }
+    }
+
+    // MARK: - Mini player bar + tab bar
+
+    private var bottomBars: some View {
+        VStack(spacing: 10) {
+            if let track = engine.currentTrack {
+                HStack(spacing: 11) {
+                    ArtView(track: track, size: 40, radius: 8)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(track.title).font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(theme.primaryText).lineLimit(1)
+                        Text(track.artist).font(.system(size: 12))
+                            .foregroundColor(theme.secondaryText).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button(action: { engine.togglePlayPause() }) {
+                        Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundColor(theme.primaryText).frame(width: 34, height: 34)
+                    }
+                    .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
+                    Button(action: { engine.nextTrack() }) {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(theme.primaryText).frame(width: 30, height: 34)
+                    }
+                    .accessibilityLabel("Next track")
+                }
+                .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
+                .contentShape(Rectangle())
+                .onTapGesture { showPlayer = true }
+            }
+
+            HStack(spacing: 8) {
+                ForEach(PrismTab.allCases, id: \.self) { item in
+                    Button(action: { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { tab = item } }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: item.icon).font(.system(size: 16, weight: .semibold))
+                            Text(item.rawValue).font(.system(size: 13, weight: .semibold))
+                        }
+                        .foregroundColor(tab == item ? theme.accent : theme.secondaryText)
+                        .padding(.vertical, 10).padding(.horizontal, 20)
+                        .background(tab == item ? theme.controlFill : Color.clear)
+                        .clipShape(Capsule())
+                    }
+                }
+            }
+            .padding(5).background(.ultraThinMaterial).clipShape(Capsule())
+            .overlay(Capsule().stroke(theme.stroke, lineWidth: 0.8))
+            .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
+        }.padding(.horizontal, 14).padding(.bottom, 8)
+        // Full-page player (not a sheet): its own page with no card
+        // edge; the drag handle inside closes it.
+        .fullScreenCover(isPresented: $showPlayer) {
+            FullNowPlayingView(engine: engine)
+        }
+    }
+}
+
+// MARK: - Horizontal shelf (Apple Music-style section)
+
+/// A titled, horizontally scrolling row of cards — the home structure the
+/// user picked from Apple Music / Musyonchez. Cards are 132pt so ~2.3 fit
+/// on a 4-inch screen, with the next card peeking to signal the scroll.
+struct LibraryShelf<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+    @AppStorage(AppearanceSettings.appThemeKey)
+    private var appThemeRaw = AppThemeMode.dark.rawValue
+
+    private var theme: AppTheme { .current(appThemeRaw) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 21, weight: .bold))
+                .foregroundColor(theme.primaryText)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    content
+                }
+                .padding(.trailing, 8)
+            }
         }
     }
 }

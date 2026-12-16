@@ -6,14 +6,19 @@ struct LibMenuRow: View {
     let title: String
     let count: Int
     let action: () -> Void
+    @AppStorage(AppearanceSettings.appThemeKey)
+    private var appThemeRaw = AppThemeMode.dark.rawValue
+
+    private var theme: AppTheme { .current(appThemeRaw) }
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 20)).foregroundColor(.appleMusicRed).frame(width: 26)
-                Text(title).font(.system(size: 20)).foregroundColor(.white)
+                Image(systemName: icon).font(.system(size: 20)).foregroundColor(theme.accent).frame(width: 26)
+                Text(title).font(.system(size: 19)).foregroundColor(theme.primaryText)
                 Spacer()
-                Text("\(count)").font(.system(size: 15)).foregroundColor(.white.opacity(0.45))
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(.white.opacity(0.35))
+                Text("\(count)").font(.system(size: 15)).foregroundColor(theme.tertiaryText)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(theme.tertiaryText)
             }.padding(.vertical, 12)
         }
         .accessibilityLabel("\(title), \(count) items")
@@ -26,16 +31,22 @@ struct LibraryCategorySheet: View {
     @Binding var showPlayer: Bool
     @State private var selectedGroup: MediaGroup?
     @Environment(\.dismiss) var dismiss
+    @AppStorage(AppearanceSettings.appThemeKey)
+    private var appThemeRaw = AppThemeMode.dark.rawValue
+
+    private var theme: AppTheme { .current(appThemeRaw) }
 
     var body: some View {
         ZStack {
-            Color(red: 0.05, green: 0.05, blue: 0.07).ignoresSafeArea()
+            theme.background.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(page.rawValue).font(.system(size: 30, weight: .bold)).foregroundColor(.white)
+                    Text(page.rawValue)
+                        .font(.system(size: 28, weight: .bold))
+                        .foregroundColor(theme.primaryText)
                     Spacer()
-                    Button("Done") { dismiss() }.font(.headline).foregroundColor(.appleMusicRed)
-                }.padding(.top, 16)
+                    Button("Done") { dismiss() }.font(.headline).foregroundColor(theme.accent)
+                }.padding(.top, 14)
 
                 ScrollView(showsIndicators: false) {
                     if page == .playlists {
@@ -56,12 +67,16 @@ struct LibraryCategorySheet: View {
                     } else {
                         LazyVStack(spacing: 0) {
                             ForEach(engine.allTracks) { track in
-                                AppleMusicTrackRow(track: track, isCurrent: engine.currentTrack?.id == track.id)
-                                    .onTapGesture {
-                                        engine.play(track: track, context: engine.allTracks)
-                                        showPlayer = true
-                                    }
-                                Divider().background(Color.white.opacity(0.12)).padding(.leading, 62)
+                                AppleMusicTrackRow(
+                                    track: track,
+                                    isCurrent: engine.currentTrack?.id == track.id,
+                                    theme: theme
+                                )
+                                .onTapGesture {
+                                    engine.play(track: track, context: engine.allTracks)
+                                    showPlayer = true
+                                }
+                                Divider().background(theme.divider).padding(.leading, 62)
                             }
                         }.padding(.bottom, 150)
                     }
@@ -77,16 +92,22 @@ struct LibraryCategorySheet: View {
 struct AppleMusicTrackRow: View {
     let track: TrackItem
     let isCurrent: Bool
+    /// The player's queue panel is always dark, so the theme defaults to
+    /// dark and library screens pass their own.
+    var theme: AppTheme = .current(AppThemeMode.dark.rawValue)
+
     var body: some View {
         HStack(spacing: 12) {
             ArtView(track: track, size: 50, radius: 8)
             VStack(alignment: .leading, spacing: 3) {
-                Text(track.title).font(.system(size: 16)).foregroundColor(isCurrent ? .appleMusicRed : .white).lineLimit(1)
-                Text(track.artist).font(.system(size: 13)).foregroundColor(.white.opacity(0.58)).lineLimit(1)
+                Text(track.title).font(.system(size: 16))
+                    .foregroundColor(isCurrent ? theme.accent : theme.primaryText).lineLimit(1)
+                Text(track.artist).font(.system(size: 13))
+                    .foregroundColor(theme.secondaryText).lineLimit(1)
             }
             Spacer()
             if isCurrent {
-                Image(systemName: "waveform").font(.system(size: 13, weight: .bold)).foregroundColor(.appleMusicRed)
+                Image(systemName: "waveform").font(.system(size: 13, weight: .bold)).foregroundColor(theme.accent)
             }
         }.padding(.vertical, 8).contentShape(Rectangle())
     }
@@ -94,12 +115,20 @@ struct AppleMusicTrackRow: View {
 
 struct GroupCardView: View {
     let group: MediaGroup
+    var width: CGFloat = 150
+    @AppStorage(AppearanceSettings.appThemeKey)
+    private var appThemeRaw = AppThemeMode.dark.rawValue
+
+    private var theme: AppTheme { .current(appThemeRaw) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ArtView(track: group.artworkTrack, size: 150, radius: 12)
-            Text(group.title).font(.system(size: 14, weight: .medium)).foregroundColor(.white).lineLimit(1)
-            Text(group.subtitle).font(.system(size: 12)).foregroundColor(.white.opacity(0.58)).lineLimit(1)
-        }.frame(width: 150)
+            ArtView(track: group.artworkTrack, size: width, radius: 12)
+            Text(group.title).font(.system(size: 14, weight: .medium))
+                .foregroundColor(theme.primaryText).lineLimit(1)
+            Text(group.subtitle).font(.system(size: 12))
+                .foregroundColor(theme.secondaryText).lineLimit(1)
+        }.frame(width: width)
     }
 }
 
@@ -107,16 +136,21 @@ struct GroupDetailSheet: View {
     let group: MediaGroup
     @ObservedObject var engine: MusicEngine
     @Binding var showPlayer: Bool
+    @AppStorage(AppearanceSettings.appThemeKey)
+    private var appThemeRaw = AppThemeMode.dark.rawValue
+
+    private var theme: AppTheme { .current(appThemeRaw) }
 
     var body: some View {
         ZStack {
-            Color(red: 0.05, green: 0.05, blue: 0.07).ignoresSafeArea()
+            theme.background.ignoresSafeArea()
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
-                    Capsule().fill(Color.white.opacity(0.35)).frame(width: 38, height: 5).padding(.top, 10)
+                    Capsule().fill(theme.tertiaryText).frame(width: 38, height: 5).padding(.top, 10)
                     ArtView(track: group.artworkTrack, size: 190, radius: 14)
-                    Text(group.title).font(.title2.bold()).foregroundColor(.white).multilineTextAlignment(.center)
-                    Text(group.subtitle).font(.subheadline).foregroundColor(.white.opacity(0.65))
+                    Text(group.title).font(.title2.bold()).foregroundColor(theme.primaryText)
+                        .multilineTextAlignment(.center)
+                    Text(group.subtitle).font(.subheadline).foregroundColor(theme.secondaryText)
                     HStack(spacing: 12) {
                         Button(action: {
                             // Keep this sheet open: the player is presented on
@@ -128,7 +162,7 @@ struct GroupDetailSheet: View {
                         }) {
                             Label("Play", systemImage: "play.fill").font(.subheadline.bold())
                                 .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                .background(Color.white.opacity(0.14)).foregroundColor(.appleMusicRed).cornerRadius(12)
+                                .background(theme.controlFill).foregroundColor(theme.accent).cornerRadius(12)
                         }
                         Button(action: {
                             // "Shuffle" must turn shuffle *on*, not toggle it.
@@ -140,17 +174,21 @@ struct GroupDetailSheet: View {
                         }) {
                             Label("Shuffle", systemImage: "shuffle").font(.subheadline.bold())
                                 .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                .background(Color.white.opacity(0.14)).foregroundColor(.appleMusicRed).cornerRadius(12)
+                                .background(theme.controlFill).foregroundColor(theme.accent).cornerRadius(12)
                         }
                     }
                     LazyVStack(spacing: 0) {
                         ForEach(group.tracks) { track in
-                            AppleMusicTrackRow(track: track, isCurrent: engine.currentTrack?.id == track.id)
-                                .onTapGesture {
-                                    engine.play(track: track, context: group.tracks)
-                                    showPlayer = true
-                                }
-                            Divider().background(Color.white.opacity(0.12)).padding(.leading, 62)
+                            AppleMusicTrackRow(
+                                track: track,
+                                isCurrent: engine.currentTrack?.id == track.id,
+                                theme: theme
+                            )
+                            .onTapGesture {
+                                engine.play(track: track, context: group.tracks)
+                                showPlayer = true
+                            }
+                            Divider().background(theme.divider).padding(.leading, 62)
                         }
                     }
                 }.padding(.horizontal, 16).padding(.bottom, 24)

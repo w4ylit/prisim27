@@ -83,6 +83,9 @@ struct FullNowPlayingView: View {
         .sheet(isPresented: $showQueue) {
             QueuePanel(engine: engine)
         }
+        // The player is always a dark, artwork-driven surface — keep the
+        // status bar readable even when the app chrome theme is light.
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Drag handle (the "apple style bar": tap or swipe down to close)
