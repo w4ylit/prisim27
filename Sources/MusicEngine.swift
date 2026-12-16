@@ -56,6 +56,9 @@ class MusicEngine: ObservableObject {
     /// Average color of the current artwork — feeds the tonal/fluid
     /// player backgrounds (extracted off-main, cleared on track change).
     @Published var nowPlayingAverageColor: UIColor?
+    /// Dominant artwork colors for the fluid background (empty until the
+    /// artwork has been analyzed).
+    @Published var nowPlayingPalette = Array<UIColor>()
     /// Sleep timer: wall-clock deadline, or "stop when this track ends".
     @Published private(set) var sleepTimerEndsAt: Date?
     @Published private(set) var sleepEndOfTrack = false
@@ -111,6 +114,7 @@ class MusicEngine: ObservableObject {
                 currentTrack = live
                 nowPlayingArtwork = nil
                 nowPlayingAverageColor = nil
+                nowPlayingPalette = []
                 syncedLyrics = []
                 activeLyricIndex = nil
                 // Lyric cache keys belong to the previous track: reset them so
@@ -129,6 +133,7 @@ class MusicEngine: ObservableObject {
                 currentTrack = nil
                 nowPlayingArtwork = nil
                 nowPlayingAverageColor = nil
+                nowPlayingPalette = []
                 syncedLyrics = []
                 activeLyricIndex = nil
                 lyricsKey = nil
@@ -236,6 +241,10 @@ class MusicEngine: ObservableObject {
             ArtworkCache.shared.averageColor(for: image, id: track.id) { [weak self] color in
                 guard let self = self, self.currentTrack?.id == track.id else { return }
                 self.nowPlayingAverageColor = color
+            }
+            ArtworkCache.shared.paletteColors(for: image, id: track.id) { [weak self] colors in
+                guard let self = self, self.currentTrack?.id == track.id else { return }
+                self.nowPlayingPalette = colors
             }
         }
     }
@@ -427,6 +436,27 @@ class MusicEngine: ObservableObject {
         syncedLyrics = Array<LyricLine>()
         activeLyricIndex = nil
 
+        // 1) Lyrics embedded in the file's own metadata (on-device, no
+        //    network). LRC-style timestamps when present, plain text otherwise.
+        if let embedded = track.mediaItem?.lyrics?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !embedded.isEmpty {
+            let parsedTimed = LyricParser.parseLRC(embedded)
+            if !parsedTimed.isEmpty {
+                syncedLyrics = parsedTimed
+                isLoadingLyrics = false
+                lyricsFinishedKey = key
+                return
+            }
+            let parsedPlain = LyricParser.plainLines(embedded)
+            if !parsedPlain.isEmpty {
+                syncedLyrics = parsedPlain
+                isLoadingLyrics = false
+                lyricsFinishedKey = key
+                return
+            }
+        }
+
+        // 2) Fall back to lrclib.
         let clean = LyricParser.cleanedTitle(track.title)
         var comps = URLComponents()
         comps.scheme = "https"

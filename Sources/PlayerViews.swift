@@ -3,10 +3,11 @@ import MediaPlayer
 
 // MARK: - Full-screen player
 
-/// The expanded player: a full-page (not sheet) surface with an
-/// Apple-Music-style drag handle instead of a chevron, Musyonchez-style
-/// lean transport controls and bottom action bar, and per-feature styles
-/// driven by Settings. Sized to fit a 4-inch (iPhone SE) screen first.
+/// The expanded player, replicated from the user's Apple Music screenshot
+/// (absolute reference): drag handle, large artwork, title + ••• row,
+/// scrubber, lean transport controls, system volume bar, and a bare-icon
+/// bottom bar (lyrics · AirPlay route · queue). Sleep timer lives in the
+/// ••• menu. Sized for the 4-inch iPhone SE first.
 struct FullNowPlayingView: View {
     @ObservedObject var engine: MusicEngine
     @Environment(\.dismiss) var dismiss
@@ -39,6 +40,7 @@ struct FullNowPlayingView: View {
                     amoled: amoled,
                     artwork: engine.nowPlayingArtwork,
                     average: engine.nowPlayingAverageColor,
+                    palette: engine.nowPlayingPalette,
                     dimmed: showLyrics
                 )
                 .ignoresSafeArea()
@@ -52,14 +54,13 @@ struct FullNowPlayingView: View {
                         } else {
                             playerBody(track: track, geo: geo)
                         }
-                        actionsRow
+                        bottomBar
                     }
                     .padding(.horizontal, 20)
                     .frame(width: geo.size.width, height: geo.size.height)
                     // Follows the finger while dragging the handle down.
                     .offset(y: dragOffset)
                 } else {
-                    // The system queue was cleared while the player was open.
                     VStack {
                         Spacer()
                         Text("Nothing Playing")
@@ -94,8 +95,8 @@ struct FullNowPlayingView: View {
         Capsule()
             .fill(Color.white.opacity(0.4))
             .frame(width: 40, height: 5)
-            .padding(.top, 10)
-            .padding(.bottom, 4)
+            .padding(.top, 8)
+            .padding(.bottom, 2)
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .onTapGesture { dismiss() }
@@ -119,44 +120,75 @@ struct FullNowPlayingView: View {
             .accessibilityHint("Swipe down or tap the bar")
     }
 
-    // MARK: - Artwork / transport (compact 4-inch rhythm)
+    // MARK: - Player body (screenshot layout)
 
     private func playerBody(track: TrackItem, geo: GeometryProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             HStack {
                 Spacer()
-                ArtView(track: track, size: min(geo.size.width - 80, geo.size.height * 0.42), radius: 16)
-                    .scaleEffect(engine.isPlaying ? 1.0 : 0.9)
+                ArtView(track: track, size: min(geo.size.width - 44, geo.size.height * 0.44), radius: 14)
+                    .scaleEffect(engine.isPlaying ? 1.0 : 0.92)
                     .animation(.spring(response: 0.45, dampingFraction: 0.75), value: engine.isPlaying)
                     .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
                 Spacer()
             }
 
-            // The leftover height lands here, lifting the controls cluster
-            // (and the action buttons) off the bottom edge on small screens.
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(track.title)
-                    .font(.system(size: 21, weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                Text(track.artist)
-                    .font(.system(size: 15))
-                    .foregroundColor(.white.opacity(0.65))
-                    .lineLimit(1)
+            // Title row: track info left, ••• (sleep timer) right.
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text(track.artist)
+                        .font(.system(size: 15))
+                        .foregroundColor(.white.opacity(0.65))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                moreMenu
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, 12)
+            .padding(.bottom, 10)
 
             scrubber(track: track)
 
             controls
-                .padding(.top, 6)
+                .padding(.top, 4)
+
+            volumeBar
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Sleep timer lives here now that the bottom bar mirrors Apple Music.
+    private var moreMenu: some View {
+        Menu {
+            if let end = engine.sleepTimerEndsAt {
+                Text("Stops in \(remainingMinutes(until: end))")
+                Button("Cancel Sleep Timer", role: .destructive) { engine.clearSleepTimer() }
+            } else if engine.sleepEndOfTrack {
+                Text("Stops at end of track")
+                Button("Cancel Sleep Timer", role: .destructive) { engine.clearSleepTimer() }
+            } else {
+                Text("Sleep Timer")
+                Button("15 Minutes") { engine.setSleepTimer(minutes: 15) }
+                Button("30 Minutes") { engine.setSleepTimer(minutes: 30) }
+                Button("45 Minutes") { engine.setSleepTimer(minutes: 45) }
+                Button("1 Hour") { engine.setSleepTimer(minutes: 60) }
+                Button("End of Track") { engine.setSleepEndOfTrack(true) }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 36, height: 36)
+        }
+        .accessibilityLabel("More options, sleep timer")
     }
 
     private func scrubber(track: TrackItem) -> some View {
@@ -216,80 +248,53 @@ struct FullNowPlayingView: View {
             .accessibilityLabel("Next track")
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
     }
 
-    // MARK: - Bottom action bar (lyrics · sleep · queue)
+    /// System volume row — the real MPVolumeView slider with speaker icons,
+    /// exactly like the screenshot.
+    private var volumeBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "speaker.fill")
+                .font(.system(size: 11))
+                .foregroundColor(.white.opacity(0.7))
+            SystemVolumeSlider()
+                .frame(height: 24)
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.system(size: 11))
+                .foregroundColor(.white.opacity(0.7))
+        }
+        .padding(.vertical, 2)
+        .accessibilityLabel("Volume")
+    }
 
-    /// Evenly distributed action bar sitting right under the controls —
-    /// raised off the bottom edge (Musyonchez puts moon + list here).
-    private var actionsRow: some View {
+    // MARK: - Bottom bar (lyrics · AirPlay · queue — bare icons, per screenshot)
+
+    private var bottomBar: some View {
         HStack(spacing: 0) {
-            lyricsButton
-                .frame(maxWidth: .infinity)
-            sleepTimerButton
-                .frame(maxWidth: .infinity)
-            queueButton
-                .frame(maxWidth: .infinity)
-        }
-        .padding(.top, 12)
-        .padding(.bottom, 16)
-    }
-
-    private var lyricsButton: some View {
-        Button(action: { withAnimation(.easeInOut(duration: 0.25)) { showLyrics.toggle() } }) {
-            Image(systemName: "quote.bubble.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(showLyrics ? .black : .white)
-                .frame(width: 42, height: 42)
-                .background(showLyrics ? Color.white : Color.white.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .accessibilityLabel(showLyrics ? "Hide lyrics" : "Show lyrics")
-    }
-
-    private var sleepTimerButton: some View {
-        Menu {
-            if let end = engine.sleepTimerEndsAt {
-                Text("Stops in \(remainingMinutes(until: end))")
-                Button("Cancel Timer", role: .destructive) { engine.clearSleepTimer() }
-            } else if engine.sleepEndOfTrack {
-                Text("Stops at end of track")
-                Button("Cancel Timer", role: .destructive) { engine.clearSleepTimer() }
-            } else {
-                Button("15 Minutes") { engine.setSleepTimer(minutes: 15) }
-                Button("30 Minutes") { engine.setSleepTimer(minutes: 30) }
-                Button("45 Minutes") { engine.setSleepTimer(minutes: 45) }
-                Button("1 Hour") { engine.setSleepTimer(minutes: 60) }
-                Button("End of Track") { engine.setSleepEndOfTrack(true) }
+            Button(action: { withAnimation(.easeInOut(duration: 0.25)) { showLyrics.toggle() } }) {
+                Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
+                    .font(.system(size: 19, weight: .regular))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: engine.isSleepTimerActive ? "moon.fill" : "moon")
-                    .font(.system(size: 16, weight: .medium))
-                if let end = engine.sleepTimerEndsAt {
-                    Text(remainingMinutes(until: end))
-                        .font(.system(size: 11, weight: .semibold))
-                }
-            }
-            .foregroundColor(engine.isSleepTimerActive ? .appleMusicRed : .white)
-            .frame(minWidth: 42, minHeight: 42)
-            .background(Color.white.opacity(0.14))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .accessibilityLabel("Sleep timer")
-    }
+            .accessibilityLabel(showLyrics ? "Hide lyrics" : "Show lyrics")
 
-    private var queueButton: some View {
-        Button(action: { showQueue = true }) {
-            Image(systemName: "list.bullet")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: 42, height: 42)
-                .background(Color.white.opacity(0.14))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            RoutePickerButton()
+                .frame(width: 44, height: 40)
+                .frame(maxWidth: .infinity)
+                .accessibilityLabel("AirPlay and audio routes")
+
+            Button(action: { showQueue = true }) {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 19, weight: .regular))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .accessibilityLabel("Queue")
         }
-        .accessibilityLabel("Queue")
+        .padding(.top, 6)
+        .padding(.bottom, 12)
     }
 
     private func remainingMinutes(until date: Date) -> String {
@@ -303,20 +308,29 @@ struct FullNowPlayingView: View {
     }
 }
 
-// MARK: - Lyrics list (YT Music look, both styles)
+// MARK: - Lyrics list (Apple Music smoothness + Mornye motion, per style)
 
-/// Left-aligned, uniformly bold lines: the active line is painted white,
-/// the rest stay dimmed — no size changes as lines advance (the look the
-/// user picked from YouTube Music on iPhone SE). `.apple` is the roomier
-/// type scale; `.mornye` is the denser list.
+/// Left-aligned, uniformly bold lines: the active line is painted white
+/// while the rest stay dimmed — no per-line size changes.
+///
+/// Motion is ported from the reference implementations:
+/// - `.apple`: 0.2s cubic-bezier(0.61, 1, 0.88, 1) color crossfade (the
+///   exact line transition curve from the Spicy Lyrics/Apple-like animator)
+///   and a smooth, barely-bouncy scroll spring.
+/// - `.mornye`: Mornye's soft 550ms critically-damped scroll (settles with
+///   no overshoot) plus its staggered per-row settle spring — rows near the
+///   active line ease into place with a distance-based delay.
 struct LyricsListView: View {
     @ObservedObject var engine: MusicEngine
     let style: LyricsDisplayStyle
 
-    private var fontSize: CGFloat { style == .apple ? 23 : 19 }
+    private var fontSize: CGFloat { style == .apple ? 25 : 19 }
+    private var weight: Font.Weight { style == .apple ? .heavy : .bold }
     private var lineSpacing: CGFloat { style == .apple ? 18 : 13 }
+    private var dimOpacity: Double { style == .apple ? 0.4 : 0.45 }
 
     var body: some View {
+        let activeIndex = engine.activeLyricIndex
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: lineSpacing) {
@@ -336,13 +350,26 @@ struct LyricsListView: View {
                             .padding(.top, 40)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
-                        ForEach(Array(engine.syncedLyrics.enumerated()), id: \.element.id) { idx, line in
-                            let active = engine.activeLyricIndex == idx
+                        ForEach(0..<engine.syncedLyrics.count, id: \.self) { idx in
+                            let line = engine.syncedLyrics[idx]
+                            let active = activeIndex == idx
+                            let distance = activeIndex.map { min(abs(idx - $0), 4) } ?? 0
                             Text(line.text)
-                                .font(.system(size: fontSize, weight: .bold))
-                                .foregroundColor(active ? .white : .white.opacity(style == .apple ? 0.4 : 0.45))
+                                .font(.system(size: fontSize, weight: weight))
+                                .foregroundColor(active ? .white : .white.opacity(dimOpacity))
                                 .multilineTextAlignment(.leading)
+                                // Apple-style line fade: the reference curve.
+                                .animation(
+                                    style == .apple
+                                        ? .timingCurve(0.61, 1, 0.88, 1, duration: 0.2)
+                                        : .easeInOut(duration: 0.15),
+                                    value: active
+                                )
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                // Mornye staggered settle: rows ease toward
+                                // their offset with a distance-based delay.
+                                .offset(y: settleOffset(distance: distance, active: active))
+                                .animation(settleAnimation(distance: distance), value: active)
                                 .id(idx)
                                 .onTapGesture {
                                     // Plain (untimed) lyrics have no position to seek to.
@@ -354,11 +381,35 @@ struct LyricsListView: View {
                 .padding(.vertical, 14)
                 .padding(.horizontal, 2)
             }
-            .onChange(of: engine.activeLyricIndex) { target in
+            .onChange(of: activeIndex) { target in
                 if let t = target {
-                    withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(t, anchor: .center) }
+                    withAnimation(scrollAnimation) {
+                        proxy.scrollTo(t, anchor: .center)
+                    }
                 }
             }
+        }
+    }
+
+    private func settleOffset(distance: Int, active: Bool) -> CGFloat {
+        guard style == .mornye, !active else { return 0 }
+        return CGFloat(distance) * 1.5
+    }
+
+    private func settleAnimation(distance: Int) -> Animation {
+        guard style == .mornye else { return .easeInOut(duration: 0.15) }
+        return .spring(response: 0.8, dampingFraction: 0.9)
+            .delay(Double(distance) * 0.05)
+    }
+
+    private var scrollAnimation: Animation {
+        switch style {
+        case .apple:
+            // Smooth with a hint of life, almost no bounce.
+            return .spring(response: 0.5, dampingFraction: 0.95)
+        case .mornye:
+            // Mornye's soft spring: 550ms, critically damped, no overshoot.
+            return .spring(response: 0.55, dampingFraction: 1.0)
         }
     }
 }

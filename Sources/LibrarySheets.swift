@@ -29,7 +29,9 @@ struct LibraryCategorySheet: View {
     let page: LibraryPage
     @ObservedObject var engine: MusicEngine
     @Binding var showPlayer: Bool
-    @State private var selectedGroup: MediaGroup?
+    /// Handled by the ROOT's single sheet host (LibrarySheetItem): tapping a
+    /// card dismisses this sheet and presents the group detail next.
+    let onSelectGroup: (MediaGroup) -> Void
     @Environment(\.dismiss) var dismiss
     @AppStorage(AppearanceSettings.appThemeKey)
     private var appThemeRaw = AppThemeMode.dark.rawValue
@@ -55,13 +57,13 @@ struct LibraryCategorySheet: View {
                                 // The group sheet is presented from this
                                 // sheet's own state — no dismissal + delayed
                                 // re-presentation race.
-                                GroupCardView(group: pl).onTapGesture { selectedGroup = pl }
+                                GroupCardView(group: pl).onTapGesture { onSelectGroup(pl) }
                             }
                         }
                     } else if page == .albums {
                         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                             ForEach(engine.albums) { al in
-                                GroupCardView(group: al).onTapGesture { selectedGroup = al }
+                                GroupCardView(group: al).onTapGesture { onSelectGroup(al) }
                             }
                         }
                     } else {
@@ -82,9 +84,6 @@ struct LibraryCategorySheet: View {
                     }
                 }
             }.padding(.horizontal, 16)
-        }
-        .sheet(item: $selectedGroup) { grp in
-            GroupDetailSheet(group: grp, engine: engine, showPlayer: $showPlayer)
         }
     }
 }

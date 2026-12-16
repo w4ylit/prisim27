@@ -19,6 +19,21 @@ extension Color {
     static let appleMusicRed = Color(red: 0.98, green: 0.18, blue: 0.28)
 }
 
+/// Which library sheet the root presents (one at a time). Browse categories
+/// and group detail share a single slot — competing sheet hosts in the same
+/// hierarchy were causing an open/close loop on album sheets.
+private enum LibrarySheetItem: Identifiable {
+    case category(LibraryPage)
+    case group(MediaGroup)
+
+    var id: String {
+        switch self {
+        case .category(let page): return "category_\(page.rawValue)"
+        case .group(let group): return "group_\(group.id)"
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var engine = MusicEngine()
     @Environment(\.openURL) private var openURL
@@ -26,8 +41,7 @@ struct ContentView: View {
     @State private var query = ""
     @State private var showPlayer = false
     @State private var showSettings = false
-    @State private var activePage: LibraryPage?
-    @State private var selectedGroup: MediaGroup?
+    @State private var librarySheet: LibrarySheetItem?
 
     @AppStorage(AppearanceSettings.appThemeKey)
     private var appThemeRaw = AppThemeMode.dark.rawValue
@@ -136,8 +150,22 @@ struct ContentView: View {
                     searchTab
                 }
             }.padding(.horizontal, 16)
-            .sheet(item: $activePage) { page in
-                LibraryCategorySheet(page: page, engine: engine, showPlayer: $showPlayer)
+            // Single sheet host for the whole library flow (see
+            // LibrarySheetItem) — sequential category → group handoff.
+            .sheet(item: $librarySheet) { item in
+                switch item {
+                case .category(let page):
+                    LibraryCategorySheet(page: page, engine: engine, showPlayer: $showPlayer) { grp in
+                        // Dismiss the category sheet first, then present the
+                        // group sheet once the dismissal has settled.
+                        librarySheet = nil
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            librarySheet = .group(grp)
+                        }
+                    }
+                case .group(let grp):
+                    GroupDetailSheet(group: grp, engine: engine, showPlayer: $showPlayer)
+                }
             }
 
             bottomBars
@@ -173,7 +201,7 @@ struct ContentView: View {
                         LibraryShelf(title: "Recently Added") {
                             ForEach(engine.albums) { al in
                                 GroupCardView(group: al, width: 132)
-                                    .onTapGesture { selectedGroup = al }
+                                    .onTapGesture { librarySheet = .group(al) }
                             }
                         }
                     }
@@ -181,7 +209,7 @@ struct ContentView: View {
                         LibraryShelf(title: "Playlists") {
                             ForEach(engine.playlists) { pl in
                                 GroupCardView(group: pl, width: 132)
-                                    .onTapGesture { selectedGroup = pl }
+                                    .onTapGesture { librarySheet = .group(pl) }
                             }
                         }
                     }
@@ -189,24 +217,19 @@ struct ContentView: View {
                     // Full lists live behind browse rows.
                     VStack(spacing: 0) {
                         LibMenuRow(icon: "music.note.list", title: "Playlists", count: engine.playlists.count) {
-                            activePage = .playlists
+                            librarySheet = .category(.playlists)
                         }
                         Divider().background(theme.divider).padding(.leading, 40)
                         LibMenuRow(icon: "square.stack.fill", title: "Albums", count: engine.albums.count) {
-                            activePage = .albums
+                            librarySheet = .category(.albums)
                         }
                         Divider().background(theme.divider).padding(.leading, 40)
                         LibMenuRow(icon: "music.note", title: "Songs", count: engine.allTracks.count) {
-                            activePage = .songs
+                            librarySheet = .category(.songs)
                         }
                     }
                 }
             }.padding(.bottom, 150)
-        }
-        // Sheet lives on this inner view (not the root) so it never collides
-        // with the category/player presentations attached elsewhere.
-        .sheet(item: $selectedGroup) { grp in
-            GroupDetailSheet(group: grp, engine: engine, showPlayer: $showPlayer)
         }
     }
 

@@ -88,4 +88,87 @@ final class ArtworkCache {
             DispatchQueue.main.async { completion(result) }
         }
     }
+
+    // MARK: - Palette (fluid background)
+
+    private let paletteCache = NSCache<NSString, NSArray>()
+
+    /// Up to four distinct, dominant colors from the artwork — the fluid
+    /// background's color source (a light-weight quantization instead of
+    /// one flat average). `completion` runs on the main queue.
+    func paletteColors(for image: UIImage, id: UInt64, completion: @escaping ([UIColor]) -> Void) {
+        let key = "\(id)_pal" as NSString
+        if let cached = paletteCache.object(forKey: key) as? [UIColor] {
+            DispatchQueue.main.async { completion(cached) }
+            return
+        }
+        colorQueue.async { [weak self] in
+            guard let self = self else { return }
+            var picked = Array<UIColor>()
+
+            // Quantize a 16×16 downsample into 32-step RGB bins.
+            if let cg = image.cgImage {
+                let side = 16
+                var pixels = [UInt8](repeating: 0, count: side * side * 4)
+                if let ctx = CGContext(
+                    data: &pixels,
+                    width: side,
+                    height: side,
+                    bitsPerComponent: 8,
+                    bytesPerRow: side * 4,
+                    space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ) {
+                    ctx.interpolationQuality = .medium
+                    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+
+                    var bins = [Int: (count: Int, r: Int, g: Int, b: Int)]()
+                    for i in stride(from: 0, to: pixels.count, by: 4) {
+                        guard pixels[i + 3] > 128 else { continue }
+                        let r = Int(pixels[i]), g = Int(pixels[i + 1]), b = Int(pixels[i + 2])
+                        let binKey = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5)
+                        var entry = bins[binKey, default: (0, 0, 0, 0)]
+                        entry.count += 1
+                        entry.r += r
+                        entry.g += g
+                        entry.b += b
+                        bins[binKey] = entry
+                    }
+
+                    let candidates = bins.values
+                        .map { (count: $0.count,
+                                r: Double($0.r) / Double($0.count),
+                                g: Double($0.g) / Double($0.count),
+                                b: Double($0.b) / Double($0.count)) }
+                        .sorted { $0.count > $1.count }
+
+                    // Greedily keep colors that are far apart so the fluid
+                    // background gets genuinely different hues to blend.
+                    for candidate in candidates {
+                        guard picked.count < 4 else { break }
+                        let color = UIColor(
+                            red: candidate.r / 255,
+                            green: candidate.g / 255,
+                            blue: candidate.b / 255,
+                            alpha: 1
+                        )
+                        if picked.allSatisfy({ Self.colorDistance($0, color) > 70 } ) {
+                            picked.append(color)
+                        }
+                    }
+                }
+            }
+
+            DispatchQueue.main.async { completion(picked) }
+        }
+    }
+
+    private static func colorDistance(_ a: UIColor, _ b: UIColor) -> CGFloat {
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        guard a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1),
+              b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2) else { return 0 }
+        let dr = (r1 - r2) * 255, dg = (g1 - g2) * 255, db = (b1 - b2) * 255
+        return (dr * dr + dg * dg + db * db).squareRoot()
+    }
 }
