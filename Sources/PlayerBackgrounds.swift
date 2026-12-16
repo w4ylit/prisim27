@@ -148,7 +148,7 @@ struct PlayerBackground: View {
             return [
                 average,
                 average.hueShifted(by: 0.07),
-                average.hueShifted(by: - 0.08),
+                average.hueShifted(by: -0.08),
                 average.darkened(by: 0.3),
             ]
         }

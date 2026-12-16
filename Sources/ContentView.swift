@@ -266,29 +266,35 @@ struct ContentView: View {
     private var bottomBars: some View {
         VStack(spacing: 10) {
             if let track = engine.currentTrack {
-                HStack(spacing: 11) {
-                    ArtView(track: track, size: 40, radius: 8)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(track.title).font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(theme.primaryText).lineLimit(1)
-                        Text(track.artist).font(.system(size: 12))
-                            .foregroundColor(theme.secondaryText).lineLimit(1)
+                VStack(spacing: 0) {
+                    HStack(spacing: 11) {
+                        ArtView(track: track, size: 40, radius: 8)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(track.title).font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(theme.primaryText).lineLimit(1)
+                            Text(track.artist).font(.system(size: 12))
+                                .foregroundColor(theme.secondaryText).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Button(action: { engine.togglePlayPause() }) {
+                            Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 17, weight: .bold))
+                                .foregroundColor(theme.primaryText).frame(width: 34, height: 34)
+                        }
+                        .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
+                        Button(action: { engine.nextTrack() }) {
+                            Image(systemName: "forward.fill")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(theme.primaryText).frame(width: 30, height: 34)
+                        }
+                        .accessibilityLabel("Next track")
                     }
-                    Spacer(minLength: 8)
-                    Button(action: { engine.togglePlayPause() }) {
-                        Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundColor(theme.primaryText).frame(width: 34, height: 34)
-                    }
-                    .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
-                    Button(action: { engine.nextTrack() }) {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(theme.primaryText).frame(width: 30, height: 34)
-                    }
-                    .accessibilityLabel("Next track")
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    // Duration bar: playback progress along the bottom edge
+                    // of the now-playing bar (elapsed / total track time).
+                    miniProgressLine(track: track)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial)
+                .background(.ultraThinMaterial)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
                 .contentShape(Rectangle())
@@ -318,6 +324,25 @@ struct ContentView: View {
         .fullScreenCover(isPresented: $showPlayer) {
             FullNowPlayingView(engine: engine)
         }
+    }
+
+    /// Thin duration bar pinned to the bottom edge of the now-playing bar:
+    /// accent-colored fill = elapsed fraction of the current track.
+    private func miniProgressLine(track: TrackItem) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Color.white.opacity(0.16)
+                theme.accent
+                    .frame(width: geo.size.width * miniProgress(track))
+            }
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
+    }
+
+    private func miniProgress(_ track: TrackItem) -> CGFloat {
+        guard track.duration > 0 else { return 0 }
+        return CGFloat(min(max(engine.currentTime / track.duration, 0), 1))
     }
 }
 
