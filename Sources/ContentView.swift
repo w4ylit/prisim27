@@ -186,26 +186,25 @@ struct ContentView: View {
             // the sheets above so multiple sheets can be presented safely).
             VStack(spacing: 10) {
                 if let track = engine.currentTrack {
-                    HStack(spacing: 12) {
-                        ArtView(track: track, size: 44, radius: 9)
-                        VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 11) {
+                        ArtView(track: track, size: 40, radius: 8)
+                        VStack(alignment: .leading, spacing: 1) {
                             Text(track.title).font(.system(size: 14, weight: .semibold)).foregroundColor(.white).lineLimit(1)
                             Text(track.artist).font(.system(size: 12)).foregroundColor(.white.opacity(0.6)).lineLimit(1)
                         }
                         Spacer(minLength: 8)
                         Button(action: { engine.togglePlayPause() }) {
-                            Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18, weight: .bold)).foregroundColor(.white).frame(width: 36, height: 36)
+                            Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 17, weight: .bold)).foregroundColor(.white).frame(width: 34, height: 34)
                         }
                         .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
                         Button(action: { engine.nextTrack() }) {
-                            Image(systemName: "forward.fill").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 32, height: 36)
+                            Image(systemName: "forward.fill").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 30, height: 34)
                         }
                         .accessibilityLabel("Next track")
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8).background(.ultraThinMaterial)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.22), lineWidth: 0.8))
-                    .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
+                    .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
                     .contentShape(Rectangle())
                     .onTapGesture { showPlayer = true }
                 }
@@ -227,7 +226,9 @@ struct ContentView: View {
                 .overlay(Capsule().stroke(Color.white.opacity(0.28), lineWidth: 0.8))
                 .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
             }.padding(.horizontal, 14).padding(.bottom, 8)
-            .sheet(isPresented: $showPlayer) {
+            // Full-page player (not a sheet): its own page with no card
+            // edge; the drag handle inside closes it.
+            .fullScreenCover(isPresented: $showPlayer) {
                 FullNowPlayingView(engine: engine)
             }
         }
