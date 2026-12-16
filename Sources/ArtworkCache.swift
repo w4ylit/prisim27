@@ -13,7 +13,9 @@ final class ArtworkCache {
     static let shared = ArtworkCache()
 
     private let cache = NSCache<NSString, UIImage>()
-    private let queue = DispatchQueue(label: "com.custom.prism27.artwork", qos: .userInitiated)
+    // Concurrent: rows in an album/shelf decode in parallel instead of
+    // queueing behind each other (perceived album-open speed).
+    private let queue = DispatchQueue(label: "com.custom.prism27.artwork", qos: .userInitiated, attributes: .concurrent)
 
     private init() {
         cache.countLimit = 250

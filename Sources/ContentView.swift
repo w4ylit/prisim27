@@ -170,6 +170,11 @@ struct ContentView: View {
 
             bottomBars
         }
+        // iOS 27 stacked-card feel: the app scales back behind the player
+        // (AppleMusicStylePlayer's window-stack effect, adapted to SwiftUI).
+        .scaleEffect(showPlayer ? 0.92 : 1)
+        .clipShape(RoundedRectangle(cornerRadius: showPlayer ? 22 : 0, style: .continuous))
+        .animation(.spring(response: 0.3, dampingFraction: 0.95), value: showPlayer)
         .preferredColorScheme(theme.preferredColorScheme)
         .alert("Playback", isPresented: Binding(
             get: { engine.playbackErrorMessage != nil },

@@ -39,6 +39,7 @@ struct FullNowPlayingView: View {
                     style: backgroundStyle,
                     amoled: amoled,
                     artwork: engine.nowPlayingArtwork,
+                    blurArtwork: engine.nowPlayingArtworkSmall,
                     average: engine.nowPlayingAverageColor,
                     palette: engine.nowPlayingPalette,
                     dimmed: showLyrics
@@ -192,15 +193,17 @@ struct FullNowPlayingView: View {
     }
 
     private func scrubber(track: TrackItem) -> some View {
-        VStack(spacing: 4) {
-            // While scrubbing, the slider shows the drag value instead of
-            // fighting the 4 Hz timer updates.
-            Slider(
+        let duration = max(track.duration, 1)
+        return VStack(spacing: 2) {
+            // Apple-exact hairline scrubber (small thumb, track swells
+            // while dragging). The binding maps seconds <-> 0...1 and while
+            // scrubbing shows the drag value instead of fighting the 4 Hz
+            // timer updates.
+            HairlineSlider(
                 value: Binding(
-                    get: { isScrubbing ? scrubValue : engine.currentTime },
-                    set: { scrubValue = $0 }
+                    get: { (isScrubbing ? scrubValue : engine.currentTime) / duration },
+                    set: { scrubValue = $0 * duration }
                 ),
-                in: 0...max(track.duration, 1),
                 onEditingChanged: { editing in
                     if editing {
                         scrubValue = engine.currentTime
@@ -211,7 +214,6 @@ struct FullNowPlayingView: View {
                     }
                 }
             )
-            .tint(.white)
             .accessibilityLabel("Playback position")
 
             HStack {
@@ -259,13 +261,11 @@ struct FullNowPlayingView: View {
                 .font(.system(size: 11))
                 .foregroundColor(.white.opacity(0.7))
             SystemVolumeSlider()
-                .frame(height: 24)
             Image(systemName: "speaker.wave.3.fill")
                 .font(.system(size: 11))
                 .foregroundColor(.white.opacity(0.7))
         }
         .padding(.vertical, 2)
-        .accessibilityLabel("Volume")
     }
 
     // MARK: - Bottom bar (lyrics · AirPlay · queue — bare icons, per screenshot)
@@ -324,9 +324,21 @@ struct LyricsListView: View {
     @ObservedObject var engine: MusicEngine
     let style: LyricsDisplayStyle
 
-    private var fontSize: CGFloat { style == .apple ? 25 : 19 }
+    private var fontSize: CGFloat {
+        switch style {
+        case .apple: return 25
+        case .mornye: return 19
+        case .simple: return 18
+        }
+    }
     private var weight: Font.Weight { style == .apple ? .heavy : .bold }
-    private var lineSpacing: CGFloat { style == .apple ? 18 : 13 }
+    private var lineSpacing: CGFloat {
+        switch style {
+        case .apple: return 18
+        case .mornye: return 13
+        case .simple: return 8 // line height ≈ 1.45 (18pt type + 8)
+        }
+    }
     private var dimOpacity: Double { style == .apple ? 0.4 : 0.45 }
 
     var body: some View {
@@ -353,18 +365,17 @@ struct LyricsListView: View {
                         ForEach(0..<engine.syncedLyrics.count, id: \.self) { idx in
                             let line = engine.syncedLyrics[idx]
                             let active = activeIndex == idx
-                            let distance = activeIndex.map { min(abs(idx - $0), 4) } ?? 0
+                            let rawDistance = activeIndex.map { abs(idx - $0) } ?? 0
+                            let distance = min(rawDistance, 4)
                             Text(line.text)
-                                .font(.system(size: fontSize, weight: weight))
-                                .foregroundColor(active ? .white : .white.opacity(dimOpacity))
+                                .font(.system(size: fontSize, weight: style == .simple ? (active ? .black : .bold) : weight))
+                                .foregroundColor(lineColor(active: active, rawDistance: rawDistance))
+                                // Simple-Lyrics: inactive lines blur with
+                                // distance (sigma 2.5/step, capped at 8).
+                                .blur(radius: simpleBlur(active: active, rawDistance: rawDistance))
                                 .multilineTextAlignment(.leading)
-                                // Apple-style line fade: the reference curve.
-                                .animation(
-                                    style == .apple
-                                        ? .timingCurve(0.61, 1, 0.88, 1, duration: 0.2)
-                                        : .easeInOut(duration: 0.15),
-                                    value: active
-                                )
+                                // Per-style line cross-fade (reference curves).
+                                .animation(lineTransition, value: active)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 // Mornye staggered settle: rows ease toward
                                 // their offset with a distance-based delay.
@@ -381,6 +392,9 @@ struct LyricsListView: View {
                 .padding(.vertical, 14)
                 .padding(.horizontal, 2)
             }
+            // Simple-Lyrics dissolves the pane's top/bottom edges (fade
+            // extent 0.16) instead of cutting lines hard at the viewport.
+            .mask(lyricsMask)
             .onChange(of: activeIndex) { target in
                 if let t = target {
                     withAnimation(scrollAnimation) {
@@ -407,9 +421,56 @@ struct LyricsListView: View {
         case .apple:
             // Smooth with a hint of life, almost no bounce.
             return .spring(response: 0.5, dampingFraction: 0.95)
-        case .mornye:
+        case .mornye, .simple:
             // Mornye's soft spring: 550ms, critically damped, no overshoot.
+            // Simple-Lyrics scrolls with the same no-overshoot feel.
             return .spring(response: 0.55, dampingFraction: 1.0)
+        }
+    }
+
+    // MARK: - Simple-Lyrics style (ported from the Flutter reference)
+
+    /// Line cross-fade per style: Apple's reference curve, Mornye's quick
+    /// 150ms, Simple-Lyrics' 360ms easeOutCubic (its 340/380/420ms family).
+    private var lineTransition: Animation {
+        switch style {
+        case .apple: return .timingCurve(0.61, 1, 0.88, 1, duration: 0.2)
+        case .mornye: return .easeInOut(duration: 0.15)
+        case .simple: return .easeOutCubic(duration: 0.36)
+        }
+    }
+
+    private func lineColor(active: Bool, rawDistance: Int) -> Color {
+        guard style == .simple else {
+            return active ? .white : .white.opacity(dimOpacity)
+        }
+        if active { return .white.opacity(0.95) }
+        // No active line yet (untimed lyrics): keep everything readable.
+        guard engine.activeLyricIndex != nil else { return .white.opacity(0.85) }
+        // Reference: edge fade = 1 - distance/15 over a ~0.35 white base.
+        let edgeFade = max(0, 1 - Double(rawDistance) / 15)
+        return .white.opacity(0.1 + 0.45 * edgeFade)
+    }
+
+    private func simpleBlur(active: Bool, rawDistance: Int) -> CGFloat {
+        guard style == .simple, !active, engine.activeLyricIndex != nil else { return 0 }
+        return min(CGFloat(rawDistance) * 2.5, 8)
+    }
+
+    @ViewBuilder private var lyricsMask: some View {
+        if style == .simple {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .white, location: 0.16),
+                    .init(color: .white, location: 0.84),
+                    .init(color: .clear, location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        } else {
+            Color.white
         }
     }
 }

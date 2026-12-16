@@ -13,6 +13,7 @@ enum AppearanceSettings {
 enum LyricsDisplayStyle: String, CaseIterable, Identifiable {
     case apple
     case mornye
+    case simple
 
     var id: String { rawValue }
 
@@ -20,6 +21,7 @@ enum LyricsDisplayStyle: String, CaseIterable, Identifiable {
         switch self {
         case .apple: return "Apple Music"
         case .mornye: return "Mornye"
+        case .simple: return "Simple Lyrics"
         }
     }
 }

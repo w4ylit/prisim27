@@ -59,6 +59,10 @@ class MusicEngine: ObservableObject {
     /// Dominant artwork colors for the fluid background (empty until the
     /// artwork has been analyzed).
     @Published var nowPlayingPalette = Array<UIColor>()
+    /// Tiny (~80pt) copy of the current artwork — the blurred background
+    /// renders from this (visually identical after the blur, ~50× cheaper
+    /// to raster, which removes the player-open hitch on 4-inch devices).
+    @Published var nowPlayingArtworkSmall: UIImage?
     /// Sleep timer: wall-clock deadline, or "stop when this track ends".
     @Published private(set) var sleepTimerEndsAt: Date?
     @Published private(set) var sleepEndOfTrack = false
@@ -113,6 +117,7 @@ class MusicEngine: ObservableObject {
                 let live = makeTrack(item)
                 currentTrack = live
                 nowPlayingArtwork = nil
+                nowPlayingArtworkSmall = nil
                 nowPlayingAverageColor = nil
                 nowPlayingPalette = []
                 syncedLyrics = []
@@ -132,6 +137,7 @@ class MusicEngine: ObservableObject {
                 // mini-player doesn't show a stale track.
                 currentTrack = nil
                 nowPlayingArtwork = nil
+                nowPlayingArtworkSmall = nil
                 nowPlayingAverageColor = nil
                 nowPlayingPalette = []
                 syncedLyrics = []
@@ -230,6 +236,12 @@ class MusicEngine: ObservableObject {
             nowPlayingArtwork = nil
             return
         }
+        // Tiny copy for the blurred background first — it lands fast and
+        // makes the player-open blur pass cheap.
+        ArtworkCache.shared.image(for: item, id: track.id, pointSize: 80) { [weak self] small in
+            guard let self = self, self.currentTrack?.id == track.id else { return }
+            self.nowPlayingArtworkSmall = small
+        }
         ArtworkCache.shared.image(for: item, id: track.id, pointSize: 275) { [weak self] image in
             guard let self = self, self.currentTrack?.id == track.id else { return }
             self.nowPlayingArtwork = image
@@ -283,13 +295,23 @@ class MusicEngine: ObservableObject {
         }
 
         let ids = ctx.map { $0.id }
-        if queuedIDs != ids {
+        let queueChanged = queuedIDs != ids
+        if queueChanged {
             player.setQueue(with: MPMediaItemCollection(items: queueItems))
             queuedIDs = ids
         }
         playContext = ctx
         if let idx = ctx.firstIndex(of: track), idx < queueItems.count {
-            player.nowPlayingItem = queueItems[idx]
+            let target = queueItems[idx]
+            // Skip the expensive nowPlayingItem resolution whenever the
+            // queue already lands on the right item: a fresh setQueue
+            // starts at item 0, and a re-tap of the current song needs no
+            // jump. This is the main tap-to-play latency win.
+            let alreadyThere = !queueChanged
+                && player.nowPlayingItem?.persistentID == target.persistentID
+            if !(queueChanged && idx == 0) && !alreadyThere {
+                player.nowPlayingItem = target
+            }
         }
         player.play()
         applyStartedState(for: track)

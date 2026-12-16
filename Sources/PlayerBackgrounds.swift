@@ -47,6 +47,10 @@ struct PlayerBackground: View {
     let style: PlayerBackgroundStyle
     let amoled: Bool
     let artwork: UIImage?
+    /// Tiny (~80pt) copy of the artwork — the blurred style renders from
+    /// this, which is visually identical after the blur but costs a fraction
+    /// of the raster time (the difference between a hitch and 60fps on SE).
+    let blurArtwork: UIImage?
     let average: UIColor?
     let palette: Array<UIColor>
     /// Extra darkening while the lyrics view is open, for readability.
@@ -89,7 +93,7 @@ struct PlayerBackground: View {
 
     private var blurredLayer: some View {
         Group {
-            if let img = artwork {
+            if let img = blurArtwork ?? artwork {
                 GeometryReader { geo in
                     Image(uiImage: img)
                         .resizable()
