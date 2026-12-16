@@ -35,7 +35,7 @@ workflows:
       - name: Generate Xcode project
         script: |
           set -eo pipefail
-          xcodegen generate
+          xcodegen generate 2>&1 | tee generate.log
 
       - name: Run unit tests
         script: |
@@ -75,5 +75,6 @@ workflows:
 
     artifacts:
       - Prism27.ipa
+      - generate.log
       - test.log
       - build.log
