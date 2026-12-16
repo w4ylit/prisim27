@@ -10,24 +10,13 @@ struct SystemVolumeSlider: UIViewRepresentable {
         slider.backgroundColor = .clear
         slider.showsRouteButton = false
         slider.showsVolumeSlider = true
-        // Slim white tracks (baked images — a zero-size UIImage renders
-        // nothing) and a white-tinted system thumb for the dark player.
-        // MPVolumeView exposes its own track-image API (not UISlider's).
-        slider.minimumVolumeSliderImage = Self.solid(width: 8, height: 4, color: .white)
-        slider.maximumVolumeSliderImage = Self.solid(width: 8, height: 4, color: UIColor.white.withAlphaComponent(0.3))
+        // Keep the system slider appearance (it adapts to the dark player
+        // on its own) and just tint the thumb white.
         slider.tintColor = .white
         return slider
     }
 
     func updateUIView(_ uiView: MPVolumeView, context: Context) {}
-
-    private static func solid(width: CGFloat, height: CGFloat, color: UIColor) -> UIImage {
-        let size = CGSize(width: width, height: height)
-        return UIGraphicsImageRenderer(size: size).image { ctx in
-            color.setFill()
-            ctx.fill(CGRect(origin: .zero, size: size))
-        }
-    }
 }
 
 /// The AirPlay / audio-route picker from the player's bottom bar, wrapped
