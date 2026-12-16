@@ -1,5 +1,6 @@
 import SwiftUI
 import MediaPlayer
+import AVKit
 
 /// The real system volume slider (MPVolumeView) — shows the device volume
 /// and adjusts it, styled as a slim white bar for the dark player UI.
@@ -11,8 +12,9 @@ struct SystemVolumeSlider: UIViewRepresentable {
         slider.showsVolumeSlider = true
         // Slim white tracks (baked images — a zero-size UIImage renders
         // nothing) and a white-tinted system thumb for the dark player.
-        slider.setMinimumTrackImage(Self.solid(width: 8, height: 4, color: .white), for: .normal)
-        slider.setMaximumTrackImage(Self.solid(width: 8, height: 4, color: UIColor.white.withAlphaComponent(0.3)), for: .normal)
+        // MPVolumeView exposes its own track-image API (not UISlider's).
+        slider.minimumVolumeSliderImage = Self.solid(width: 8, height: 4, color: .white)
+        slider.maximumVolumeSliderImage = Self.solid(width: 8, height: 4, color: UIColor.white.withAlphaComponent(0.3))
         slider.tintColor = .white
         return slider
     }
