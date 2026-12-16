@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var tab: PrismTab = .library
     @State private var query = ""
     @State private var showPlayer = false
+    @State private var showSettings = false
+    @AppStorage(AppearanceSettings.amoledKey) private var amoled = false
     @State private var activePage: LibraryPage?
     @State private var selectedGroup: MediaGroup?
 
@@ -38,7 +40,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color(red: 0.04, green: 0.04, blue: 0.06).ignoresSafeArea()
+            (amoled ? Color.black : Color(red: 0.04, green: 0.04, blue: 0.06)).ignoresSafeArea()
             if let img = engine.nowPlayingArtwork {
                 GeometryReader { g in
                     Image(uiImage: img).resizable().scaledToFill()
@@ -65,6 +67,18 @@ struct ContentView: View {
                     }
                     .accessibilityLabel("Refresh library")
                     .disabled(engine.isLoadingLibrary)
+                    Button(action: { showSettings = true }) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.85))
+                            .padding(9)
+                            .background(.ultraThinMaterial)
+                            .clipShape(Circle())
+                    }
+                    .accessibilityLabel("Settings")
+                    .sheet(isPresented: $showSettings) {
+                        SettingsSheet()
+                    }
                 }.padding(.top, 10)
 
                 if !engine.isAuthorized {
@@ -173,21 +187,24 @@ struct ContentView: View {
             VStack(spacing: 10) {
                 if let track = engine.currentTrack {
                     HStack(spacing: 12) {
-                        ArtView(track: track, size: 42, radius: 8)
-                        Text(track.title).font(.system(size: 14, weight: .semibold)).foregroundColor(.white).lineLimit(1)
-                        Spacer()
+                        ArtView(track: track, size: 44, radius: 9)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(track.title).font(.system(size: 14, weight: .semibold)).foregroundColor(.white).lineLimit(1)
+                            Text(track.artist).font(.system(size: 12)).foregroundColor(.white.opacity(0.6)).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
                         Button(action: { engine.togglePlayPause() }) {
-                            Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18, weight: .bold)).foregroundColor(.white).padding(6)
+                            Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 18, weight: .bold)).foregroundColor(.white).frame(width: 36, height: 36)
                         }
                         .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
                         Button(action: { engine.nextTrack() }) {
-                            Image(systemName: "forward.fill").font(.system(size: 16, weight: .bold)).foregroundColor(.white).padding(6)
+                            Image(systemName: "forward.fill").font(.system(size: 15, weight: .bold)).foregroundColor(.white).frame(width: 32, height: 36)
                         }
                         .accessibilityLabel("Next track")
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 7).background(.ultraThinMaterial)
+                    .padding(.horizontal, 12).padding(.vertical, 8).background(.ultraThinMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.28), lineWidth: 0.8))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.22), lineWidth: 0.8))
                     .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
                     .contentShape(Rectangle())
                     .onTapGesture { showPlayer = true }

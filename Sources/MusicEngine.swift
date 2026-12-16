@@ -53,6 +53,12 @@ class MusicEngine: ObservableObject {
     @Published var isLoadingLyrics = false
     @Published var activeLyricIndex: Int? = nil
     @Published var playbackErrorMessage: String?
+    /// Average color of the current artwork — feeds the tonal/fluid
+    /// player backgrounds (extracted off-main, cleared on track change).
+    @Published var nowPlayingAverageColor: UIColor?
+    /// Sleep timer: wall-clock deadline, or "stop when this track ends".
+    @Published private(set) var sleepTimerEndsAt: Date?
+    @Published private(set) var sleepEndOfTrack = false
 
     private let player = MPMusicPlayerController.systemMusicPlayer
     private var timer: AnyCancellable?
@@ -87,6 +93,13 @@ class MusicEngine: ObservableObject {
     func syncSystemNowPlaying() {
         isPlaying = (player.playbackState == .playing)
         currentTime = player.currentPlaybackTime
+        // Sleep timer, end-of-track mode: pause right before the system
+        // player would auto-advance to the next song.
+        if sleepEndOfTrack, isPlaying, let track = currentTrack, currentTime >= track.duration - 0.5 {
+            player.pause()
+            isPlaying = false
+            sleepEndOfTrack = false
+        }
         if let item = player.nowPlayingItem {
             nilNowPlayingTicks = 0
             let id = item.persistentID
@@ -97,6 +110,7 @@ class MusicEngine: ObservableObject {
                 let live = makeTrack(item)
                 currentTrack = live
                 nowPlayingArtwork = nil
+                nowPlayingAverageColor = nil
                 syncedLyrics = []
                 activeLyricIndex = nil
                 // Lyric cache keys belong to the previous track: reset them so
@@ -114,6 +128,7 @@ class MusicEngine: ObservableObject {
                 // mini-player doesn't show a stale track.
                 currentTrack = nil
                 nowPlayingArtwork = nil
+                nowPlayingAverageColor = nil
                 syncedLyrics = []
                 activeLyricIndex = nil
                 lyricsKey = nil
@@ -213,6 +228,15 @@ class MusicEngine: ObservableObject {
         ArtworkCache.shared.image(for: item, id: track.id, pointSize: 275) { [weak self] image in
             guard let self = self, self.currentTrack?.id == track.id else { return }
             self.nowPlayingArtwork = image
+            guard let image = image else {
+                self.nowPlayingAverageColor = nil
+                return
+            }
+            // Extract the background color off-main for tonal/fluid styles.
+            ArtworkCache.shared.averageColor(for: image, id: track.id) { [weak self] color in
+                guard let self = self, self.currentTrack?.id == track.id else { return }
+                self.nowPlayingAverageColor = color
+            }
         }
     }
 
@@ -325,6 +349,58 @@ class MusicEngine: ObservableObject {
         repeatMode = (repeatMode == .none) ? .all : (repeatMode == .all ? .one : .none)
         player.repeatMode = repeatMode
     }
+
+    // MARK: - Queue (read-only view for the queue panel)
+
+    /// The context the player is navigating — shown as "Up Next".
+    var queueTracks: Array<TrackItem> { playContext }
+
+    /// Index of the current track inside `queueTracks`, if any.
+    var queueCurrentIndex: Int? {
+        guard let current = currentTrack else { return nil }
+        return playContext.firstIndex(of: current)
+    }
+
+    /// Jumps to a row in the queue panel.
+    func playFromQueue(at index: Int) {
+        guard playContext.indices.contains(index) else { return }
+        play(track: playContext[index], context: playContext)
+    }
+
+    // MARK: - Sleep timer
+
+    private var sleepWorkItem: DispatchWorkItem?
+
+    /// Pauses playback after `minutes` minutes (wall clock).
+    func setSleepTimer(minutes: Int) {
+        clearSleepTimer()
+        sleepEndOfTrack = false
+        let end = Date().addingTimeInterval(TimeInterval(minutes) * 60)
+        sleepTimerEndsAt = end
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, self.sleepTimerEndsAt == end else { return }
+            self.player.pause()
+            self.isPlaying = false
+            self.sleepTimerEndsAt = nil
+        }
+        sleepWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + TimeInterval(minutes) * 60, execute: work)
+    }
+
+    /// Pauses when the current track finishes instead of advancing.
+    func setSleepEndOfTrack(_ on: Bool) {
+        clearSleepTimer()
+        sleepEndOfTrack = on
+    }
+
+    func clearSleepTimer() {
+        sleepWorkItem?.cancel()
+        sleepWorkItem = nil
+        sleepTimerEndsAt = nil
+        sleepEndOfTrack = false
+    }
+
+    var isSleepTimerActive: Bool { sleepTimerEndsAt != nil || sleepEndOfTrack }
 
     private func updateLyric() {
         let idx = LyricParser.activeIndex(lyrics: syncedLyrics, time: currentTime)

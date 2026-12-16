@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import MediaPlayer
+import CoreImage
 
 /// Loads and caches album artwork off the main thread.
 ///
@@ -37,6 +38,54 @@ final class ArtworkCache {
                 self?.cache.setObject(image, forKey: key)
             }
             DispatchQueue.main.async { completion(image) }
+        }
+    }
+
+    // MARK: - Average color (tonal/fluid player backgrounds)
+
+    private let colorCache = NSCache<NSString, UIColor>()
+    private let ciContext = CIContext()
+    private let colorQueue = DispatchQueue(label: "com.custom.prism27.artwork.color", qos: .utility)
+
+    /// The artwork's average color, cached per track id. `completion` runs
+    /// on the main queue; pass a previously loaded image to avoid a second
+    /// artwork decode.
+    func averageColor(for image: UIImage, id: UInt64, completion: @escaping (UIColor?) -> Void) {
+        let key = "\(id)_avg" as NSString
+        if let cached = colorCache.object(forKey: key) {
+            DispatchQueue.main.async { completion(cached) }
+            return
+        }
+        colorQueue.async { [weak self] in
+            guard let self = self else { return }
+            var result: UIColor? = nil
+            if let ciImage = CIImage(image: image) {
+                let filter = CIFilter(name: "CIAreaAverage", parameters: [
+                    kCIInputImageKey: ciImage,
+                    kCIInputExtentKey: CIVector(cgRect: ciImage.extent),
+                ])
+                if let output = filter?.outputImage {
+                    var pixel = [UInt8](repeating: 0, count: 4)
+                    self.ciContext.render(
+                        output,
+                        toBitmap: &pixel,
+                        rowBytes: 4,
+                        bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                        format: .RGBA8,
+                        colorSpace: CGColorSpaceCreateDeviceRGB()
+                    )
+                    result = UIColor(
+                        red: CGFloat(pixel[0]) / 255.0,
+                        green: CGFloat(pixel[1]) / 255.0,
+                        blue: CGFloat(pixel[2]) / 255.0,
+                        alpha: 1.0
+                    )
+                }
+            }
+            if let result = result {
+                self.colorCache.setObject(result, forKey: key)
+            }
+            DispatchQueue.main.async { completion(result) }
         }
     }
 }
