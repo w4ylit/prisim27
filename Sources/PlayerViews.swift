@@ -436,7 +436,9 @@ struct LyricsListView: View {
         switch style {
         case .apple: return .timingCurve(0.61, 1, 0.88, 1, duration: 0.2)
         case .mornye: return .easeInOut(duration: 0.15)
-        case .simple: return .easeOutCubic(duration: 0.36)
+        // easeOutCubic as a timing curve (SwiftUI has no easeOutCubic
+        // convenience; control points are the standard CSS curve).
+        case .simple: return .timingCurve(0.215, 0.61, 0.355, 1, duration: 0.36)
         }
     }
 

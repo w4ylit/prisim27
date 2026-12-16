@@ -59,12 +59,12 @@ struct HairlineSlider: View {
 
     private func drag(width: CGFloat, travel: CGFloat, thumbDiameter: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .onChanged { location in
+            .onChanged { gesture in
                 if !isDragging {
                     isDragging = true
                     onEditingChanged(true)
                 }
-                let raw = (location.x - thumbDiameter / 2) / max(travel, 1)
+                let raw = (gesture.location.x - thumbDiameter / 2) / max(travel, 1)
                 value = Double(min(max(raw, 0), 1))
             }
             .onEnded { _ in

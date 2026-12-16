@@ -161,6 +161,9 @@ final class ArtworkCache {
                 }
             }
 
+            if !picked.isEmpty {
+                self.paletteCache.setObject(picked as NSArray, forKey: key)
+            }
             DispatchQueue.main.async { completion(picked) }
         }
     }
