@@ -58,6 +58,7 @@ targets:
       - path: Tests
       - path: Sources/Theme.swift
       - path: Sources/ShellTab.swift
+      - path: Sources/LyricParser.swift
     settings:
       base:
         PRODUCT_NAME: $(TARGET_NAME)
