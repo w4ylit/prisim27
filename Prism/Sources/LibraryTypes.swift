@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Browse categories behind the Library rows (salvaged from the template).
-enum LibraryPage: String, Identifiable {
+enum LibraryCategory: String, Identifiable {
     case playlists = "Playlists"
     case albums = "Albums"
     case songs = "Songs"
@@ -13,7 +13,7 @@ enum LibraryPage: String, Identifiable {
 /// hierarchy were causing an open/close loop on album sheets (template
 /// rule, kept verbatim).
 enum LibrarySheetItem: Identifiable {
-    case category(LibraryPage)
+    case category(LibraryCategory)
     case group(MediaGroup)
 
     var id: String {

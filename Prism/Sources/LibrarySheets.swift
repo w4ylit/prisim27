@@ -26,7 +26,7 @@ struct LibMenuRow: View {
 }
 
 struct LibraryCategorySheet: View {
-    let page: LibraryPage
+    let page: LibraryCategory
     @ObservedObject var engine: MusicEngine
     @Environment(\.dismiss) var dismiss
     @AppStorage(AppearanceSettings.appThemeKey)

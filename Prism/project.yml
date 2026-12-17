@@ -27,6 +27,11 @@ targets:
     platform: iOS
     sources:
       - Sources
+      - Compat
+      # Vendored BitChord modules (tools/donor_import.py). Foundation-only
+      # logic: core models/settings, the playback queue, and the quality
+      # policy. Compiled but not yet wired into the UI.
+      - Donor
       - Assets.xcassets
     info:
       path: Generated/Info.plist
