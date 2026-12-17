@@ -232,31 +232,41 @@ struct FullNowPlayingView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 54) {
+        // Donor proportions: skip 36 / play 50 with generous touch frames,
+        // flexible spacers so the row centers at any width.
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
             Button(action: { engine.previousTrack() }) {
                 Image(systemName: "backward.fill")
-                    .font(.system(size: 30))
+                    .font(.system(size: 36))
                     .foregroundColor(.white)
+                    .frame(width: 60, height: 60)
             }
             .accessibilityLabel("Previous track")
 
+            Spacer(minLength: 0)
             Button(action: { engine.togglePlayPause() }) {
                 Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 50))
                     .foregroundColor(.white)
+                    .frame(width: 68, height: 68)
             }
             .accessibilityLabel(engine.isPlaying ? "Pause" : "Play")
 
+            Spacer(minLength: 0)
             Button(action: { engine.nextTrack() }) {
                 Image(systemName: "forward.fill")
-                    .font(.system(size: 30))
+                    .font(.system(size: 36))
                     .foregroundColor(.white)
+                    .frame(width: 60, height: 60)
             }
             .accessibilityLabel("Next track")
+
+            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 2)
-        .buttonStyle(PressableIconButtonStyle())
+        .buttonStyle(GlyphPressButtonStyle())
     }
 
     /// System volume row — the real MPVolumeView slider with speaker icons,
@@ -274,34 +284,48 @@ struct FullNowPlayingView: View {
         .padding(.vertical, 2)
     }
 
-    // MARK: - Bottom bar (lyrics · AirPlay · queue — bare icons, per screenshot)
+    // MARK: - Bottom bar (donor action row: lyrics · output pill · queue)
 
     private var bottomBar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
+            // Lyrics glyph (donor BottomGlyph): lit while the pane is open.
             Button(action: { withAnimation(.easeInOut(duration: 0.25)) { showLyrics.toggle() } }) {
                 Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
-                    .font(.system(size: 19, weight: .regular))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundColor(.white.opacity(showLyrics ? 1 : 0.75))
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Color.white.opacity(showLyrics ? 0.2 : 0)))
+                    .contentShape(Circle())
             }
             .accessibilityLabel(showLyrics ? "Hide lyrics" : "Show lyrics")
+            .accessibilityAddTraits(showLyrics ? .isSelected : [])
+            .animation(.easeOut(duration: 0.2), value: showLyrics)
 
-            RoutePickerButton()
-                .frame(width: 44, height: 40)
-                .frame(maxWidth: .infinity)
-                .accessibilityLabel("AirPlay and audio routes")
+            Spacer(minLength: 8)
+
+            // Output pill (donor): the route picker inside the capsule.
+            Pill {
+                RoutePickerButton()
+                    .frame(width: 64, height: 44)
+            }
+            .accessibilityLabel("AirPlay and audio routes")
+
+            Spacer(minLength: 8)
 
             Button(action: { showQueue = true }) {
                 Image(systemName: "list.bullet")
-                    .font(.system(size: 19, weight: .regular))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundColor(.white.opacity(showQueue ? 1 : 0.75))
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Color.white.opacity(showQueue ? 0.2 : 0)))
+                    .contentShape(Circle())
             }
             .accessibilityLabel("Queue")
+            .accessibilityAddTraits(showQueue ? .isSelected : [])
+            .animation(.easeOut(duration: 0.2), value: showQueue)
         }
         .padding(.top, 6)
         .padding(.bottom, 12)
-        .buttonStyle(PressableIconButtonStyle())
     }
 
     private func remainingMinutes(until date: Date) -> String {
@@ -312,6 +336,67 @@ struct FullNowPlayingView: View {
 
     private func fmt(_ sec: TimeInterval) -> String {
         String(format: "%d:%02d", Int(sec) / 60, Int(sec) % 60)
+    }
+}
+
+// MARK: - Donor primitives (BitChord PlayerControls)
+
+/// A glyph that dips when pressed with a soft disc behind it (donor:
+/// PlayerGlyphButtonStyle).
+struct GlyphPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                Circle()
+                    .fill(Color.white.opacity(configuration.isPressed ? 0.12 : 0))
+                    .padding(6)
+            )
+            .scaleEffect(configuration.isPressed ? 0.86 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
+            .contentShape(Rectangle())
+    }
+}
+
+/// Several controls joined into one capsule by hairlines (donor: Pill).
+struct Pill<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 0) { content }
+            .frame(height: 44)
+            .background(Capsule().fill(Color.white.opacity(0.12)))
+            .clipShape(Capsule())
+    }
+}
+
+struct PillDivider: View {
+    var body: some View {
+        Rectangle().fill(Color.white.opacity(0.2)).frame(width: 1, height: 44)
+    }
+}
+
+/// One segment of a pill: icon only, lit when its mode is on (donor:
+/// PillSegment).
+struct PillSegment: View {
+    let symbol: String
+    var highlighted: Bool
+    var width: CGFloat
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .medium))
+                .foregroundColor(.white.opacity(highlighted ? 1 : 0.75))
+                .frame(width: width, height: 44)
+                .background(Color.white.opacity(highlighted ? 0.14 : 0))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(highlighted ? .isSelected : [])
+        .animation(.easeOut(duration: 0.2), value: highlighted)
     }
 }
 
@@ -521,8 +606,7 @@ struct QueuePanel: View {
                 .padding(.top, 14)
 
                 HStack(spacing: 10) {
-                    shuffleChip
-                    repeatChip
+                    modePill
                     Spacer()
                     Text("\(engine.queueTracks.count) songs")
                         .font(.system(size: 13))
@@ -557,32 +641,24 @@ struct QueuePanel: View {
         }
     }
 
-    private var shuffleChip: some View {
-        Button(action: { engine.toggleShuffle() }) {
-            Label("Shuffle", systemImage: "shuffle")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(engine.shuffleMode == .songs ? .appleMusicRed : .white.opacity(0.75))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color.white.opacity(0.1))
-                .clipShape(Capsule())
+    /// Donor queue modes: icon segments joined by a hairline, lit when on.
+    private var modePill: some View {
+        Pill {
+            PillSegment(
+                symbol: "shuffle",
+                highlighted: engine.shuffleMode == .songs,
+                width: 52,
+                label: engine.shuffleMode == .songs ? "Shuffle on" : "Shuffle off"
+            ) { engine.toggleShuffle() }
+            PillDivider()
+            PillSegment(
+                symbol: engine.repeatMode == .one ? "repeat.1" : "repeat",
+                highlighted: engine.repeatMode != .none,
+                width: 52,
+                label: engine.repeatMode == .one
+                    ? "Repeat one"
+                    : (engine.repeatMode == .all ? "Repeat all" : "Repeat off")
+            ) { engine.cycleRepeat() }
         }
-        .accessibilityLabel("Shuffle")
-    }
-
-    private var repeatChip: some View {
-        Button(action: { engine.cycleRepeat() }) {
-            Label(
-                engine.repeatMode == .one ? "Repeat One" : "Repeat",
-                systemImage: engine.repeatMode == .one ? "repeat.1" : "repeat"
-            )
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundColor(engine.repeatMode != .none ? .appleMusicRed : .white.opacity(0.75))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color.white.opacity(0.1))
-            .clipShape(Capsule())
-        }
-        .accessibilityLabel("Repeat")
     }
 }
