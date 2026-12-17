@@ -130,12 +130,19 @@ struct GroupCardView: View {
     private var theme: AppTheme { .current(appThemeRaw) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        // Donor HomeShelfCard: art corner 12, title 16 semibold a top
+        // pad of 10 below the cover, subtitle 15 secondary.
+        VStack(alignment: .leading, spacing: 0) {
             ArtView(track: group.artworkTrack, size: width, radius: 12)
-            Text(group.title).font(.system(size: 14, weight: .medium))
-                .foregroundColor(theme.primaryText).lineLimit(1)
-            Text(group.subtitle).font(.system(size: 12))
-                .foregroundColor(theme.secondaryText).lineLimit(1)
+            Text(group.title)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(theme.primaryText)
+                .lineLimit(1)
+                .padding(.top, 10)
+            Text(group.subtitle)
+                .font(.system(size: 15))
+                .foregroundColor(theme.secondaryText)
+                .lineLimit(1)
         }.frame(width: width)
     }
 }
