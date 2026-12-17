@@ -241,29 +241,88 @@ struct ContentView: View {
     // MARK: - Search
 
     private var searchTab: some View {
-        Group {
+        VStack(spacing: 14) {
+            // iOS 27-style prominent search field with a clear button.
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundColor(theme.secondaryText)
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(theme.secondaryText)
                 TextField("Artists, Albums, and Songs", text: $query)
+                    .font(.system(size: 16))
                     .foregroundColor(theme.primaryText)
                     .tint(theme.accent)
                     .accessibilityLabel("Search library")
-            }.padding(11).background(theme.fieldFill).cornerRadius(12)
-
-            ScrollView(showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(filtered) { track in
-                        AppleMusicTrackRow(
-                            track: track,
-                            isCurrent: engine.currentTrack?.id == track.id,
-                            theme: theme
-                        )
-                        .onTapGesture { engine.play(track: track, context: filtered); showPlayer = true }
-                        Divider().background(theme.divider).padding(.leading, 62)
+                if !query.isEmpty {
+                    Button(action: { query = "" }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 15))
+                            .foregroundColor(theme.tertiaryText)
                     }
-                }.padding(.bottom, 150)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .background(theme.fieldFill)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+
+            if query.isEmpty {
+                // Empty state: browse the library by album — tapping one
+                // searches its tracks (Apple Music's browse grid, wired to
+                // a local library).
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Browse Your Library")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(theme.primaryText)
+                        LazyVGrid(
+                            columns: [
+                                GridItem(.flexible(), spacing: 12),
+                                GridItem(.flexible(), spacing: 12),
+                            ],
+                            spacing: 14
+                        ) {
+                            ForEach(engine.albums) { album in
+                                Button(action: { query = album.title }) {
+                                    GroupCardView(group: album, width: 138)
+                                }
+                                .accessibilityLabel("Search album \(album.title)")
+                            }
+                        }
+                    }
+                    .padding(.bottom, 150)
+                }
+            } else if filtered.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "music.note")
+                        .font(.system(size: 30))
+                        .foregroundColor(theme.tertiaryText)
+                    Text("No Results")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(theme.primaryText)
+                    Text("No songs match \u{201C}\(query)\u{201D}.")
+                        .font(.subheadline)
+                        .foregroundColor(theme.secondaryText)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 40)
+            } else {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(filtered) { track in
+                            AppleMusicTrackRow(
+                                track: track,
+                                isCurrent: engine.currentTrack?.id == track.id,
+                                theme: theme
+                            )
+                            .onTapGesture { engine.play(track: track, context: filtered); showPlayer = true }
+                            Divider().background(theme.divider).padding(.leading, 62)
+                        }
+                    }.padding(.bottom, 150)
+                }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     // MARK: - Mini player bar + tab bar
@@ -275,10 +334,18 @@ struct ContentView: View {
                     HStack(spacing: 11) {
                         ArtView(track: track, size: 40, radius: 8)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(track.title).font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(theme.primaryText).lineLimit(1)
-                            Text(track.artist).font(.system(size: 12))
-                                .foregroundColor(theme.secondaryText).lineLimit(1)
+                            MarqueeText(
+                                text: track.title,
+                                font: .system(size: 14, weight: .semibold),
+                                color: theme.primaryText,
+                                height: 18
+                            )
+                            MarqueeText(
+                                text: track.artist,
+                                font: .system(size: 12),
+                                color: theme.secondaryText,
+                                height: 16
+                            )
                         }
                         Spacer(minLength: 8)
                         Button(action: { engine.togglePlayPause() }) {
@@ -292,9 +359,10 @@ struct ContentView: View {
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundColor(theme.primaryText).frame(width: 30, height: 34)
                         }
-                        .accessibilityLabel("Next track")
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .accessibilityLabel("Next track")
+                }
+                .buttonStyle(PressableIconButtonStyle())
+                .padding(.horizontal, 12).padding(.vertical, 7)
                     // Duration bar: playback progress along the bottom edge
                     // of the now-playing bar (elapsed / total track time).
                     miniProgressLine(track: track)

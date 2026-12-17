@@ -107,8 +107,17 @@ struct AppleMusicTrackRow: View {
             Spacer()
             if isCurrent {
                 Image(systemName: "waveform").font(.system(size: 13, weight: .bold)).foregroundColor(theme.accent)
+            } else {
+                // Apple Music shows each row's duration on the right.
+                Text(Self.durationString(track.duration))
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundColor(theme.tertiaryText)
             }
         }.padding(.vertical, 8).contentShape(Rectangle())
+    }
+
+    private static func durationString(_ sec: TimeInterval) -> String {
+        String(format: "%d:%02d", Int(sec) / 60, Int(sec) % 60)
     }
 }
 
@@ -201,6 +210,7 @@ struct ArtView: View {
     let size: CGFloat
     let radius: CGFloat
     @State private var image: UIImage? = nil
+    @State private var loadedID: UInt64? = nil
 
     init(track: TrackItem?, size: CGFloat, radius: CGFloat) {
         self.track = track
@@ -212,6 +222,7 @@ struct ArtView: View {
         ZStack {
             if let image = image {
                 Image(uiImage: image).resizable().scaledToFill()
+                    .transition(.opacity)
             } else {
                 LinearGradient(colors: [.appleMusicRed, Color(red: 0.65, green: 0.1, blue: 0.3)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Image(systemName: "music.note").font(.system(size: size * 0.36, weight: .bold)).foregroundColor(.white)
@@ -219,16 +230,20 @@ struct ArtView: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        // Crossfade when the track under this view changes (player, mini bar).
+        .animation(.easeOut(duration: 0.25), value: image)
         .onAppear(perform: load)
+        .onChange(of: track?.id) { _ in load() }
         .accessibilityHidden(true)
     }
 
     private func load() {
-        guard image == nil, let track = track, let item = track.mediaItem else { return }
+        guard let track = track, let item = track.mediaItem, loadedID != track.id else { return }
+        loadedID = track.id
         ArtworkCache.shared.image(for: item, id: track.id, pointSize: size) { loaded in
-            if let loaded = loaded {
-                image = loaded
-            }
+            // Ignore stale responses after a newer track took over.
+            guard loadedID == track.id else { return }
+            image = loaded
         }
     }
 }

@@ -138,17 +138,22 @@ struct FullNowPlayingView: View {
 
             Spacer(minLength: 6)
 
-            // Title row: track info left, ••• (sleep timer) right.
+            // Title row: track info (marquee when long) left, ••• (sleep
+            // timer) right.
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                    Text(track.artist)
-                        .font(.system(size: 15))
-                        .foregroundColor(.white.opacity(0.65))
-                        .lineLimit(1)
+                    MarqueeText(
+                        text: track.title,
+                        font: .system(size: 20, weight: .bold),
+                        color: .white,
+                        height: 26
+                    )
+                    MarqueeText(
+                        text: track.artist,
+                        font: .system(size: 15),
+                        color: .white.opacity(0.65),
+                        height: 20
+                    )
                 }
                 Spacer(minLength: 4)
                 moreMenu
@@ -251,6 +256,7 @@ struct FullNowPlayingView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 2)
+        .buttonStyle(PressableIconButtonStyle())
     }
 
     /// System volume row — the real MPVolumeView slider with speaker icons,
@@ -295,6 +301,7 @@ struct FullNowPlayingView: View {
         }
         .padding(.top, 6)
         .padding(.bottom, 12)
+        .buttonStyle(PressableIconButtonStyle())
     }
 
     private func remainingMinutes(until date: Date) -> String {
