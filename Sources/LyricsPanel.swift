@@ -19,140 +19,6 @@ import QuartzCore
 //  - Type and metrics scaled from the donor's 375pt baseline to the
 //    4-inch 320pt screen (34pt → 29pt heavy, gutter 30 → 26).
 
-// MARK: - Frame clock (donor: LyricFrameClock)
-
-/// The song position ticking at display rate. The player reports a few
-/// times a second — fine for a scrubber, too coarse for a highlight that
-/// keeps up with a singer — so this carries the last report forward on a
-/// display link between reports and treats a discontinuity as a seek.
-/// Deliberately not observable: sixty updates a second must not invalidate
-/// SwiftUI bodies; the panel's line-level state is published through
-/// `onTick` only when it actually changes.
-final class LyricFrameClock {
-    private(set) var positionMs: Int = 0
-    private(set) var isPlaying = false
-
-    /// Called on every advance with the new position, before the panel redraws.
-    var onTick: ((Int) -> Void)?
-
-    /// Reads the engine's position and play state directly, used to
-    /// re-sync the moment frames resume.
-    var source: (() -> (positionMs: Int, isPlaying: Bool))?
-
-    var isRunnable = true {
-        didSet {
-            if isRunnable, !oldValue { resync() }
-            if !isRunnable { lastFrameAt = nil }
-            updateLink()
-        }
-    }
-
-    private var reportedMs = 0
-    private var reportedAt: CFTimeInterval = 0
-    private var displayLink: CADisplayLink?
-    private var lastFrameAt: CFTimeInterval?
-    private static let frameGap: CFTimeInterval = 0.25
-    /// A report this far from the held position is a seek, not a drift correction.
-    private static let seekThresholdMs = 750
-
-    private var now: () -> CFTimeInterval = { CACurrentMediaTime() }
-
-    init(positionMs: Int = 0, isPlaying: Bool = false) {
-        self.positionMs = positionMs
-        self.isPlaying = isPlaying
-        reportedMs = positionMs
-        reportedAt = now()
-    }
-
-    /// A new track: forget the last one's reports so they can't read as a seek.
-    func reset(positionMs: Int, isPlaying: Bool) {
-        self.positionMs = positionMs
-        self.isPlaying = isPlaying
-        reportedMs = positionMs
-        reportedAt = now()
-        publish()
-        updateLink()
-    }
-
-    /// A position report from the player (4 Hz from the engine's timer).
-    func report(positionMs reported: Int, isPlaying: Bool) {
-        let at = now()
-        let predicted = reportedMs + (isPlaying ? Int(((at - reportedAt) * 1_000).rounded()) : 0)
-        if !isPlaying || abs(reported - predicted) > Self.seekThresholdMs {
-            // Seek (or a pause nobody watched): jump to the report.
-            positionMs = reported
-        }
-        // Otherwise hold the display position; advancing continues from here.
-        reportedMs = reported
-        reportedAt = at
-        self.isPlaying = isPlaying
-        publish()
-        updateLink()
-    }
-
-    /// Reconciles with the engine right now: on resume and when frames restart.
-    func resync() {
-        guard let source = source else { return }
-        let current = source()
-        if current.isPlaying, isPlaying, current.positionMs == reportedMs { return }
-        report(positionMs: current.positionMs, isPlaying: current.isPlaying)
-    }
-
-    /// One frame: advance from the authoritative report, never the held value,
-    /// so small corrections can't accumulate into drift.
-    func advance() {
-        let at = now()
-        let resumed = lastFrameAt.map { at - $0 > Self.frameGap } ?? true
-        lastFrameAt = at
-        if resumed { resync() }
-        if isPlaying {
-            let elapsed = max(Int(((at - reportedAt) * 1_000).rounded()), 0)
-            positionMs = reportedMs + elapsed
-        }
-        publish()
-    }
-
-    /// The view reappeared: catch up and restart the frame loop.
-    func resume() {
-        resync()
-        updateLink()
-    }
-
-    func stop() {
-        displayLink?.invalidate()
-        displayLink = nil
-        lastFrameAt = nil
-    }
-
-    private func publish() {
-        onTick?(positionMs)
-    }
-
-    private func updateLink() {
-        let wanted = isRunnable && isPlaying
-        if wanted, displayLink == nil {
-            let link = CADisplayLink(target: LyricDisplayLinkTarget(self), selector: #selector(LyricDisplayLinkTarget.step))
-            link.add(to: .main, forMode: .common)
-            displayLink = link
-        } else if !wanted, let link = displayLink {
-            link.invalidate()
-            displayLink = nil
-        }
-    }
-}
-
-/// Holds the clock weakly so the display link (which retains its target)
-/// can't keep it alive.
-private final class LyricDisplayLinkTarget {
-    weak var clock: LyricFrameClock?
-    init(_ clock: LyricFrameClock) { self.clock = clock }
-
-    @objc func step(_ link: CADisplayLink) {
-        guard let clock = clock else { return link.invalidate() }
-        clock.advance()
-    }
-}
-
 // MARK: - Metrics (donor: LyricsPanelMetrics, SE-scaled)
 
 enum LyricsPanelMetrics {
@@ -311,7 +177,8 @@ struct PanelLine: Identifiable, Equatable {
 
 /// The panel's line-level state: which rows are being sung, which one the
 /// page is heading for, and whether the reader has taken over the scroll.
-/// Updated from the frame clock, published only when a value changes.
+/// Updated from the engine's position reports, published only when a
+/// value changes.
 final class LyricsPanelModel: ObservableObject {
     @Published private(set) var lines: [PanelLine] = []
     @Published private(set) var isSynced = false
@@ -389,7 +256,6 @@ struct BitChordLyricsPanel: View {
     @ObservedObject var engine: MusicEngine
 
     @StateObject private var model = LyricsPanelModel()
-    @State private var clock = LyricFrameClock()
     @State private var fan = LyricFan()
     @State private var rowTops = RowTops()
     @State private var followScroll = FollowScroll()
@@ -430,46 +296,25 @@ struct BitChordLyricsPanel: View {
                 list
             }
 
-            // The donor's LyricClockFeed: engine reports → clock.
+            // Line state comes straight from the engine's continuous
+            // 4 Hz position reports — no display-link clock whose
+            // lifecycle could stall the follow. The model only cares
+            // about line boundaries, which move at that rate.
             Color.clear
                 .frame(width: 1, height: 1)
-                .onAppear { applyLines(); connect(reset: true); clock.isRunnable = true }
-                .onDisappear { clock.isRunnable = false; clock.stop() }
+                .onAppear { applyLines() }
                 .onChange(of: engine.syncedLyrics) { _ in applyLines() }
-                .onChange(of: trackKey) { _ in connect(reset: true) }
+                .onChange(of: trackKey) { _ in applyLines() }
                 .onReceive(engine.$currentTime) { position in
-                    clock.report(positionMs: Int(position * 1_000), isPlaying: engine.isPlaying)
-                }
-                .onReceive(engine.$isPlaying) { playing in
-                    clock.report(positionMs: Int(engine.currentTime * 1_000), isPlaying: playing)
+                    model.update(positionMs: Int(position * 1_000))
                 }
                 .accessibilityHidden(true)
-        }
-        .onAppear {
-            // Strong capture: the clock is released with the view and the
-            // model holds no reference back, so there is no cycle.
-            clock.onTick = { position in
-                model.update(positionMs: position)
-            }
         }
     }
 
     private func applyLines() {
         model.setLines(panelLines)
-        model.update(positionMs: clock.positionMs)
-    }
-
-    private func connect(reset: Bool) {
-        let engine = self.engine
-        clock.source = {
-            (positionMs: Int(engine.currentTime * 1_000), isPlaying: engine.isPlaying)
-        }
-        if reset {
-            clock.reset(
-                positionMs: Int(engine.currentTime * 1_000),
-                isPlaying: engine.isPlaying
-            )
-        }
+        model.update(positionMs: Int(engine.currentTime * 1_000))
     }
 
     // MARK: List
@@ -529,6 +374,9 @@ struct BitChordLyricsPanel: View {
             .onPreferenceChange(ViewportHeightKey.self) { viewportHeight = $0 }
             .modifier(ScrollBrowsingTracking(model: model))
             .onAppear { follow(proxy) }
+            // The sung line moving is what scrolls a playing song — a
+            // direct driver alongside the composite key.
+            .onChange(of: model.focusLine) { _ in follow(proxy) }
             .onChange(of: followKey) { _ in follow(proxy) }
             .task(id: followRetry) {
                 guard let wake = followRetry else { return }
@@ -580,8 +428,10 @@ struct BitChordLyricsPanel: View {
     /// run-up's own duration and curve so the move ends as the words start.
     private func follow(_ proxy: ScrollViewProxy) {
         let focus = model.focusLine
+        // No viewport-height gate: a missing measurement must never
+        // silence the follow (that read as "lyrics don't scroll").
         guard model.isSynced, !model.browsing,
-              model.lines.indices.contains(focus), viewportHeight > 0 else { return }
+              model.lines.indices.contains(focus) else { return }
 
         // An animated scrollTo issued while the last one is still running is
         // lost: a line that lands mid-move waits for that move to finish.
@@ -594,7 +444,10 @@ struct BitChordLyricsPanel: View {
         }
         if followRetry != nil { followRetry = nil }
 
-        let runUp = LyricsPanelModel.scrollLeadMs(lines: model.lines, positionMs: clock.positionMs)
+        let runUp = LyricsPanelModel.scrollLeadMs(
+            lines: model.lines,
+            positionMs: Int(engine.currentTime * 1_000)
+        )
         let motion = LyricFollow.follow(
             placed: placedTrack == trackKey,
             systemReduceMotion: systemReduceMotion,
