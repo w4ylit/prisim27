@@ -349,8 +349,20 @@ struct LyricsListView: View {
     private var dimOpacity: Double { style == .apple ? 0.4 : 0.45 }
 
     var body: some View {
+        if style == .apple {
+            // The default style is the BitChord-iOS panel (GPL-3.0 port,
+            // personal use): line-timed falloff dim/blur, active-line glow,
+            // run-up scroll and the staggered row fan.
+            BitChordLyricsPanel(engine: engine)
+        } else {
+            legacyBody
+        }
+    }
+
+    /// The Mornye and Simple Lyrics styles, kept as built in earlier rounds.
+    private var legacyBody: some View {
         let activeIndex = engine.activeLyricIndex
-        ScrollViewReader { proxy in
+        return ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: lineSpacing) {
                     if engine.isLoadingLyrics {
