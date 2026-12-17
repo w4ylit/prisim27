@@ -72,4 +72,5 @@ Paths live under `App/BitChord/...` (e.g. `App/BitChord/Features/NowPlaying/Play
 
 ## Port status
 
-- Stage 1 lyrics pane `ec777de`, stage 2 player `7b1499e`, stage 3 search/browse chrome `f95c1ce` — pushed, awaiting first Codemagic verification.
+- **New app (the goal vehicle):** scaffolded at `Prism/` — target and display name **Prism**, own XcodeGen `project.yml`, own Codemagic workflow `prism-ipa` (push-triggered; `prism27-ipa` demoted to manual-only). Shell first: Home/Search/Library/Downloads tabs, donor tokens (`Theme.swift`), inline nav titles, honest placeholders. Next: salvage Prism27 modules (MusicEngine, ArtworkCache, HairlineSlider, lyrics panel), then donor screens fitted to ogSE, then InnerTube.
+- **Template (Prism27):** stages 1–3 pushed (`ec777de` lyrics, `7b1499e` player, `f95c1ce` search/browse), CI error fixed in `e8e35da` — kept as reference, no longer the development target.

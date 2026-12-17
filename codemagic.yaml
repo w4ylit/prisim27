@@ -1,14 +1,16 @@
 # yaml-language-server: $schema=https://codemagic.io/codemagic-schema.json
 #
-# Backup CI for Prism 27 — the same steps as .github/workflows/build.yml:
-# generate the Xcode project with XcodeGen, run the unit tests on a
-# simulator, build an unsigned Release IPA, and expose it as a download.
-# No signing secrets needed. Free Codemagic plan: 500 macOS minutes/month,
-# one build at a time, artifacts kept for 30 days.
+# CI for the Prism rebuild (the new app in Prism/) with the Prism27
+# template kept buildable. Same recipe as before: XcodeGen generates the
+# project, unit tests run on a simulator, an unsigned Release IPA is
+# exposed as a download. No signing secrets needed. Free Codemagic plan:
+# 500 macOS minutes/month, one build at a time, artifacts kept 30 days —
+# so only the active app triggers on push; the template workflow is
+# push-proof (run it manually from the Codemagic dashboard when needed).
 
 workflows:
-  prism27-ipa:
-    name: Build Prism 27 IPA
+  prism-ipa:
+    name: Build Prism IPA
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -18,6 +20,81 @@ workflows:
         - push
       branch_patterns:
         - pattern: '*'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          set -eo pipefail
+          XCODEGEN_VERSION="2.49.1"
+          curl -sL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+          BIN="$(find /tmp/xcodegen-dist -type f -name xcodegen | head -n 1)"
+          sudo install -m 755 "$BIN" /usr/local/bin/xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        script: |
+          set -eo pipefail
+          cd Prism
+          xcodegen generate 2>&1 | tee generate.log
+
+      - name: Run unit tests
+        script: |
+          set -eo pipefail
+          UDID="$(xcrun simctl list devices available | grep -m 1 -E 'iPhone' | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' || true)"
+          if [ -z "$UDID" ]; then
+            echo "No available iPhone simulator found"
+            exit 1
+          fi
+          echo "Using simulator $UDID"
+          xcodebuild test \
+            -project Prism/Prism.xcodeproj \
+            -scheme Prism \
+            -destination "id=$UDID" \
+            2>&1 | tee test.log
+
+      - name: Build unsigned app
+        script: |
+          set -eo pipefail
+          xcodebuild build \
+            -project Prism/Prism.xcodeproj \
+            -scheme Prism \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log
+
+      - name: Package IPA
+        script: |
+          set -eo pipefail
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/Prism.app Payload/
+          zip -r Prism.ipa Payload
+
+    artifacts:
+      - Prism.ipa
+      - Prism/generate.log
+      - test.log
+      - build.log
+
+  prism27-ipa:
+    name: Build Prism 27 IPA (template)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      # Push-proof: no branch of this repo matches, so the template only
+      # builds when you start it manually from the Codemagic dashboard.
+      branch_patterns:
+        - pattern: 'template-archive'
           include: true
           source: true
       cancel_previous_builds: true

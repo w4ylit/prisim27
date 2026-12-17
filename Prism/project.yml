@@ -1,0 +1,69 @@
+name: Prism
+options:
+  bundleIdPrefix: com.custom
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  # Same self-contained presets as the Prism27 template (see root
+  # project.yml for why these are pinned explicitly).
+  base:
+    ALWAYS_SEARCH_USER_PATHS: "NO"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+  configs:
+    debug:
+      ENABLE_TESTABILITY: "YES"
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+      ONLY_ACTIVE_ARCH: "YES"
+    release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+      ENABLE_NS_ASSERTIONS: "NO"
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+targets:
+  Prism:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      - Assets.xcassets
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Prism
+        UILaunchScreen: {}
+        NSAppleMusicUsageDescription: "Prism needs access to your Apple Music library to display and play your songs."
+        UIRequiredDeviceCapabilities:
+          - arm64
+    settings:
+      base:
+        PRODUCT_NAME: $(TARGET_NAME)
+        PRODUCT_BUNDLE_IDENTIFIER: com.custom.prism
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets:
+        - PrismTests
+  PrismTests:
+    type: bundle.unit-test
+    platform: iOS
+    # Host-less logic tests (same arrangement as the template): the pure
+    # shell types compile straight into the test bundle, no TEST_HOST.
+    sources:
+      - path: Tests
+      - path: Sources/Theme.swift
+      - path: Sources/ShellTab.swift
+    settings:
+      base:
+        PRODUCT_NAME: $(TARGET_NAME)
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"

@@ -3,6 +3,7 @@
 
 # XcodeGen output (regenerate with `xcodegen generate`)
 Prism27.xcodeproj/
+Prism.xcodeproj/
 Generated/
 
 # Build products
