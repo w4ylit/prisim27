@@ -5,6 +5,14 @@ description: Conventions for porting BitChord-iOS (GPL-3.0) UI into this iOS 15 
 
 # BitChord port conventions
 
+## Vision (north star — 2026-12-17 interview, binding)
+
+- The goal: **a beautiful YT Music client and a beautiful offline player** — "something like BitChord".
+- **Rebuild, don't patch.** Prism27 is a template only: the base app feels slow, so the new app is created fresh (its own folder, own XcodeGen `project.yml`, own Codemagic workflow) and proven Prism27 modules (MusicEngine offline playback, ArtworkCache, HairlineSlider, lyric panel, themes) are salvaged into it as a foundation. Prism27 stays intact as reference.
+- Stage order: **more BitChord UI first** (donor screens fitted to ogSE) → **YT Music streaming foundation** (InnerTube, ported from the donor) → **Google sign-in later** (anonymous first).
+- Offline = **local files + BitChord-style downloads + BitChord's cache** (port the donor's Downloads/cache when reached).
+- Browse design = **BitChord's screens, fitted and adjusted for 320×568**.
+
 ## Licensing (hard rule)
 
 - Donor: `maanya145/BitChord-iOS` (GPL-3.0). Importing its code is allowed **only because this app is personal use, never distributed**. If distribution ever starts, the whole app must go GPL-3.0 with source.
