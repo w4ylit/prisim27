@@ -446,8 +446,10 @@ struct BitChordLyricsPanel: View {
                 .accessibilityHidden(true)
         }
         .onAppear {
-            clock.onTick = { [weak model] position in
-                model?.update(positionMs: position)
+            // Strong capture: the clock is released with the view and the
+            // model holds no reference back, so there is no cycle.
+            clock.onTick = { position in
+                model.update(positionMs: position)
             }
         }
     }
@@ -633,8 +635,10 @@ struct BitChordLyricsPanel: View {
         withAnimation(.linear(duration: span / 1_000)) {
             fan.elapsedMs = span
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + span / 1_000 + 0.05) { [weak self] in
-            self?.endFan(run: run)
+        // BitChordLyricsPanel is a struct: capture the value directly
+        // (the @State storage it writes to is shared, not copied).
+        DispatchQueue.main.asyncAfter(deadline: .now() + span / 1_000 + 0.05) {
+            self.endFan(run: run)
         }
     }
 
@@ -840,7 +844,7 @@ private struct ScrollViewTopInset: UIViewRepresentable {
             while let current = responder {
                 if let scrollView = current as? UIScrollView {
                     scrollView.contentInset.top = inset
-                    scrollView.scrollIndicatorInsets.top = inset
+                    scrollView.verticalScrollIndicatorInsets.top = inset
                     return
                 }
                 responder = current.next
