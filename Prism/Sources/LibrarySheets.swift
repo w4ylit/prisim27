@@ -28,10 +28,6 @@ struct LibMenuRow: View {
 struct LibraryCategorySheet: View {
     let page: LibraryPage
     @ObservedObject var engine: MusicEngine
-    @Binding var showPlayer: Bool
-    /// Handled by the ROOT's single sheet host (LibrarySheetItem): tapping a
-    /// card dismisses this sheet and presents the group detail next.
-    let onSelectGroup: (MediaGroup) -> Void
     @Environment(\.dismiss) var dismiss
     @AppStorage(AppearanceSettings.appThemeKey)
     private var appThemeRaw = AppThemeMode.dark.rawValue
@@ -39,54 +35,67 @@ struct LibraryCategorySheet: View {
     private var theme: AppTheme { .current(appThemeRaw) }
 
     var body: some View {
-        ZStack {
-            theme.background.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(page.rawValue)
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundColor(theme.primaryText)
-                    Spacer()
-                    Button("Done") { dismiss() }.font(.headline).foregroundColor(theme.accent)
-                }.padding(.top, 14)
-
-                ScrollView(showsIndicators: false) {
+        // Pushes inside the sheet instead of dismissing and re-presenting:
+        // back swipe works, there is no hand-off delay, and the sheet never
+        // flickers between "closing" and "opening" states.
+        NavigationView {
+            ScrollView(showsIndicators: false) {
+                Group {
                     if page == .playlists {
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                            ForEach(engine.playlists) { pl in
-                                // The group sheet is presented from this
-                                // sheet's own state — no dismissal + delayed
-                                // re-presentation race.
-                                GroupCardView(group: pl).onTapGesture { onSelectGroup(pl) }
-                            }
-                        }
+                        grid(engine.playlists)
                     } else if page == .albums {
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                            ForEach(engine.albums) { al in
-                                GroupCardView(group: al).onTapGesture { onSelectGroup(al) }
-                            }
-                        }
+                        grid(engine.albums)
                     } else {
-                        LazyVStack(spacing: 0) {
-                            ForEach(engine.allTracks) { track in
-                                AppleMusicTrackRow(
-                                    track: track,
-                                    isCurrent: engine.currentTrack?.id == track.id,
-                                    theme: theme
-                                )
-                                .onTapGesture {
-                                    engine.play(track: track, context: engine.allTracks)
-                                    showPlayer = true
-                                }
-                                Divider().background(theme.divider).padding(.leading, 62)
-                            }
-                        }.padding(.bottom, 150)
+                        songsList
                     }
                 }
-            }.padding(.horizontal, 16)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
+            }
+            .background(theme.background.ignoresSafeArea())
+            .navigationTitle(page.rawValue)
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                Button("Done") { dismiss() }
+                    .font(.headline)
+                    .foregroundColor(theme.accent)
+            }
         }
+        .navigationViewStyle(.stack)
+    }
+
+    private func grid(_ groups: [MediaGroup]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 18) {
+            ForEach(groups) { grp in
+                NavigationLink(destination: GroupDetailView(group: grp, engine: engine)) {
+                    GroupCardView(group: grp, width: 138)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private var songsList: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(engine.allTracks) { track in
+                AppleMusicTrackRow(
+                    track: track,
+                    isCurrent: engine.currentTrack?.id == track.id,
+                    theme: theme
+                )
+                .onTapGesture {
+                    // Play in place and let the mini bar take over — the
+                    // sheet stays open (no surprise modal).
+                    engine.play(track: track, context: engine.allTracks)
+                }
+                Divider().background(theme.divider).padding(.leading, 62)
+            }
+        }
+        .padding(.top, 8)
     }
 }
+
 
 struct AppleMusicTrackRow: View {
     let track: TrackItem
@@ -147,68 +156,109 @@ struct GroupCardView: View {
     }
 }
 
+/// The album/playlist page. Pushed inside a library sheet, or presented on
+/// its own from Home — one view for both, so the two paths behave the same.
+struct GroupDetailView: View {
+    let group: MediaGroup
+    @ObservedObject var engine: MusicEngine
+    @AppStorage(AppearanceSettings.appThemeKey)
+    private var appThemeRaw = AppThemeMode.dark.rawValue
+
+    private var theme: AppTheme { .current(appThemeRaw) }
+
+    private var isPlayingGroup: Bool {
+        guard let current = engine.currentTrack else { return false }
+        return group.tracks.contains { $0.id == current.id }
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 14) {
+                ArtView(track: group.artworkTrack, size: 190, radius: 14)
+                    .padding(.top, 8)
+                VStack(spacing: 4) {
+                    Text(group.title)
+                        .font(.title2.bold())
+                        .foregroundColor(theme.primaryText)
+                        .multilineTextAlignment(.center)
+                    Text(group.subtitle)
+                        .font(.subheadline)
+                        .foregroundColor(theme.secondaryText)
+                }
+                HStack(spacing: 12) {
+                    Button(action: {
+                        // Play starts from the top every time; the sheet stays
+                        // put and the mini bar reflects it immediately.
+                        if let first = group.tracks.first {
+                            engine.setShuffle(false)
+                            engine.play(track: first, context: group.tracks)
+                        }
+                    }) {
+                        Label("Play", systemImage: "play.fill").font(.subheadline.bold())
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(theme.controlFill).foregroundColor(theme.accent).cornerRadius(12)
+                    }
+                    Button(action: {
+                        // "Shuffle" turns shuffle *on*, not a toggle.
+                        if let first = group.tracks.first {
+                            engine.setShuffle(true)
+                            engine.play(track: first, context: group.tracks)
+                        }
+                    }) {
+                        Label("Shuffle", systemImage: "shuffle").font(.subheadline.bold())
+                            .frame(maxWidth: .infinity).padding(.vertical, 11)
+                            .background(theme.controlFill).foregroundColor(theme.accent).cornerRadius(12)
+                    }
+                }
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(group.tracks.enumerated()), id: \.element.id) { index, track in
+                        AppleMusicTrackRow(
+                            track: track,
+                            isCurrent: engine.currentTrack?.id == track.id,
+                            theme: theme
+                        )
+                        .onTapGesture {
+                            engine.play(track: track, context: group.tracks)
+                        }
+                        .contextMenu {
+                            Button {
+                                engine.play(track: track, context: group.tracks)
+                            } label: { Label("Play Now", systemImage: "play.fill") }
+                        }
+                        Divider().background(theme.divider).padding(.leading, 62)
+                    }
+                }
+                .padding(.top, 6)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 28)
+        }
+        .background(theme.background.ignoresSafeArea())
+        .navigationTitle(group.title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Home's card tap: the group page as a sheet of its own.
 struct GroupDetailSheet: View {
     let group: MediaGroup
     @ObservedObject var engine: MusicEngine
-    @Binding var showPlayer: Bool
+    @Environment(\.dismiss) var dismiss
     @AppStorage(AppearanceSettings.appThemeKey)
     private var appThemeRaw = AppThemeMode.dark.rawValue
 
     private var theme: AppTheme { .current(appThemeRaw) }
 
     var body: some View {
-        ZStack {
-            theme.background.ignoresSafeArea()
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 14) {
-                    Capsule().fill(theme.tertiaryText).frame(width: 38, height: 5).padding(.top, 10)
-                    ArtView(track: group.artworkTrack, size: 190, radius: 14)
-                    Text(group.title).font(.title2.bold()).foregroundColor(theme.primaryText)
-                        .multilineTextAlignment(.center)
-                    Text(group.subtitle).font(.subheadline).foregroundColor(theme.secondaryText)
-                    HStack(spacing: 12) {
-                        Button(action: {
-                            // Keep this sheet open: the player is presented on
-                            // top (no dismiss + immediate re-present race).
-                            if let f = group.tracks.first {
-                                engine.play(track: f, context: group.tracks)
-                                showPlayer = true
-                            }
-                        }) {
-                            Label("Play", systemImage: "play.fill").font(.subheadline.bold())
-                                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                .background(theme.controlFill).foregroundColor(theme.accent).cornerRadius(12)
-                        }
-                        Button(action: {
-                            // "Shuffle" must turn shuffle *on*, not toggle it.
-                            if let f = group.tracks.first {
-                                engine.setShuffle(true)
-                                engine.play(track: f, context: group.tracks)
-                                showPlayer = true
-                            }
-                        }) {
-                            Label("Shuffle", systemImage: "shuffle").font(.subheadline.bold())
-                                .frame(maxWidth: .infinity).padding(.vertical, 11)
-                                .background(theme.controlFill).foregroundColor(theme.accent).cornerRadius(12)
-                        }
-                    }
-                    LazyVStack(spacing: 0) {
-                        ForEach(group.tracks) { track in
-                            AppleMusicTrackRow(
-                                track: track,
-                                isCurrent: engine.currentTrack?.id == track.id,
-                                theme: theme
-                            )
-                            .onTapGesture {
-                                engine.play(track: track, context: group.tracks)
-                                showPlayer = true
-                            }
-                            Divider().background(theme.divider).padding(.leading, 62)
-                        }
-                    }
-                }.padding(.horizontal, 16).padding(.bottom, 24)
-            }
+        NavigationView {
+            GroupDetailView(group: group, engine: engine)
+                .toolbar {
+                    Button("Done") { dismiss() }
+                        .font(.headline)
+                        .foregroundColor(theme.accent)
+                }
         }
+        .navigationViewStyle(.stack)
     }
 }
 

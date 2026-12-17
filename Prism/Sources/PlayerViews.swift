@@ -10,7 +10,9 @@ import MediaPlayer
 /// ••• menu. Sized for the 4-inch iPhone SE first.
 struct FullNowPlayingView: View {
     @ObservedObject var engine: MusicEngine
-    @Environment(\.dismiss) var dismiss
+    /// Closes the player. Hosted as a sliding card over the shell there is no
+    /// presentation to dismiss, so the shell injects its own close.
+    @Environment(\.closePlayer) var dismiss
 
     @AppStorage(AppearanceSettings.backgroundStyleKey)
     private var backgroundStyleRaw = PlayerBackgroundStyle.blurred.rawValue
@@ -45,6 +47,9 @@ struct FullNowPlayingView: View {
                     dimmed: showLyrics
                 )
                 .ignoresSafeArea()
+                // The grab band at the very top: pull anywhere along it,
+                // the whole card — backdrop included — follows.
+                .overlay(grabBand, alignment: .top)
 
                 if let track = engine.currentTrack {
                     VStack(spacing: 0) {
@@ -59,8 +64,6 @@ struct FullNowPlayingView: View {
                     }
                     .padding(.horizontal, 20)
                     .frame(width: geo.size.width, height: geo.size.height)
-                    // Follows the finger while dragging the handle down.
-                    .offset(y: dragOffset)
                 } else {
                     VStack {
                         Spacer()
@@ -71,6 +74,7 @@ struct FullNowPlayingView: View {
                     }
                 }
             }
+            .offset(y: dragOffset)
         }
         .onChange(of: showLyrics) { open in
             // Lyrics are only fetched when the user actually asks for them.
@@ -88,6 +92,38 @@ struct FullNowPlayingView: View {
         // The player is always a dark, artwork-driven surface — keep the
         // status bar readable even when the app chrome theme is light.
         .preferredColorScheme(.dark)
+    }
+
+    // MARK: - Pull-to-close
+
+    /// Invisible strip across the top of the card (handle + artwork headroom).
+    /// Everything below it — scrubber, lyrics, queue — keeps its own gestures.
+    private var grabBand: some View {
+        Color.clear
+            .frame(height: 30)
+            .contentShape(Rectangle())
+            .gesture(pullGesture)
+            .accessibilityHidden(true)
+    }
+
+    private var pullGesture: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in
+                guard value.translation.height > 0,
+                      abs(value.translation.height) > abs(value.translation.width)
+                else { return }
+                dragOffset = value.translation.height
+            }
+            .onEnded { value in
+                let travel = value.translation.height + value.predictedEndTranslation.height * 0.4
+                if travel > 110 {
+                    dismiss()
+                } else {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) {
+                        dragOffset = 0
+                    }
+                }
+            }
     }
 
     // MARK: - Drag handle (the "apple style bar": tap or swipe down to close)
@@ -133,6 +169,9 @@ struct FullNowPlayingView: View {
                     .scaleEffect(engine.isPlaying ? 1.0 : 0.92)
                     .animation(.spring(response: 0.45, dampingFraction: 0.75), value: engine.isPlaying)
                     .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
+                    // Pulling the artwork down closes the card too (donor
+                    // behaviour); it has no other drag of its own.
+                    .gesture(pullGesture)
                 Spacer()
             }
 

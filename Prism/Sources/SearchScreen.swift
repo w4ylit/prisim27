@@ -242,8 +242,8 @@ struct SearchScreen: View {
                 theme: theme
             )
             .onTapGesture {
+                // Play in place: the sheet/screen stays, the mini bar rises.
                 engine.play(track: track, context: filtered)
-                shell.showPlayer = true
             }
             Divider().background(theme.divider).padding(.leading, 62)
         }
@@ -310,7 +310,6 @@ struct SearchScreen: View {
             HStack(spacing: 10) {
                 Button(action: {
                     engine.play(track: track, context: filtered)
-                    shell.showPlayer = true
                 }) {
                     Label("Play", systemImage: "play.fill")
                 }
@@ -329,7 +328,6 @@ struct SearchScreen: View {
         .contentShape(Rectangle())
         .onTapGesture {
             engine.play(track: track, context: filtered)
-            shell.showPlayer = true
         }
     }
 }
