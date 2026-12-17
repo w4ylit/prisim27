@@ -137,6 +137,7 @@ struct SearchScreen: View {
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .navigationViewStyle(.stack)
     }
 
     // MARK: - Empty state: browse the library by album
@@ -254,7 +255,10 @@ struct SearchScreen: View {
         if !groups.isEmpty {
             sectionHeader(title)
             ForEach(groups) { group in
-                groupResultRow(group, kind: kind)
+                NavigationLink(destination: GroupDetailView(group: group, engine: engine)) {
+                    groupResultRow(group, kind: kind)
+                }
+                .buttonStyle(.plain)
                 Divider().background(theme.divider).padding(.leading, 62)
             }
         }
@@ -279,7 +283,6 @@ struct SearchScreen: View {
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
-        .onTapGesture { shell.librarySheet = .group(group) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
@@ -315,7 +318,7 @@ struct SearchScreen: View {
                 }
                 .buttonStyle(OutlinedActionButtonStyle(stroke: theme.secondaryText, label: theme.primaryText))
                 if let album = album {
-                    Button(action: { shell.librarySheet = .group(album) }) {
+                    NavigationLink(destination: GroupDetailView(group: album, engine: engine)) {
                         Label("Album", systemImage: "square.stack")
                     }
                     .buttonStyle(OutlinedActionButtonStyle(stroke: theme.secondaryText, label: theme.primaryText))

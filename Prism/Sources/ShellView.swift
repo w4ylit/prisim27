@@ -14,9 +14,10 @@ extension EnvironmentValues {
     }
 }
 
-/// App shell: four native tabs, every shared host hung off the root — one
-/// library sheet, the playback alert, and the mini bar floating above the
-/// tab bar.
+/// App shell: four native tabs. Browsing pushes inside each tab's own
+/// navigation stack (BitChord's arrangement) — no modal for albums, playlists
+/// or artists. The player card and its alert are the only root-level
+/// presentations.
 ///
 /// The player is a card that rises over the tabs (BitChord's arrangement)
 /// rather than a `fullScreenCover`: a cover cannot be swiped down on iOS 15,
@@ -55,14 +56,6 @@ struct ShellView: View {
             }
         }
         .animation(.spring(response: 0.34, dampingFraction: 0.9), value: playerOpen)
-        .sheet(item: $shell.librarySheet) { item in
-            switch item {
-            case .category(let page):
-                LibraryCategorySheet(page: page, engine: engine)
-            case .group(let grp):
-                GroupDetailSheet(group: grp, engine: engine)
-            }
-        }
         .alert("Playback", isPresented: Binding(
             get: { engine.playbackErrorMessage != nil },
             set: { present in if !present { engine.playbackErrorMessage = nil } }

@@ -74,3 +74,35 @@ Paths live under `App/BitChord/...` (e.g. `App/BitChord/Features/NowPlaying/Play
 
 - **New app (the goal vehicle):** scaffolded at `Prism/` — target and display name **Prism**, own XcodeGen `project.yml`, own Codemagic workflow `prism-ipa` (push-triggered; `prism27-ipa` demoted to manual-only). Shell first: Home/Search/Library/Downloads tabs, donor tokens (`Theme.swift`), inline nav titles, honest placeholders. Next: salvage Prism27 modules (MusicEngine, ArtworkCache, HairlineSlider, lyrics panel), then donor screens fitted to ogSE, then InnerTube.
 - **Template (Prism27):** stages 1–3 pushed (`ec777de` lyrics, `7b1499e` player, `f95c1ce` search/browse), CI error fixed in `e8e35da` — kept as reference, no longer the development target.
+
+## Phase: iOS 15 shim port (decided 2026-12-17)
+
+The user chose the most aggressive option on all four calls:
+
+1. **Base** — shim: vendor BitChord's own code into Prism and back-port it to
+   iOS 15 (BitChord requires iOS 17; the ogSE target caps at 15.8, so a literal
+   fork is impossible).
+2. **Player** — BitChord's player detail for detail (the earlier
+   Apple-Music-exact binding is retired).
+3. **Navigation** — everything pushes inside each tab's stack; no modal browsing.
+4. **Engine** — port BitChord's playback modules first.
+
+### How the shim works
+- `tools/donor_import.py <module> --source <BitChordKit/Sources>` vendors a
+  module into `Prism/Donor/<Module>/`: drops cross-module imports (one target),
+  strips `@Observable`/`@ObservationIgnored`/`import Observation`, maps
+  `Duration`→`CompatDuration`, `ContinuousClock`→`CompatClock`,
+  `Task.sleep(for:)`→`Task.sleep(compat:)`, and reports untranslated surface.
+- `Prism/Compat/` holds the shims: CompatClock, NSLocking.withLock (86 donor
+  call sites), no-op ObservationRegistrar, SwiftUI back-fills
+  (`onValueChange`, `compatibleSpring`, `.compatibleSmooth`,
+  `presentationBackgroundCompat`, `symbolEffectCompat`, `hapticCompat`).
+- Vendored so far: BitChordCore, PlaybackQueue, PlaybackPolicy — 51 files,
+  11.1k lines, Foundation-only. **Not yet wired to the UI.**
+- `@Observable` classes arrive as plain classes: SwiftUI observes through our
+  own `ObservableObject` bridges, never the donor registrar.
+
+### Rules
+- Never reintroduce `LyricFrameClock` or a viewport-height gate in `follow()`.
+- Never auto-open the player on a track tap; the mini bar is the way in.
+- One build check at a time: the user runs Codemagic; never GitHub Actions.

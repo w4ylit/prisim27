@@ -85,16 +85,20 @@ struct HomeScreen: View {
                         if !engine.albums.isEmpty {
                             Shelf(title: "Recently Added") {
                                 ForEach(engine.albums) { album in
-                                    GroupCardView(group: album, width: 132)
-                                        .onTapGesture { shell.librarySheet = .group(album) }
+                                    NavigationLink(destination: GroupDetailView(group: album, engine: engine)) {
+                                        GroupCardView(group: album, width: 132)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
                         if !engine.playlists.isEmpty {
                             Shelf(title: "Playlists") {
                                 ForEach(engine.playlists) { playlist in
-                                    GroupCardView(group: playlist, width: 132)
-                                        .onTapGesture { shell.librarySheet = .group(playlist) }
+                                    NavigationLink(destination: GroupDetailView(group: playlist, engine: engine)) {
+                                        GroupCardView(group: playlist, width: 132)
+                                    }
+                                    .buttonStyle(.plain)
                                 }
                             }
                         }
@@ -105,8 +109,9 @@ struct HomeScreen: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Home")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
         }
+        .navigationViewStyle(.stack)
     }
 }
 
@@ -140,17 +145,20 @@ struct LibraryScreen: View {
                         .padding(.top, 40)
                     } else {
                         // Full lists live behind browse rows (template).
-                        LibMenuRow(icon: "music.note.list", title: "Playlists", count: engine.playlists.count) {
-                            shell.librarySheet = .category(.playlists)
+                        NavigationLink(destination: LibraryCategoryPage(page: .playlists, engine: engine)) {
+                            LibMenuRow(icon: "music.note.list", title: "Playlists", count: engine.playlists.count) {}
                         }
+                        .buttonStyle(.plain)
                         Divider().background(theme.divider).padding(.leading, 40)
-                        LibMenuRow(icon: "square.stack.fill", title: "Albums", count: engine.albums.count) {
-                            shell.librarySheet = .category(.albums)
+                        NavigationLink(destination: LibraryCategoryPage(page: .albums, engine: engine)) {
+                            LibMenuRow(icon: "square.stack.fill", title: "Albums", count: engine.albums.count) {}
                         }
+                        .buttonStyle(.plain)
                         Divider().background(theme.divider).padding(.leading, 40)
-                        LibMenuRow(icon: "music.note", title: "Songs", count: engine.allTracks.count) {
-                            shell.librarySheet = .category(.songs)
+                        NavigationLink(destination: LibraryCategoryPage(page: .songs, engine: engine)) {
+                            LibMenuRow(icon: "music.note", title: "Songs", count: engine.allTracks.count) {}
                         }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
@@ -158,7 +166,7 @@ struct LibraryScreen: View {
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Library")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 Button(action: { showSettings = true }) {
                     Image(systemName: "gearshape")
@@ -170,6 +178,7 @@ struct LibraryScreen: View {
                 SettingsSheet()
             }
         }
+        .navigationViewStyle(.stack)
     }
 }
 
@@ -187,5 +196,6 @@ struct DownloadsScreen: View {
             .navigationTitle("Downloads")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .navigationViewStyle(.stack)
     }
 }

@@ -1,67 +1,59 @@
 import SwiftUI
 import MediaPlayer
 
+/// A library browse row. It renders only — the screen wraps it in the
+/// NavigationLink that pushes the category page.
 struct LibMenuRow: View {
     let icon: String
     let title: String
     let count: Int
-    let action: () -> Void
     @AppStorage(AppearanceSettings.appThemeKey)
     private var appThemeRaw = AppThemeMode.dark.rawValue
 
     private var theme: AppTheme { .current(appThemeRaw) }
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 20)).foregroundColor(theme.accent).frame(width: 26)
-                Text(title).font(.system(size: 19)).foregroundColor(theme.primaryText)
-                Spacer()
-                Text("\(count)").font(.system(size: 15)).foregroundColor(theme.tertiaryText)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(theme.tertiaryText)
-            }.padding(.vertical, 12)
+        HStack(spacing: 14) {
+            Image(systemName: icon).font(.system(size: 20)).foregroundColor(theme.accent).frame(width: 26)
+            Text(title).font(.system(size: 19)).foregroundColor(theme.primaryText)
+            Spacer()
+            Text("\(count)").font(.system(size: 15)).foregroundColor(theme.tertiaryText)
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(theme.tertiaryText)
         }
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(count) items")
     }
 }
 
-struct LibraryCategorySheet: View {
+/// A library category as a pushed page: big title, grid or list, back-swipe.
+/// Tapping a card pushes the album/playlist page on top of it.
+struct LibraryCategoryPage: View {
     let page: LibraryCategory
     @ObservedObject var engine: MusicEngine
-    @Environment(\.dismiss) var dismiss
     @AppStorage(AppearanceSettings.appThemeKey)
     private var appThemeRaw = AppThemeMode.dark.rawValue
 
     private var theme: AppTheme { .current(appThemeRaw) }
 
     var body: some View {
-        // Pushes inside the sheet instead of dismissing and re-presenting:
-        // back swipe works, there is no hand-off delay, and the sheet never
-        // flickers between "closing" and "opening" states.
-        NavigationView {
-            ScrollView(showsIndicators: false) {
-                Group {
-                    if page == .playlists {
-                        grid(engine.playlists)
-                    } else if page == .albums {
-                        grid(engine.albums)
-                    } else {
-                        songsList
-                    }
+        ScrollView(showsIndicators: false) {
+            Group {
+                if page == .playlists {
+                    grid(engine.playlists)
+                } else if page == .albums {
+                    grid(engine.albums)
+                } else {
+                    songsList
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
             }
-            .background(theme.background.ignoresSafeArea())
-            .navigationTitle(page.rawValue)
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                Button("Done") { dismiss() }
-                    .font(.headline)
-                    .foregroundColor(theme.accent)
-            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 150)
         }
-        .navigationViewStyle(.stack)
+        .background(theme.background.ignoresSafeArea())
+        .navigationTitle(page.rawValue)
+        .navigationBarTitleDisplayMode(.large)
     }
 
     private func grid(_ groups: [MediaGroup]) -> some View {
@@ -85,8 +77,7 @@ struct LibraryCategorySheet: View {
                     theme: theme
                 )
                 .onTapGesture {
-                    // Play in place and let the mini bar take over — the
-                    // sheet stays open (no surprise modal).
+                    // Play in place: the page stays, the mini bar rises.
                     engine.play(track: track, context: engine.allTracks)
                 }
                 Divider().background(theme.divider).padding(.leading, 62)
@@ -95,7 +86,6 @@ struct LibraryCategorySheet: View {
         .padding(.top, 8)
     }
 }
-
 
 struct AppleMusicTrackRow: View {
     let track: TrackItem
@@ -236,29 +226,6 @@ struct GroupDetailView: View {
         .background(theme.background.ignoresSafeArea())
         .navigationTitle(group.title)
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// Home's card tap: the group page as a sheet of its own.
-struct GroupDetailSheet: View {
-    let group: MediaGroup
-    @ObservedObject var engine: MusicEngine
-    @Environment(\.dismiss) var dismiss
-    @AppStorage(AppearanceSettings.appThemeKey)
-    private var appThemeRaw = AppThemeMode.dark.rawValue
-
-    private var theme: AppTheme { .current(appThemeRaw) }
-
-    var body: some View {
-        NavigationView {
-            GroupDetailView(group: group, engine: engine)
-                .toolbar {
-                    Button("Done") { dismiss() }
-                        .font(.headline)
-                        .foregroundColor(theme.accent)
-                }
-        }
-        .navigationViewStyle(.stack)
     }
 }
 
