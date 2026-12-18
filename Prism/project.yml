@@ -26,19 +26,27 @@ targets:
     type: application
     platform: iOS
     sources:
-      - Sources
+      # The new app: shell, design system, local-file engine, player.
+      - App
       - Compat
       # Vendored BitChord modules (tools/donor_import.py). Foundation-only
       # logic: core models/settings, the playback queue, and the quality
       # policy. Compiled but not yet wired into the UI.
       - Donor
       - Assets.xcassets
+      # Prism/Legacy/ is the previous UI, kept for reference only and
+      # deliberately excluded from the build.
     info:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Prism
         UILaunchScreen: {}
-        NSAppleMusicUsageDescription: "Prism needs access to your Apple Music library to display and play your songs."
+        # Local-file player: the app's Documents folder is the library, visible
+        # in the Files app, and audio keeps playing when the screen locks.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes:
+          - audio
         UIRequiredDeviceCapabilities:
           - arm64
     settings:
@@ -61,9 +69,9 @@ targets:
     # shell types compile straight into the test bundle, no TEST_HOST.
     sources:
       - path: Tests
-      - path: Sources/Theme.swift
-      - path: Sources/ShellTab.swift
-      - path: Sources/LyricParser.swift
+      # Pure logic only: no UIKit, no AVFoundation, so the bundle stays host-less.
+      - path: App/Core/Formatting.swift
+      - path: App/Core/EqualizerPresets.swift
     settings:
       base:
         PRODUCT_NAME: $(TARGET_NAME)
