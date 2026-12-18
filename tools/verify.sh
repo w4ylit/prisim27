@@ -48,6 +48,13 @@ if ! command -v xcodegen >/dev/null 2>&1; then
   exit 1
 fi
 
+say "static audit (advisory)"
+if command -v python3 >/dev/null 2>&1; then
+  python3 "$ROOT/tools/audit_api.py" | sed 's/^/   /' || echo "   (audit reported findings — read them, they are heuristic)"
+else
+  echo "   python3 not found; skipped"
+fi
+
 say "generating project"
 cd "$APP_DIR" || exit 1
 xcodegen generate >/dev/null 2>"$LOG.gen" || {
