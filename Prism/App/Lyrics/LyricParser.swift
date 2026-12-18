@@ -1,7 +1,8 @@
 import Foundation
 
-/// One line of lyrics. Lives here (not in MusicEngine) so the test target
-/// can compile this file directly as a host-less logic test.
+/// One line of lyrics. Carried over from the previous app and kept free of any
+/// UI or player dependency, so the tricky parsing logic stays unit-testable and
+/// the test bundle can compile this file straight in.
 struct LyricLine: Identifiable, Equatable {
     let id = UUID()
     let time: TimeInterval

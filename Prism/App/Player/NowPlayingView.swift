@@ -9,7 +9,10 @@ struct NowPlayingView: View {
 
     @State private var drag: CGFloat = 0
     @State private var scrubFraction: Double?
-    @State private var showUpNext = false
+
+    /// What fills the artwork slot: lyrics, or the queue underneath.
+    private enum Panel { case none, lyrics, upNext }
+    @State private var panel: Panel = .none
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -19,7 +22,12 @@ struct NowPlayingView: View {
                 VStack(spacing: 0) {
                     grabBand
                     Spacer(minLength: 4)
-                    artwork(track)
+                    if panel == .lyrics {
+                        lyricsSlot
+                            .frame(maxHeight: 292)
+                    } else {
+                        artwork(track)
+                    }
                     Spacer(minLength: 8)
                     titles(track)
                         .padding(.top, 14)
@@ -29,7 +37,7 @@ struct NowPlayingView: View {
                         .padding(.top, 10)
                     footer
                         .padding(.top, 12)
-                    if showUpNext {
+                    if panel == .upNext {
                         upNext
                             .padding(.top, 10)
                     }
@@ -250,20 +258,21 @@ struct NowPlayingView: View {
 
             Spacer()
 
-            Button(action: { withAnimation(.easeInOut(duration: 0.2)) { showUpNext.toggle() } }) {
-                HStack(spacing: 5) {
-                    Image(systemName: "list.bullet")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("UP NEXT")
-                        .font(Theme.micro(10))
-                        .tracking(1)
-                }
-                .foregroundColor(showUpNext ? Theme.accent : Theme.textSecondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .panel(radius: 10, fill: Theme.panel)
+            panelButton(
+                title: "LYRICS",
+                systemImage: "quote.bubble",
+                active: panel == .lyrics
+            ) {
+                cycle(.lyrics)
             }
-            .buttonStyle(.plain)
+
+            panelButton(
+                title: "UP NEXT",
+                systemImage: "list.bullet",
+                active: panel == .upNext
+            ) {
+                cycle(.upNext)
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -306,6 +315,64 @@ struct NowPlayingView: View {
         .panel(radius: 12, fill: Theme.panel)
     }
 
+    // MARK: - Panel pieces
+
+    private func panelButton(
+        title: String,
+        systemImage: String,
+        active: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11, weight: .semibold))
+                Text(title)
+                    .font(Theme.micro(9))
+                    .tracking(0.8)
+            }
+            .foregroundColor(active ? Theme.accent : Theme.textSecondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .panel(radius: 9, fill: Theme.panel)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(active ? [.isSelected] : [])
+    }
+
+    @ViewBuilder
+    private var lyricsSlot: some View {
+        if let document = player.lyrics, !document.lines.isEmpty {
+            LyricsPanelView(
+                document: document,
+                focusIndex: player.focusLineIndex,
+                onSeek: { time in player.seek(to: time) }
+            )
+        } else {
+            VStack(spacing: 6) {
+                Image(systemName: "quote.bubble")
+                    .font(.system(size: 22))
+                    .foregroundColor(Theme.textTertiary)
+                Text("No lyrics for this track")
+                    .font(Theme.title(14))
+                    .foregroundColor(Theme.textSecondary)
+                Text("Embedded lyrics or a .lrc file beside the audio are picked up automatically.")
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textTertiary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 12)
+        }
+    }
+
+    private func cycle(_ target: Panel) {
+        withAnimation(.easeInOut(duration: 0.22)) {
+            panel = panel == target ? .none : target
+        }
+    }
+
     // MARK: - Pull to close
 
     private var pullGesture: some Gesture {
@@ -330,7 +397,7 @@ struct NowPlayingView: View {
         withAnimation(.spring(response: 0.32, dampingFraction: 0.92)) {
             app.showPlayer = false
             drag = 0
-            showUpNext = false
+            panel = .none
         }
     }
 }

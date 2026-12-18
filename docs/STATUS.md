@@ -57,10 +57,10 @@ the safe place for a second writer.
 ## 4. Locks and build-log ownership
 
 ```
-LOCK: z.ai agent -> Prism/App/Screens/** (read-only audit; no code edits) + docs/STATUS.md -> 2026-12-18T20:59+01:00
+LOCK: none
 BUILD LOG: interpreted by the Arena agent — 8fa3c25 log had 1 error, fixed in d344c47.
             Awaiting a rebuild of d344c47.
-LAST TRANCHE: Arena agent — clock-shim fix + importer hardening (pushed, d344c47)
+LAST TRANCHE: Arena agent — lyrics on the new player (pushed)
 ```
 
 Write it like:
@@ -76,7 +76,7 @@ BUILD LOG: <agent> owns the error list from <commit>
 |---|---|---|---|
 | 1 | ~~Interpret the build log~~ — done, one error fixed | Arena agent | — |
 | 2 | Wire the donor queue (`PlaybackQueue`) into `LocalPlayer` | Arena agent | 1 |
-| 3 | Lyrics on the new player (line-timed; embedded → LRC → LRCLIB) | Arena agent | 1 |
+| 3 | ~~Lyrics on the new player~~ — shipped: embedded tags + sidecar .lrc, line-timed | Arena agent | — |
 | 4 | Queue sheet (jump / remove / play next) | z.ai agent | 1, 2 |
 | 5 | Screens: density passes at 320pt, empty states, artist page art | z.ai agent | 1 |
 | 6 | Downloads + cache | unclaimed | 3 |

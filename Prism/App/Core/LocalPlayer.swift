@@ -36,6 +36,8 @@ final class LocalPlayer: ObservableObject {
     @Published private(set) var queue: [Track] = []
     @Published private(set) var queueIndex = 0
     @Published private(set) var palette: [Color] = []
+    /// Lyrics for the current track: embedded tags first, then a sidecar .lrc.
+    @Published private(set) var lyrics: LyricsDocument?
     @Published var shuffle = false {
         didSet { if shuffle != oldValue { applyShuffle() } }
     }
@@ -52,6 +54,7 @@ final class LocalPlayer: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private var audioFile: AVAudioFile?
+    private var lyricsRequestID: String?
     private var timer: Timer?
     private var lastTick: CFTimeInterval = 0
     private var isAdvancing = false
@@ -74,6 +77,13 @@ final class LocalPlayer: ObservableObject {
     }
 
     var sleepTimerActive: Bool { sleepEndsAt != nil || sleepAtEndOfTrack }
+
+    /// The line being sung. Untimed lyrics never produce an index, so nothing
+    /// highlights and nothing scrolls — by design.
+    var focusLineIndex: Int? {
+        guard let lyrics, lyrics.isSynced else { return nil }
+        return LyricParser.activeIndex(lyrics: lyrics.lines, time: currentTime)
+    }
 
     init() {
         engine.attach(node)
@@ -248,6 +258,7 @@ final class LocalPlayer: ObservableObject {
         duration = track.duration
         currentTime = time
         palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
+        loadLyrics(for: track)
 
         node.stop()
         engine.stop()
@@ -340,6 +351,7 @@ final class LocalPlayer: ObservableObject {
             if let file = try? AVAudioFile(forReading: queue[nextIndex].url) {
                 audioFile = file
             }
+            loadLyrics(for: queue[nextIndex])
             scheduleUpcoming(after: nextIndex)
             updateNowPlaying()
             persistPosition()
@@ -373,6 +385,20 @@ final class LocalPlayer: ObservableObject {
             if shuffle { rest.shuffle() }
             queue = [current] + rest
             queueIndex = 0
+        }
+    }
+
+    // MARK: - Lyrics
+
+    private func loadLyrics(for track: Track) {
+        lyrics = nil
+        lyricsRequestID = track.id
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let document = LyricsProvider.load(for: track)
+            DispatchQueue.main.async {
+                guard let self, self.lyricsRequestID == track.id else { return }
+                self.lyrics = document
+            }
         }
     }
 

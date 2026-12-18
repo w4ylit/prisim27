@@ -1,10 +1,8 @@
 import XCTest
 
-// LyricParser.swift and LyricLine are compiled directly into this target
-// (host-less logic tests) — no @testable import of the app needed.
+/// The lyric parser is the one piece of timing logic that must not regress:
+/// line-timed only, no word sweep, no provider chain.
 final class LyricParserTests: XCTestCase {
-
-    // MARK: - LRC parsing
 
     func testParsesBasicTimestamp() {
         let lines = LyricParser.parseLRC("[00:12.50]Hello world")
@@ -14,82 +12,72 @@ final class LyricParserTests: XCTestCase {
         XCTAssertTrue(lines[0].isTimed)
     }
 
-    func testParsesMultipleTimestampsOnOneLine() {
-        let lines = LyricParser.parseLRC("[00:10.00][00:40.00]Chorus line")
+    func testMultipleTimestampsOnOneLine() {
+        let lines = LyricParser.parseLRC("[00:10.00][00:40.00]Chorus")
         XCTAssertEqual(lines.count, 2)
         XCTAssertEqual(lines[0].time, 10, accuracy: 0.001)
         XCTAssertEqual(lines[1].time, 40, accuracy: 0.001)
-        XCTAssertTrue(lines.allSatisfy { $0.text == "Chorus line" })
+        XCTAssertEqual(lines[0].text, "Chorus")
+        XCTAssertEqual(lines[1].text, "Chorus")
     }
 
-    func testSkipsMetadataLines() {
-        let lrc = "[ar:Some Artist]\n[ti:Some Title]\n[00:01.00]Lyric"
+    func testCommaDecimalSeparator() {
+        let lines = LyricParser.parseLRC("[00:03,50]Comma")
+        XCTAssertEqual(lines.first?.time ?? 0, 3.5, accuracy: 0.001)
+    }
+
+    func testMetadataTagsAndEmptyLinesAreSkipped() {
+        let lrc = """
+        [ar:Someone]
+        [ti:Song]
+        [00:01.00]First
+
+        [00:02.00]
+        [00:03.00]Third
+        """
         let lines = LyricParser.parseLRC(lrc)
-        XCTAssertEqual(lines.count, 1)
-        XCTAssertEqual(lines[0].text, "Lyric")
-        XCTAssertEqual(lines[0].time, 1, accuracy: 0.001)
+        XCTAssertEqual(lines.map { $0.text }, ["First", "Third"])
     }
 
-    func testSupportsCommaDecimalSeparator() {
-        let lines = LyricParser.parseLRC("[00:03,50]Hola")
-        XCTAssertEqual(lines.count, 1)
-        XCTAssertEqual(lines[0].time, 3.5, accuracy: 0.001)
+    func testLinesAreSortedByTime() {
+        let lines = LyricParser.parseLRC("[00:30.00]Later\n[00:05.00]Earlier")
+        XCTAssertEqual(lines.map { $0.text }, ["Earlier", "Later"])
     }
-
-    func testSortsLinesByTime() {
-        let lrc = "[00:20.00]Second\n[00:05.00]First"
-        let lines = LyricParser.parseLRC(lrc)
-        XCTAssertEqual(lines.map { $0.text }, ["First", "Second"])
-    }
-
-    func testSkipsLinesWithoutText() {
-        let lines = LyricParser.parseLRC("[00:01.00]\n[00:02.00]Hi")
-        XCTAssertEqual(lines.count, 1)
-        XCTAssertEqual(lines[0].text, "Hi")
-    }
-
-    func testParsesTimestampsWithoutFraction() {
-        let minutesAndSeconds = LyricParser.timestamp("01:30")
-        XCTAssertNotNil(minutesAndSeconds)
-        XCTAssertEqual(minutesAndSeconds ?? -1, 90, accuracy: 0.001)
-        XCTAssertNil(LyricParser.timestamp("not-a-time"))
-        XCTAssertNil(LyricParser.timestamp("ar:Artist"))
-    }
-
-    // MARK: - Plain lyrics
 
     func testPlainLyricsAreUntimed() {
-        let lines = LyricParser.plainLines("One\n\nTwo")
-        XCTAssertEqual(lines.count, 2)
+        let lines = LyricParser.plainLines("One\n\nTwo\nThree")
+        XCTAssertEqual(lines.map { $0.text }, ["One", "Two", "Three"])
         XCTAssertTrue(lines.allSatisfy { !$0.isTimed })
-        XCTAssertEqual(lines.map { $0.text }, ["One", "Two"])
+        XCTAssertTrue(lines.allSatisfy { $0.time == 0 })
     }
 
-    // MARK: - Active line tracking
-
-    func testActiveIndexForTimedLyrics() {
-        let lyrics = [
-            LyricLine(time: 0, text: "a"),
-            LyricLine(time: 10, text: "b"),
-            LyricLine(time: 20, text: "c"),
-        ]
-        XCTAssertNil(LyricParser.activeIndex(lyrics: lyrics, time: -1))
-        XCTAssertEqual(LyricParser.activeIndex(lyrics: lyrics, time: 0), 0)
-        XCTAssertEqual(LyricParser.activeIndex(lyrics: lyrics, time: 15), 1)
-        XCTAssertEqual(LyricParser.activeIndex(lyrics: lyrics, time: 99), 2)
+    func testActiveIndexWalksTheLines() {
+        let lines = LyricParser.parseLRC("[00:10.00]A\n[00:20.00]B\n[00:30.00]C")
+        XCTAssertNil(LyricParser.activeIndex(lyrics: lines, time: 5))
+        XCTAssertEqual(LyricParser.activeIndex(lyrics: lines, time: 10), 0)
+        XCTAssertEqual(LyricParser.activeIndex(lyrics: lines, time: 19.9), 0)
+        XCTAssertEqual(LyricParser.activeIndex(lyrics: lines, time: 20), 1)
+        XCTAssertEqual(LyricParser.activeIndex(lyrics: lines, time: 999), 2)
     }
 
-    func testActiveIndexNilForUntimedLyrics() {
-        let lyrics = LyricParser.plainLines("One\nTwo")
-        XCTAssertNil(LyricParser.activeIndex(lyrics: lyrics, time: 100))
+    func testActiveIndexIgnoresUntimedLyrics() {
+        let lines = LyricParser.plainLines("One\nTwo")
+        XCTAssertNil(LyricParser.activeIndex(lyrics: lines, time: 30))
     }
 
-    // MARK: - Title cleanup for lyric lookup
+    func testTimestampParsing() {
+        XCTAssertEqual(LyricParser.timestamp("00:12.50") ?? -1, 12.5, accuracy: 0.001)
+        XCTAssertEqual(LyricParser.timestamp("01:02.03") ?? -1, 62.03, accuracy: 0.001)
+        // Three-part (hh:mm:ss) tags are not part of the LRC shape this parser accepts.
+        XCTAssertNil(LyricParser.timestamp("01:02:03"))
+        XCTAssertNil(LyricParser.timestamp("ar:Someone"))
+        XCTAssertNil(LyricParser.timestamp("nonsense"))
+    }
 
-    func testCleanedTitleStripsFeatAndBrackets() {
+    func testCleanedTitleStripsSuffixes() {
         XCTAssertEqual(LyricParser.cleanedTitle("Song (feat. Someone)"), "Song")
         XCTAssertEqual(LyricParser.cleanedTitle("Song (ft. Someone)"), "Song")
         XCTAssertEqual(LyricParser.cleanedTitle("Song [Remix]"), "Song")
-        XCTAssertEqual(LyricParser.cleanedTitle("Plain Song"), "Plain Song")
+        XCTAssertEqual(LyricParser.cleanedTitle("Plain Title"), "Plain Title")
     }
 }

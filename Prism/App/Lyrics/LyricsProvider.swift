@@ -1,0 +1,111 @@
+import AVFoundation
+import Foundation
+
+/// One track's lyrics, ready for the panel.
+struct LyricsDocument {
+    enum Source: String {
+        case sidecar = "LRC file"
+        case embedded = "Embedded"
+    }
+
+    let lines: [LyricLine]
+    let source: Source
+
+    var isSynced: Bool { lines.contains { $0.isTimed } }
+}
+
+/// Loads lyrics for a local file. Standing rule: embedded metadata first, then
+/// a sidecar `.lrc` beside the track — no provider chain, no word-level data.
+/// The network fallback (LRCLIB) arrives with the streaming foundation.
+enum LyricsProvider {
+
+    static func load(for track: Track) -> LyricsDocument? {
+        if let embedded = embeddedLyrics(for: track.url) {
+            let trimmed = embedded.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty {
+                return document(from: trimmed, source: .embedded)
+            }
+        }
+
+        if let sidecar = sidecarLyrics(near: track.url) {
+            return document(from: sidecar, source: .sidecar)
+        }
+
+        return nil
+    }
+
+    // MARK: - Sources
+
+    /// ID3 `USLT` in MP3 files, the iTunes lyrics atom in M4A/AAC.
+    private static func embeddedLyrics(for url: URL) -> String? {
+        let asset = AVURLAsset(url: url)
+        let metadata = asset.commonMetadata + asset.metadata(forFormat: .id3Metadata)
+            + asset.metadata(forFormat: .iTunesMetadata)
+
+        let identifiers = [
+            AVMetadataIdentifier.id3MetadataUnsynchronizedLyric,
+            AVMetadataIdentifier.iTunesMetadataLyrics,
+        ]
+
+        for identifier in identifiers {
+            let items = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: identifier)
+            if let text = items.first?.stringValue, !text.isEmpty {
+                return text
+            }
+        }
+        return nil
+    }
+
+    /// `<track>.lrc` next to the audio file, any capitalisation.
+    private static func sidecarLyrics(near url: URL) -> String? {
+        let base = url.deletingPathExtension()
+        let candidates = [
+            base.appendingPathExtension("lrc"),
+            base.appendingPathExtension("LRC"),
+        ]
+        for candidate in candidates {
+            if let text = try? String(contentsOf: candidate, encoding: .utf8), !text.isEmpty {
+                return text
+            }
+        }
+        // Directory scan as a last resort: matching is case-insensitive on
+        // file systems that are, but a differently-cased stem still matches.
+        let directory = url.deletingLastPathComponent()
+        let stem = base.lastPathComponent.lowercased()
+        if let entries = try? FileManager.default.contentsOfDirectory(atPath: directory.path) {
+            for entry in entries where entry.lowercased() == stem + ".lrc" {
+                let candidate = directory.appendingPathComponent(entry)
+                if let text = try? String(contentsOf: candidate, encoding: .utf8), !text.isEmpty {
+                    return text
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Shape
+
+    /// Timestamps anywhere in the file mean it is LRC; otherwise the text is
+    /// shown as untimed lines that never highlight and never seek.
+    private static func document(from text: String, source: LyricsDocument.Source) -> LyricsDocument {
+        if containsTimestamp(text) {
+            let lines = LyricParser.parseLRC(text)
+            if !lines.isEmpty {
+                return LyricsDocument(lines: lines, source: source)
+            }
+        }
+        return LyricsDocument(lines: LyricParser.plainLines(text), source: source)
+    }
+
+    private static func containsTimestamp(_ text: String) -> Bool {
+        // A line that starts with "[mm:ss" is the LRC shape.
+        for line in text.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("["), trimmed.count > 6 else { continue }
+            let inside = trimmed.dropFirst().prefix(6)
+            let digitsAndColon = inside.filter { $0.isNumber || $0 == ":" || $0 == "." || $0 == "," }
+            if digitsAndColon.count >= 4, inside.contains(":") { return true }
+        }
+        return false
+    }
+}
