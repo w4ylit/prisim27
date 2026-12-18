@@ -139,6 +139,13 @@ final class LocalPlayer: ObservableObject {
         loadCurrent(from: 0, autoplay: true)
     }
 
+    /// Drops everything after the current track.
+    func clearUpNext() {
+        guard queue.indices.contains(queueIndex) else { return }
+        queue = [queue[queueIndex]]
+        queueIndex = 0
+    }
+
     func removeFromQueue(at index: Int) {
         guard queue.indices.contains(index), index != queueIndex else { return }
         queue.remove(at: index)

@@ -277,17 +277,36 @@ struct NowPlayingView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// The queue: tap a row to jump to it, tap × to drop it, Clear empties the rest.
     private var upNext: some View {
         VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text("UP NEXT")
+                    .font(Theme.micro(9))
+                    .tracking(1)
+                    .foregroundColor(Theme.textTertiary)
+                Text(Fmt.count(player.upNext.count, "track"))
+                    .font(Theme.mono(9))
+                    .foregroundColor(Theme.textTertiary)
+                Spacer()
+                if !player.upNext.isEmpty {
+                    Button("Clear") { player.clearUpNext() }
+                        .font(Theme.micro(9))
+                        .foregroundColor(Theme.accent)
+                }
+            }
+            .padding(.horizontal, 2)
+
             if player.upNext.isEmpty {
                 Text("Nothing queued")
                     .font(Theme.body(12))
                     .foregroundColor(Theme.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
             } else {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        ForEach(player.upNext.prefix(20)) { track in
+                        ForEach(Array(player.upNext.enumerated()), id: \.element.id) { offset, track in
+                            let absolute = player.queueIndex + 1 + offset
                             HStack(spacing: 8) {
                                 ArtworkView(image: track.artwork, size: 28, radius: 6)
                                 VStack(alignment: .leading, spacing: 1) {
@@ -299,12 +318,23 @@ struct NowPlayingView: View {
                                         .font(Theme.mono(9))
                                         .foregroundColor(Theme.textTertiary)
                                 }
-                                Spacer()
+                                Spacer(minLength: 4)
                                 Text(Fmt.time(track.duration))
                                     .font(Theme.mono(9))
                                     .foregroundColor(Theme.textTertiary)
+                                Button(action: { player.removeFromQueue(at: absolute) }) {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9, weight: .bold))
+                                        .foregroundColor(Theme.textTertiary)
+                                        .frame(width: 22, height: 22)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove \(track.title) from the queue")
                             }
-                            .padding(.vertical, 5)
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                            .onTapGesture { player.jump(to: absolute) }
                         }
                     }
                 }
