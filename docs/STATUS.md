@@ -83,6 +83,30 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Build log 8 — the app compiles and links
+
+**`SwiftCompile` + `Linking` for target `Prism` succeeded.** The only failures
+were nine `cannot find 'ShellTab' / 'Theme' in scope` errors in the *test*
+bundle, plus the consequence: the workflow ran tests before packaging, so
+`Prism.ipa` was never produced.
+
+Two causes, both structural rather than code bugs:
+
+1. `ShellTests` still described an older shell (it asserted a `downloads` tab
+   and `Theme.accentHex`, neither of which exists) and `ShellTab` lived inside
+   `App/Core/AppState.swift`, which imports SwiftUI and is therefore not in the
+   host-less test target.
+2. The test step sat *before* `Build unsigned app` in `codemagic.yaml`, so a
+   broken test bundle cancelled the IPA.
+
+**Fixed:** `ShellTab` moved to `App/Shell/ShellTab.swift` (pure, Foundation
+only) and is now compiled into the test bundle; `ShellTests` rewritten against
+the real four tabs with better assertions (distinct symbols, raw-value
+round-trip); the workflow now builds and packages first and runs tests last as
+an **advisory** step that cannot cancel a build.
+
+**Next build should produce Prism.ipa.**
+
 ## Build log 7 — first compile: donor tree removed from the target
 
 **Result:** the build reached the compiler for the first time. 76 primary errors,

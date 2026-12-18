@@ -73,6 +73,7 @@ targets:
     sources:
       - path: Tests
       # Pure logic only: no UIKit, no AVFoundation, so the bundle stays host-less.
+      - path: App/Shell/ShellTab.swift
       - path: App/Core/Formatting.swift
       - path: App/Core/EqualizerPresets.swift
       - path: App/Lyrics/LyricParser.swift
