@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreMedia
 import UIKit
 
 /// One file on the device, with everything the UI needs to render it like a
@@ -254,11 +255,11 @@ final class LocalLibrary: ObservableObject {
 
             if let depth = processing.settings[AVLinearPCMBitDepthKey] as? Int {
                 bitDepth = depth
-            } else {
-                // formatDescription is non-optional on current SDKs; read the
-                // ASBD through it rather than optional-chaining.
-                let asbd = processing.formatDescription.streamDescription.pointee
-                if asbd.mBitsPerChannel > 0 { bitDepth = Int(asbd.mBitsPerChannel) }
+            } else if let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(processing.formatDescription),
+                      asbd.pointee.mBitsPerChannel > 0 {
+                // CMFormatDescription has no Swift member for this; the ASBD
+                // (which carries the real bit depth) comes from CoreMedia.
+                bitDepth = Int(asbd.pointee.mBitsPerChannel)
             }
 
             if duration <= 0, processing.sampleRate > 0 {
