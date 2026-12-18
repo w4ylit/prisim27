@@ -46,8 +46,9 @@ the safe place for a second writer.
 ## 3. Current state
 
 - Branch: `arena/e562bc96-prisim27`. Latest local commit: see `git log -1`.
-- The tree **has not compiled yet**. A Codemagic run was started; the log has not been
-  interpreted. Until it is, no new feature tranche is safe to merge on top.
+- **The tree compiles apart from one fixed error.** The Codemagic run for `8fa3c25` reported a
+  single diagnostic across 11.7k vendored lines (`TrackLog.swift`: an importer rewrite left an
+  unclosed paren), fixed in `d344c47`. **A rebuild of `d344c47` is the next gate.**
 - Working: engine (gapless, EQ, sleep timer, resume, lock screen, background audio), library
   scanner with real codec/bitrate reads, four screens, player card with pull-to-close, dock,
   design tokens.
@@ -57,8 +58,9 @@ the safe place for a second writer.
 
 ```
 LOCK: none
-BUILD LOG: unclaimed — the Codemagic log for the current HEAD is waiting to be interpreted.
-LAST TRANCHE: Arena agent — gapless, sleep timer, resume (pushed)
+BUILD LOG: interpreted by the Arena agent — 8fa3c25 log had 1 error, fixed in d344c47.
+            Awaiting a rebuild of d344c47.
+LAST TRANCHE: Arena agent — clock-shim fix + importer hardening (pushed, d344c47)
 ```
 
 Write it like:
@@ -72,7 +74,7 @@ BUILD LOG: <agent> owns the error list from <commit>
 
 | # | Item | Owner | Blocked by |
 |---|---|---|---|
-| 1 | Interpret the build log, fix the whole error list | Arena agent | log |
+| 1 | ~~Interpret the build log~~ — done, one error fixed | Arena agent | — |
 | 2 | Wire the donor queue (`PlaybackQueue`) into `LocalPlayer` | Arena agent | 1 |
 | 3 | Lyrics on the new player (line-timed; embedded → LRC → LRCLIB) | Arena agent | 1 |
 | 4 | Queue sheet (jump / remove / play next) | z.ai agent | 1, 2 |
