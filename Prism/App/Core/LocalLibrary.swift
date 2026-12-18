@@ -213,13 +213,17 @@ final class LocalLibrary: ObservableObject {
                 .first?.stringValue?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
+        // `withKey:` is `Any`, so the key must be spelled as an AVMetadataKey here.
+        func data(_ key: AVMetadataKey) -> Data? {
+            AVMetadataItem.metadataItems(from: metadata, withKey: key, keySpace: .common)
+                .first?.dataValue
+        }
 
         let title = value(.commonKeyTitle)
             ?? url.deletingPathExtension().lastPathComponent
         let artist = value(.commonKeyArtist) ?? value(.commonKeyAuthor) ?? ""
         let album = value(.commonKeyAlbumName) ?? ""
-        let artworkData = AVMetadataItem.metadataItems(from: metadata, withKey: .commonKeyArtwork, keySpace: .common)
-            .first?.dataValue
+        let artworkData = data(.commonKeyArtwork)
 
         var sampleRate: Double = 0
         var bitDepth = 0
@@ -250,9 +254,11 @@ final class LocalLibrary: ObservableObject {
 
             if let depth = processing.settings[AVLinearPCMBitDepthKey] as? Int {
                 bitDepth = depth
-            } else if let asbd = processing.formatDescription?.streamDescription,
-                      asbd.pointee.mBitsPerChannel > 0 {
-                bitDepth = Int(asbd.pointee.mBitsPerChannel)
+            } else {
+                // formatDescription is non-optional on current SDKs; read the
+                // ASBD through it rather than optional-chaining.
+                let asbd = processing.formatDescription.streamDescription.pointee
+                if asbd.mBitsPerChannel > 0 { bitDepth = Int(asbd.mBitsPerChannel) }
             }
 
             if duration <= 0, processing.sampleRate > 0 {

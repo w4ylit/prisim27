@@ -29,10 +29,13 @@ targets:
       # The new app: shell, design system, local-file engine, player.
       - App
       - Compat
-      # Vendored BitChord modules (tools/donor_import.py). Foundation-only
-      # logic: core models/settings, the playback queue, and the quality
-      # policy. Compiled but not yet wired into the UI.
-      - Donor
+      # Prism/Donor/ is vendored BitChord code (tools/donor_import.py) and is
+      # written for iOS 17 (Observation, Regex, `appending(path:)`). It is NOT
+      # compiled: nothing in App/ references it yet, and compiling it at an
+      # iOS 15 floor produced 149 of the 152 errors in the first green-ish
+      # build. Port it one module at a time and add the file here as each is
+      # adopted — see docs/DONOR-PORT.md for what each module needs first.
+      # - Donor
       - Assets.xcassets
       # Prism/Legacy/ is the previous UI, kept for reference only and
       # deliberately excluded from the build.

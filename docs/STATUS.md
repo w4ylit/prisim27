@@ -82,3 +82,26 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6a | ~~File import + storage~~ — document picker, dedup names, byte sizes | Arena agent | — |
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
+
+## Build log 7 — first compile: donor tree removed from the target
+
+**Result:** the build reached the compiler for the first time. 76 primary errors,
+**74 in `Prism/Donor/` and 2 in our own code**. Clone and XcodeGen were fine —
+the earlier failures were Codemagic's egress, as suspected.
+
+**Our two (fixed in this commit):**
+- `LocalLibrary.swift:221` — `withKey:` is `Any`, so `.commonKeyArtwork` could not
+  be inferred. Now goes through a `data(_ key: AVMetadataKey)` helper.
+- `LocalLibrary.swift:253` — `formatDescription` is non-optional on current SDKs,
+  so `?.streamDescription` was illegal. Reads the ASBD directly.
+
+**The 74 donor errors** are the whole reason the donor is no longer compiled
+into the app: 51 × `@ObservationIgnored` (iOS 17), 6 × `appending(path:)`,
+7 × `public`/internal mismatches, 2 × `path(percentEncoded:)`,
+2 × `applicationSupportDirectory`, plus five one-offs. None of that code is
+called by the UI. `Prism/project.yml` now builds `App` + `Compat` + assets, and
+`docs/DONOR-PORT.md` records the taxonomy and the port order, so adopting
+`PlaybackQueue` later is a checklist instead of a re-discovery.
+
+**Next build should be green**, or the errors in it are ours alone — a much
+shorter list.
