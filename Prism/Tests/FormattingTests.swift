@@ -53,6 +53,15 @@ final class FormattingTests: XCTestCase {
         )
     }
 
+    func testByteSizes() {
+        XCTAssertEqual(Fmt.bytes(0), "0 KB")
+        XCTAssertEqual(Fmt.bytes(900), "900 B")
+        XCTAssertEqual(Fmt.bytes(1024), "1.0 KB")
+        XCTAssertEqual(Fmt.bytes(1536), "1.5 KB")
+        XCTAssertEqual(Fmt.bytes(12_400_000), "11.8 MB")
+        XCTAssertEqual(Fmt.bytes(2_000_000_000), "1.9 GB")
+    }
+
     func testCountsAndPercent() {
         XCTAssertEqual(Fmt.count(1, "song"), "1 song")
         XCTAssertEqual(Fmt.count(47, "song"), "47 songs")

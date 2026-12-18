@@ -6,6 +6,7 @@ struct SettingsScreen: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
+    @State private var showImporter = false
 
     var body: some View {
         NavigationView {
@@ -55,6 +56,12 @@ struct SettingsScreen: View {
 
                     SectionLabel(text: "Library")
                     VStack(spacing: 0) {
+                        row(title: "Add files", detail: "") {
+                            Button("Choose…") { showImporter = true }
+                                .font(Theme.detail(13))
+                                .foregroundColor(Theme.accent)
+                        }
+                        Divider().background(Theme.edge)
                         row(title: "Files", detail: Fmt.count(library.tracks.count, "song")) {
                             Button(library.isScanning ? "Scanning…" : "Rescan") {
                                 library.scan()
@@ -62,6 +69,10 @@ struct SettingsScreen: View {
                             .font(Theme.detail(13))
                             .foregroundColor(Theme.accent)
                             .disabled(library.isScanning)
+                        }
+                        Divider().background(Theme.edge)
+                        row(title: "Storage used", detail: Fmt.bytes(library.totalBytes)) {
+                            EmptyView()
                         }
                         Divider().background(Theme.edge)
                         row(title: "Hi-res", detail: Fmt.percent(library.hiResShare)) {
@@ -105,6 +116,12 @@ struct SettingsScreen: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+        .sheet(isPresented: $showImporter) {
+            FileImporter { urls in
+                showImporter = false
+                if !urls.isEmpty { library.importFiles(urls) }
+            }
+        }
     }
 
     private var repeatModes: [LocalPlayer.RepeatMode] {

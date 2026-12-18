@@ -60,7 +60,7 @@ the safe place for a second writer.
 LOCK: none
 BUILD LOG: interpreted by the Arena agent — 8fa3c25 log had 1 error, fixed in d344c47.
             Awaiting a rebuild of d344c47.
-LAST TRANCHE: Arena agent — lyrics on the new player (pushed)
+LAST TRANCHE: Arena agent — file import + storage (pushed)
 ```
 
 Write it like:
@@ -79,5 +79,6 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 3 | ~~Lyrics on the new player~~ — shipped: embedded tags + sidecar .lrc, line-timed | Arena agent | — |
 | 4 | Queue sheet (jump / remove / play next) | z.ai agent | 1, 2 |
 | 5 | Screens: density passes at 320pt, empty states, artist page art | z.ai agent | 1 |
-| 6 | Downloads + cache | unclaimed | 3 |
+| 6a | ~~File import + storage~~ — document picker, dedup names, byte sizes | Arena agent | — |
+| 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |

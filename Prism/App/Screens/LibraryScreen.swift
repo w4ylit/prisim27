@@ -14,20 +14,33 @@ struct LibraryScreen: View {
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @State private var mode: Mode = .songs
+    @State private var showImporter = false
+    @State private var importNote: String?
 
     var body: some View {
         NavigationView {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .firstTextBaseline) {
+                    HStack(alignment: .center) {
                         Text("Library")
                             .font(Theme.display(30))
                             .foregroundColor(Theme.textPrimary)
                         Spacer()
-                        Text(Fmt.count(library.tracks.count, "song"))
+                        Text(importNote ?? Fmt.count(library.tracks.count, "song"))
                             .font(Theme.micro(10))
                             .tracking(0.8)
-                            .foregroundColor(Theme.textTertiary)
+                            .foregroundColor(importNote == nil ? Theme.textTertiary : Theme.accent)
+                            .lineLimit(1)
+                        Button(action: { showImporter = true }) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundColor(Theme.background)
+                                .frame(width: 30, height: 30)
+                                .background(Theme.accent)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(PressShrinkStyle())
+                        .accessibilityLabel("Add music files")
                     }
                     .padding(.top, 4)
 
@@ -49,6 +62,15 @@ struct LibraryScreen: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+        .sheet(isPresented: $showImporter) {
+            FileImporter { urls in
+                showImporter = false
+                guard !urls.isEmpty else { return }
+                let added = library.importFiles(urls)
+                importNote = added == 1 ? "Added 1 file" : "Added \(added) files"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { importNote = nil }
+            }
+        }
     }
 
     private var segmented: some View {
@@ -73,11 +95,23 @@ struct LibraryScreen: View {
     @ViewBuilder
     private var songList: some View {
         if library.tracks.isEmpty {
-            EmptyNote(
-                icon: "music.note.list",
-                title: "Nothing here yet",
-                message: "Files you add to the app's folder show up here with their codec and bitrate."
-            )
+            VStack(spacing: 14) {
+                EmptyNote(
+                    icon: "music.note.list",
+                    title: "Nothing here yet",
+                    message: "Add audio files, or drop them into the app's folder in the Files app — either way they appear here with their real codec and bitrate."
+                )
+                Button(action: { showImporter = true }) {
+                    Label("Add Files", systemImage: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Theme.background)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Theme.accent)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(PressShrinkStyle())
+            }
         } else {
             LazyVStack(spacing: 0) {
                 ForEach(library.tracks) { track in

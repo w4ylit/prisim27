@@ -59,6 +59,20 @@ enum Fmt {
         "\(n) \(n == 1 ? singular : (plural ?? singular + "s"))"
     }
 
+    /// 12.4 MB · 840 KB · 1.2 GB
+    static func bytes(_ count: Int64) -> String {
+        guard count > 0 else { return "0 KB" }
+        let units = ["B", "KB", "MB", "GB", "TB"]
+        var value = Double(count)
+        var unit = 0
+        while value >= 1024, unit < units.count - 1 {
+            value /= 1024
+            unit += 1
+        }
+        let decimals: Int = (unit == 0 || value >= 100) ? 0 : 1
+        return String(format: "%.\(decimals)f %@", value, units[unit])
+    }
+
     static func percent(_ value: Double) -> String {
         String(format: "%.0f%%", max(0, min(1, value)) * 100)
     }

@@ -14,6 +14,8 @@ struct Track: Identifiable, Hashable {
     let bitrateKbps: Int
     let format: String
     let artworkData: Data?
+    /// Bytes on disk, for the storage rows.
+    let sizeBytes: Int64
 
     var id: String { url.path }
 
@@ -88,6 +90,10 @@ final class LocalLibrary: ObservableObject {
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
+    var totalBytes: Int64 {
+        tracks.reduce(0) { $0 + $1.sizeBytes }
+    }
+
     var hiResShare: Double {
         guard !tracks.isEmpty else { return 0 }
         return Double(tracks.filter { $0.isHiRes }.count) / Double(tracks.count)
@@ -101,6 +107,45 @@ final class LocalLibrary: ObservableObject {
     /// what the Files app shows under "On My iPhone → Prism".
     var documentsURL: URL {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    /// Copies picked files into the library folder, renaming rather than
+    /// overwriting when the name is taken, then rescans.
+    @discardableResult
+    func importFiles(_ urls: [URL]) -> Int {
+        var copied = 0
+        for url in urls {
+            let destination = Self.uniqueDestination(for: url.lastPathComponent, in: documentsURL)
+            do {
+                try FileManager.default.copyItem(at: url, to: destination)
+                copied += 1
+            } catch {
+                // A failed copy must not stop the rest of the batch.
+                continue
+            }
+        }
+        if copied > 0 { scan() }
+        return copied
+    }
+
+    /// `Song.flac` → `Song 2.flac` → `Song 3.flac` …
+    static func uniqueDestination(for fileName: String, in folder: URL) -> URL {
+        let fm = FileManager.default
+        let base = (fileName as NSString).deletingPathExtension
+        let ext = (fileName as NSString).pathExtension
+        var candidate = folder.appendingPathComponent(fileName)
+        var counter = 2
+        while fm.fileExists(atPath: candidate.path) {
+            let name = ext.isEmpty ? "\(base) \(counter)" : "\(base) \(counter).\(ext)"
+            candidate = folder.appendingPathComponent(name)
+            counter += 1
+        }
+        return candidate
+    }
+
+    func delete(_ track: Track) {
+        try? FileManager.default.removeItem(at: track.url)
+        scan()
     }
 
     func scan() {
@@ -153,6 +198,11 @@ final class LocalLibrary: ObservableObject {
     /// Reads tags and real format properties. Uses the synchronous AVAsset
     /// accessors (deprecated on iOS 16 but the only spelling that exists on 15)
     /// off the main thread.
+    private static func fileSize(at url: URL) -> Int64 {
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+        return Int64(values?.fileSize ?? 0)
+    }
+
     private static func readTrack(at url: URL) -> Track? {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard asset.isPlayable || asset.isReadable else { return nil }
@@ -228,7 +278,8 @@ final class LocalLibrary: ObservableObject {
             bitDepth: bitDepth,
             bitrateKbps: bitrateKbps,
             format: format,
-            artworkData: artworkData
+            artworkData: artworkData,
+            sizeBytes: fileSize(at: url)
         )
     }
 }
