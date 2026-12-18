@@ -27,10 +27,39 @@ workflows:
       - name: Install XcodeGen
         script: |
           set -eo pipefail
+          # Three routes, because step 2 once died with curl exit 7 (a connect
+          # failure) before a single line was compiled: already installed →
+          # Homebrew → pinned release zip with retries.
+          if command -v xcodegen >/dev/null 2>&1; then
+            echo "XcodeGen already on PATH"
+            xcodegen --version
+            exit 0
+          fi
+          if command -v brew >/dev/null 2>&1; then
+            echo "Trying Homebrew"
+            if HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen; then
+              xcodegen --version
+              exit 0
+            fi
+            echo "Homebrew failed; falling back to the pinned release"
+          fi
           XCODEGEN_VERSION="2.49.1"
-          curl -sL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o /tmp/xcodegen.zip
+          URL="https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          rm -f /tmp/xcodegen.zip
+          for attempt in 1 2 3 4 5; do
+            echo "Download attempt ${attempt}"
+            if curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused \
+                 --connect-timeout 20 --max-time 180 "$URL" -o /tmp/xcodegen.zip; then
+              break
+            fi
+            echo "Attempt ${attempt} failed; retrying in 5s"
+            sleep 5
+          done
+          test -s /tmp/xcodegen.zip || { echo "Could not download XcodeGen"; exit 1; }
+          rm -rf /tmp/xcodegen-dist
           unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
           BIN="$(find /tmp/xcodegen-dist -type f -name xcodegen | head -n 1)"
+          test -n "$BIN" || { echo "xcodegen binary not found in the archive"; exit 1; }
           sudo install -m 755 "$BIN" /usr/local/bin/xcodegen
           xcodegen --version
 
@@ -102,10 +131,39 @@ workflows:
       - name: Install XcodeGen
         script: |
           set -eo pipefail
+          # Three routes, because step 2 once died with curl exit 7 (a connect
+          # failure) before a single line was compiled: already installed →
+          # Homebrew → pinned release zip with retries.
+          if command -v xcodegen >/dev/null 2>&1; then
+            echo "XcodeGen already on PATH"
+            xcodegen --version
+            exit 0
+          fi
+          if command -v brew >/dev/null 2>&1; then
+            echo "Trying Homebrew"
+            if HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen; then
+              xcodegen --version
+              exit 0
+            fi
+            echo "Homebrew failed; falling back to the pinned release"
+          fi
           XCODEGEN_VERSION="2.49.1"
-          curl -sL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o /tmp/xcodegen.zip
+          URL="https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          rm -f /tmp/xcodegen.zip
+          for attempt in 1 2 3 4 5; do
+            echo "Download attempt ${attempt}"
+            if curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused \
+                 --connect-timeout 20 --max-time 180 "$URL" -o /tmp/xcodegen.zip; then
+              break
+            fi
+            echo "Attempt ${attempt} failed; retrying in 5s"
+            sleep 5
+          done
+          test -s /tmp/xcodegen.zip || { echo "Could not download XcodeGen"; exit 1; }
+          rm -rf /tmp/xcodegen-dist
           unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
           BIN="$(find /tmp/xcodegen-dist -type f -name xcodegen | head -n 1)"
+          test -n "$BIN" || { echo "xcodegen binary not found in the archive"; exit 1; }
           sudo install -m 755 "$BIN" /usr/local/bin/xcodegen
           xcodegen --version
 
