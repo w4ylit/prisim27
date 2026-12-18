@@ -42,7 +42,9 @@ OBSERVATION_IMPORT = re.compile(r"^import Observation\s*$\n?", re.MULTILINE)
 REWRITES: list[tuple[re.Pattern[str], str, str]] = [
     # Monotonic clock + duration (Prism/Compat/CompatClock.swift)
     (re.compile(r"\bContinuousClock\.Instant\b"), "CompatClock.Instant", "clock"),
-    (re.compile(r"\bContinuousClock\.now\s*-\s*"), "CompatClock.elapsed(since: ", "clock"),
+    # `ContinuousClock.now - someInstant` cannot be rewritten mechanically: the
+    # end of the expression is unknown, so a substitution leaves an unclosed
+    # paren. It is reported below and fixed by hand.
     (re.compile(r"\bContinuousClock\.now\b"), "CompatClock.now", "clock"),
     (re.compile(r"\bSuspendingClock\b"), "CompatClock", "clock"),
     (re.compile(r"\bDuration\b"), "CompatDuration", "clock"),
@@ -59,6 +61,7 @@ ATTRIBUTE_DROPS = ["@Observable", "@ObservationIgnored", "@ObservationTracked"]
 
 # Things we know we cannot translate, reported so they get hand-written.
 RISK_PATTERNS = [
+    (re.compile(r"\bContinuousClock\.now\s*-"), "ContinuousClock.now subtraction — rewrite to CompatClock.elapsed(since:) by hand"),
     (re.compile(r"\bwithObservationTracking\b"), "@Observable tracking loop"),
     (re.compile(r"\bObservations\b"), "Observations sequence"),
     (re.compile(r"\b@Bindable\b"), "@Bindable (needs ObservableObject bridge)"),

@@ -35,6 +35,16 @@ struct CompatDuration: Comparable, Hashable {
     }
 }
 
+extension CompatDuration {
+    /// Mirrors the stdlib `Duration.components` shape the donor reads:
+    /// `seconds` plus `attoseconds` (1 ns = 1e9 attoseconds).
+    var components: (seconds: Int64, attoseconds: Int64) {
+        let seconds = nanos / 1_000_000_000
+        let remainder = nanos % 1_000_000_000
+        return (seconds, remainder * 1_000_000_000)
+    }
+}
+
 /// iOS 15 stand-in for `ContinuousClock`: a monotonic clock that keeps
 /// counting while the device sleeps, which is what the donor sleep timer
 /// relies on (`DispatchTime` is mach_absolute_time based, so it does too).

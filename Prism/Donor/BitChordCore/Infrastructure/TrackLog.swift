@@ -133,7 +133,7 @@ public final class TrackLog: @unchecked Sendable {
 
     /// Whole milliseconds since `start`: the unit every timing in this log is written in.
     public static func ms(since start: CompatClock.Instant) -> Int64 {
-        let elapsed = CompatClock.elapsed(since: start
+        let elapsed = CompatClock.elapsed(since: start)
         return elapsed.components.seconds * 1_000 + elapsed.components.attoseconds / 1_000_000_000_000_000
     }
 
