@@ -9,6 +9,7 @@ struct RootShell: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -42,6 +43,14 @@ struct RootShell: View {
             if let track = player.current {
                 app.recordPlay(track)
             }
+        }
+        .onChange(of: library.tracks.count) { _ in
+            // The library just loaded (or grew): bring back the last track,
+            // paused, so the dock is never empty on launch.
+            player.restoreLast(from: library.tracks)
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase != .active { player.persistPosition() }
         }
         .onChange(of: player.isPlaying) { playing in
             if !playing, let current = player.current {

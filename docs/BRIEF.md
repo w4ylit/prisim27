@@ -127,3 +127,43 @@ so it takes the first.
 - Validate what can be validated without a compiler: balanced delimiters, duplicate
   top-level type declarations against `Donor/`, YAML parse, grep for forbidden APIs.
 - Commit messages explain *why*; never force-push, never merge a PR unasked.
+
+---
+
+## 7. Handoff prompts
+
+### 7.1 The "new base" prompt (use this to start a fresh agent)
+
+> **Do not build on Prism27, and do not extend the old Prism27-derived UI.** It was slow and
+> buggy, and continuing to patch it means fixing something broken instead of building something
+> new. This project has already moved off it: the shipping app is a fresh tree under
+> `Prism/App/`, and every file inherited from Prism27 sits in `Prism/Legacy/`, **excluded from
+> the build**, kept only as reference.
+>
+> What survives from before, deliberately: `Prism/Compat/` (iOS 15 shims) and `Prism/Donor/`
+> (BitChord's `BitChordCore` / `PlaybackQueue` / `PlaybackPolicy`, vendored by
+> `tools/donor_import.py`). Everything else is written new.
+>
+> **Use these repos as reference, and import small pieces when they are self-contained:**
+> - `maanya145/BitChord-iOS` (GPL-3, iOS 17) — the visual and behavioural target; primary donor.
+> - `SwiftyMedia/Trop` (GPL-3, iOS 26) — small portable pieces (palette extraction and EQ presets
+>   are already imported; `KeychainStorage`, `SponsorBlockIntegration` are next).
+> - `Visxoz/Lily-ios` (GPL-3, iOS 26) — architecture reference for the streaming layer
+>   (`YTMCore` / `YTMAudio` / `YTMPlayback`).
+> - `Ivorisnoob/iKoda`, `cosmictaserdev-creator/Convx` — visual language only.
+> - `Jond-ie/crest` — closed source; feature spec for the offline player and the FFmpeg/TagLib recipe.
+> - `Hisame1119/ytm-lyrics-ios` (MIT) — the most permissive donor available.
+> - `leptos-null` gist — the InnerTube primer.
+> - `btopn/Kaset-iOS` — **read-only: no license, do not copy a single line.**
+>
+> **Import rules:** only files that are self-contained and iOS 15-safe; never import an iOS 26 or
+> Swift 6 file wholesale; add an attribution comment naming repo, path and licence at the top of
+> every imported file; GPL-3 code is acceptable because this app is personal use and never
+> distributed.
+>
+> **Constraints:** iPhone SE 1st gen 320×568, iOS 15.0 floor, XcodeGen, no SPM dependencies, no
+> GitHub Actions. The banned-API list in §2 and the behavioural rules in §3 apply to every file.
+>
+> **Build order:** compile the current tree and fix the whole error list → wire the donor queue
+> into `LocalPlayer` → lyrics on the new player → downloads and cache → InnerTube streaming
+> (anonymous first). Do not start a new tranche before the previous one compiles.

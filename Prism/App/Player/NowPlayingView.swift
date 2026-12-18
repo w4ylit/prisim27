@@ -220,6 +220,34 @@ struct NowPlayingView: View {
             }
             .accessibilityLabel("Equalizer")
 
+            Menu {
+                if player.sleepTimerActive {
+                    if let minutes = player.sleepRemainingMinutes {
+                        Text("Stops in \(minutes) min")
+                    } else {
+                        Text("Stops at end of track")
+                    }
+                    Button("Cancel Sleep Timer", role: .destructive) {
+                        player.clearSleepTimer()
+                    }
+                } else {
+                    Button("15 Minutes") { player.setSleep(minutes: 15) }
+                    Button("30 Minutes") { player.setSleep(minutes: 30) }
+                    Button("45 Minutes") { player.setSleep(minutes: 45) }
+                    Button("1 Hour") { player.setSleep(minutes: 60) }
+                    Button("End of Track") { player.setSleepEndOfTrack() }
+                }
+            } label: {
+                Image(systemName: player.sleepTimerActive ? "moon.zzz.fill" : "moon.zzz")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(player.sleepTimerActive ? Theme.accent : Theme.textPrimary)
+                    .frame(width: 38, height: 38)
+                    .background(Theme.panelLift)
+                    .clipShape(Circle())
+                    .overlay(Circle().strokeBorder(Theme.edgeStrong, lineWidth: 1))
+            }
+            .accessibilityLabel("Sleep timer")
+
             Spacer()
 
             Button(action: { withAnimation(.easeInOut(duration: 0.2)) { showUpNext.toggle() } }) {

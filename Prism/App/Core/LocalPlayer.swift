@@ -4,8 +4,11 @@ import SwiftUI
 
 /// The file player: `AVAudioEngine` → 10-band EQ → mixer, so FLAC/ALAC/WAV
 /// play at their own sample rate instead of being resampled by the system.
-/// Queue, shuffle and repeat live here; the donor queue in `Prism/Donor/` is
-/// wired in later for autoplay and crossfade policies.
+///
+/// Gapless: the next file is scheduled on the same node while the current one
+/// plays, so an album runs continuously. Position is tracked on a wall clock
+/// (playback is real-time) rather than by node sample counts, which stay
+/// continuous across scheduled segments and would need a segment table to read.
 final class LocalPlayer: ObservableObject {
     enum RepeatMode: String, CaseIterable {
         case off, all, one
@@ -14,6 +17,14 @@ final class LocalPlayer: ObservableObject {
             switch self {
             case .off, .all: return "repeat"
             case .one: return "repeat.1"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .off: return "Off"
+            case .all: return "All"
+            case .one: return "One"
             }
         }
     }
@@ -31,14 +42,26 @@ final class LocalPlayer: ObservableObject {
     @Published var repeatMode: RepeatMode = .off
     @Published var equalizerPresetID = "flat" { didSet { applyEqualizer() } }
 
+    /// Sleep timer: either a deadline or "stop at the end of this track".
+    @Published private(set) var sleepEndsAt: Date?
+    @Published private(set) var sleepAtEndOfTrack = false
+
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
     private let equalizer = AVAudioUnitEQ(numberOfBands: 10)
+    private let defaults = UserDefaults.standard
+
     private var audioFile: AVAudioFile?
-    private var seekOffset: TimeInterval = 0
     private var timer: Timer?
+    private var lastTick: CFTimeInterval = 0
     private var isAdvancing = false
     private var sessionConfigured = false
+
+    private enum Keys {
+        static let lastTrack = "prism.player.lastTrackID"
+        static let lastTime = "prism.player.lastTime"
+        static let volumeNote = "prism.player.unused"
+    }
 
     var progress: Double {
         guard duration > 0 else { return 0 }
@@ -46,11 +69,11 @@ final class LocalPlayer: ObservableObject {
     }
 
     var upNext: [Track] {
-        guard !queue.isEmpty else { return [] }
-        let start = queueIndex + 1
-        guard start < queue.count else { return [] }
-        return Array(queue[start...])
+        guard queueIndex + 1 < queue.count else { return [] }
+        return Array(queue[(queueIndex + 1)...])
     }
+
+    var sleepTimerActive: Bool { sleepEndsAt != nil || sleepAtEndOfTrack }
 
     init() {
         engine.attach(node)
@@ -70,7 +93,7 @@ final class LocalPlayer: ObservableObject {
         NotificationCenter.default.removeObserver(self)
     }
 
-    // MARK: - Transport
+    // MARK: - Queue
 
     func play(_ track: Track, in tracks: [Track]) {
         guard !tracks.isEmpty else { return }
@@ -84,21 +107,37 @@ final class LocalPlayer: ObservableObject {
             queue = tracks
             queueIndex = tracks.firstIndex(of: track) ?? 0
         }
-        load(track, from: 0, autoplay: true)
+        loadCurrent(from: 0, autoplay: true)
     }
 
     func playAll(_ tracks: [Track], shuffled: Bool = false) {
         guard !tracks.isEmpty else { return }
-        if shuffled != shuffle {
-            shuffle = shuffled
-        }
+        if shuffled != shuffle { shuffle = shuffled }
         queue = shuffled ? tracks.shuffled() : tracks
         queueIndex = 0
-        load(queue[0], from: 0, autoplay: true)
+        loadCurrent(from: 0, autoplay: true)
     }
 
+    func playNext(_ track: Track) {
+        guard queueIndex + 1 <= queue.count else { return }
+        queue.insert(track, at: queueIndex + 1)
+    }
+
+    func jump(to index: Int) {
+        guard queue.indices.contains(index) else { return }
+        queueIndex = index
+        loadCurrent(from: 0, autoplay: true)
+    }
+
+    func removeFromQueue(at index: Int) {
+        guard queue.indices.contains(index), index != queueIndex else { return }
+        queue.remove(at: index)
+        if index < queueIndex { queueIndex -= 1 }
+    }
+
+    // MARK: - Transport
+
     func togglePlayPause() {
-        guard current != nil else { return }
         if isPlaying { pause() } else { resume() }
     }
 
@@ -117,10 +156,10 @@ final class LocalPlayer: ObservableObject {
     }
 
     func pause() {
-        captureTime()
         node.pause()
         isPlaying = false
         stopClock()
+        persistPosition()
         updateNowPlaying()
     }
 
@@ -129,7 +168,6 @@ final class LocalPlayer: ObservableObject {
     }
 
     func previous() {
-        // Apple/Spotify behaviour: restart the track unless we are near its start.
         if currentTime > 3 {
             seek(to: 0)
         } else {
@@ -138,15 +176,15 @@ final class LocalPlayer: ObservableObject {
     }
 
     func seek(to time: TimeInterval) {
-        guard let track = current else { return }
-        let clamped = min(max(0, time), max(0, duration - 0.1))
+        guard current != nil else { return }
+        let clamped = min(max(0, time), max(0, duration - 0.15))
         let wasPlaying = isPlaying
-        load(track, from: clamped, autoplay: wasPlaying)
+        loadCurrent(from: clamped, autoplay: wasPlaying)
     }
 
     func stop() {
         node.stop()
-        timer?.invalidate()
+        stopClock()
         isPlaying = false
         current = nil
         audioFile = nil
@@ -156,13 +194,58 @@ final class LocalPlayer: ObservableObject {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 
+    // MARK: - Sleep timer
+
+    func setSleep(minutes: Int) {
+        sleepAtEndOfTrack = false
+        sleepEndsAt = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        startClock()
+    }
+
+    func setSleepEndOfTrack() {
+        sleepEndsAt = nil
+        sleepAtEndOfTrack = true
+    }
+
+    func clearSleepTimer() {
+        sleepEndsAt = nil
+        sleepAtEndOfTrack = false
+    }
+
+    var sleepRemainingMinutes: Int? {
+        guard let ends = sleepEndsAt else { return nil }
+        return max(0, Int(ends.timeIntervalSinceNow / 60))
+    }
+
+    // MARK: - Restore
+
+    /// Brings back the last track, paused, so the dock is not empty on launch.
+    func restoreLast(from tracks: [Track]) {
+        guard current == nil else { return }
+        guard let id = defaults.string(forKey: Keys.lastTrack),
+              let track = tracks.first(where: { $0.id == id })
+        else { return }
+        let position = defaults.double(forKey: Keys.lastTime)
+        queue = tracks
+        queueIndex = tracks.firstIndex(of: track) ?? 0
+        loadCurrent(from: min(position, max(0, track.duration - 1)), autoplay: false)
+    }
+
+    func persistPosition() {
+        guard let current else { return }
+        defaults.set(current.id, forKey: Keys.lastTrack)
+        defaults.set(currentTime, forKey: Keys.lastTime)
+    }
+
     // MARK: - Loading
 
-    private func load(_ track: Track, from time: TimeInterval, autoplay: Bool) {
+    private func loadCurrent(from time: TimeInterval, autoplay: Bool) {
+        guard queue.indices.contains(queueIndex) else { return }
+        let track = queue[queueIndex]
+
         activateSession()
         current = track
         duration = track.duration
-        seekOffset = time
         currentTime = time
         palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
 
@@ -181,21 +264,7 @@ final class LocalPlayer: ObservableObject {
         engine.connect(node, to: equalizer, format: format)
         engine.connect(equalizer, to: engine.mainMixerNode, format: format)
 
-        let startFrame = AVAudioFramePosition(max(0, time) * format.sampleRate)
-        let remaining = AVAudioFrameCount(max(0, file.length - startFrame))
-        guard remaining > 0 else {
-            isPlaying = false
-            return
-        }
-
-        isAdvancing = true
-        node.scheduleSegment(file, startingFrame: startFrame, frameCount: remaining, at: nil) { [weak self] in
-            DispatchQueue.main.async {
-                guard let self, self.isAdvancing else { return }
-                self.isAdvancing = false
-                self.trackFinished()
-            }
-        }
+        schedule(file: file, segmentIndex: queueIndex, startAt: time)
 
         do {
             engine.prepare()
@@ -206,19 +275,80 @@ final class LocalPlayer: ObservableObject {
                 startClock()
             } else {
                 isPlaying = false
+                stopClock()
             }
             updateNowPlaying()
+            persistPosition()
         } catch {
             isPlaying = false
         }
     }
 
-    private func trackFinished() {
+    /// Schedules one file (from an optional offset) on the node, then the next
+    /// queue entry right behind it — that is what makes album playback gapless.
+    private func schedule(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval) {
+        let format = file.processingFormat
+        let startFrame = AVAudioFramePosition(max(0, time) * format.sampleRate)
+        let remaining = AVAudioFrameCount(max(0, file.length - startFrame))
+        guard remaining > 0 else { return }
+
+        isAdvancing = true
+        node.scheduleSegment(file, startingFrame: startFrame, frameCount: remaining, at: nil) { [weak self] in
+            DispatchQueue.main.async {
+                guard let self, self.isAdvancing else { return }
+                self.isAdvancing = false
+                self.segmentFinished(segmentIndex: segmentIndex)
+            }
+        }
+
+        scheduleUpcoming(after: segmentIndex)
+    }
+
+    /// Queues the following entries onto the same node (no gap). Only one extra
+    /// entry is kept scheduled: the rest is queued as each one starts.
+    private func scheduleUpcoming(after index: Int) {
+        let nextIndex = index + 1
+        guard queue.indices.contains(nextIndex) else { return }
+        guard let file = try? AVAudioFile(forReading: queue[nextIndex].url) else { return }
+        let format = file.processingFormat
+        guard format.sampleRate == audioFile?.processingFormat.sampleRate else { return }
+        node.scheduleFile(file, at: nil, completionHandler: nil)
+    }
+
+    private func segmentFinished(segmentIndex: Int) {
         switch repeatMode {
         case .one:
-            if let track = current { load(track, from: 0, autoplay: true) }
+            loadCurrent(from: 0, autoplay: true)
+            return
         default:
-            advance(by: 1, userInitiated: false)
+            break
+        }
+
+        if sleepAtEndOfTrack {
+            clearSleepTimer()
+            pause()
+            return
+        }
+
+        let nextIndex = segmentIndex + 1
+        if queue.indices.contains(nextIndex) {
+            queueIndex = nextIndex
+            current = queue[nextIndex]
+            duration = queue[nextIndex].duration
+            currentTime = 0
+            palette = queue[nextIndex].artwork?.prismDominantColors() ?? Self.fallbackPalette
+            if let file = try? AVAudioFile(forReading: queue[nextIndex].url) {
+                audioFile = file
+            }
+            scheduleUpcoming(after: nextIndex)
+            updateNowPlaying()
+            persistPosition()
+        } else if repeatMode == .all, !queue.isEmpty {
+            queueIndex = 0
+            loadCurrent(from: 0, autoplay: true)
+        } else {
+            pause()
+            currentTime = 0
         }
     }
 
@@ -226,22 +356,15 @@ final class LocalPlayer: ObservableObject {
         guard !queue.isEmpty else { return }
         var nextIndex = queueIndex + delta
         if nextIndex >= queue.count {
-            if repeatMode == .all || userInitiated {
-                nextIndex = 0
-            } else {
-                pause()
-                seekOffset = 0
-                currentTime = 0
-                return
-            }
+            nextIndex = (repeatMode == .all || userInitiated) ? 0 : queue.count - 1
         }
         if nextIndex < 0 { nextIndex = 0 }
         queueIndex = nextIndex
-        load(queue[nextIndex], from: 0, autoplay: true)
+        loadCurrent(from: 0, autoplay: true)
     }
 
-    /// Reorders what is left of the queue around the current track, so
-    /// toggling shuffle never interrupts playback.
+    /// Reorders what is left of the queue around the current track, so toggling
+    /// shuffle never interrupts playback.
     private func applyShuffle() {
         guard let current else { return }
         var rest = queue
@@ -257,6 +380,7 @@ final class LocalPlayer: ObservableObject {
 
     private func startClock() {
         stopClock()
+        lastTick = CACurrentMediaTime()
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
             self?.tick()
         }
@@ -270,24 +394,20 @@ final class LocalPlayer: ObservableObject {
     }
 
     private func tick() {
-        captureTime()
-        if currentTime >= duration, isPlaying {
-            // The scheduled segment is about to report completion.
-            currentTime = duration
-        }
-    }
+        let now = CACurrentMediaTime()
+        let delta = now - lastTick
+        lastTick = now
 
-    /// Elapsed = the seek offset plus what the node has actually rendered.
-    private func captureTime() {
-        guard let file = audioFile,
-              isPlaying,
-              let nodeTime = node.lastRenderTime,
-              let playerTime = node.playerTime(forNodeTime: nodeTime)
-        else { return }
-        let rate = file.processingFormat.sampleRate
-        guard rate > 0 else { return }
-        let played = Double(playerTime.sampleTime) / rate
-        currentTime = min(seekOffset + played, max(0, duration))
+        if isPlaying {
+            // Wall-clock advance: playback is real-time, and this survives the
+            // node's sample counter spanning several scheduled segments.
+            currentTime = min(duration, currentTime + delta)
+        }
+
+        if let ends = sleepEndsAt, Date() >= ends {
+            clearSleepTimer()
+            pause()
+        }
     }
 
     // MARK: - Equalizer
@@ -385,6 +505,7 @@ final class LocalPlayer: ObservableObject {
             isPlaying = false
             node.pause()
             stopClock()
+            persistPosition()
         }
     }
 
