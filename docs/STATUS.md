@@ -17,8 +17,8 @@ mechanism between agents.
    pushed does not exist.
 3. **One writer per file.** Do not edit a file owned by another agent; propose the change in
    this file or hand it over at a tranche boundary.
-4. **A tranche is a lock.** Before starting, write your agent name, the files you are about to
-   touch, and a timestamp into §4. Clear it when the tranche is pushed. If a lock is live, the
+4. **A tranche is a lock.** Before starting, write your agent name, the files you are about
+   to touch, and a timestamp into §4. Clear it when the tranche is pushed. If a lock is live, the
    other agent reviews instead of writing.
 5. **One interpreter per build log.** Whoever the log was handed to fixes it end to end.
    Two agents patching the same error list produce conflicting diffs. Announce it in §4.
@@ -57,7 +57,7 @@ the safe place for a second writer.
 ## 4. Locks and build-log ownership
 
 ```
-LOCK: none
+LOCK: z.ai agent -> Prism/App/Screens/** (read-only audit; no code edits) + docs/STATUS.md -> 2026-12-18T20:59+01:00
 BUILD LOG: interpreted by the Arena agent — 8fa3c25 log had 1 error, fixed in d344c47.
             Awaiting a rebuild of d344c47.
 LAST TRANCHE: Arena agent — clock-shim fix + importer hardening (pushed, d344c47)
