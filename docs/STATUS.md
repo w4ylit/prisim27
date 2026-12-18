@@ -1,0 +1,81 @@
+# Prism — live status and multi-agent protocol
+
+Read `docs/BRIEF.md` first (constraints, banned APIs, behaviour rules, donor inventory).
+This file is the coordination layer: who owns what, what is locked, what happens next.
+
+**Update this file at the start and end of every tranche.** It is the only handoff
+mechanism between agents.
+
+---
+
+## 1. Protocol (mandatory for every agent on this branch)
+
+1. **Never `git reset --hard`, `git checkout -- .`, or `git clean` with uncommitted work.**
+   This already destroyed a tranche once. Use `git fetch` + `git pull --rebase`, and commit
+   before any reset.
+2. **Commit small and often**, push immediately after each commit. A tranche that is not
+   pushed does not exist.
+3. **One writer per file.** Do not edit a file owned by another agent; propose the change in
+   this file or hand it over at a tranche boundary.
+4. **A tranche is a lock.** Before starting, write your agent name, the files you are about to
+   touch, and a timestamp into §4. Clear it when the tranche is pushed. If a lock is live, the
+   other agent reviews instead of writing.
+5. **One interpreter per build log.** Whoever the log was handed to fixes it end to end.
+   Two agents patching the same error list produce conflicting diffs. Announce it in §4.
+6. **Never both run a build interpretation and a feature tranche at the same time** on the
+   same directories. Serialise.
+7. No force-push, no merges, no branch switching (Arena sessions are pinned to the branch).
+
+## 2. Ownership map
+
+| Area | Paths | Owner |
+|---|---|---|
+| Engine, library, formatting | `Prism/App/Core/` | **Arena agent** |
+| iOS 15 shims, vendored modules | `Prism/Compat/`, `Prism/Donor/`, `tools/` | **Arena agent** |
+| Shell, tab bar, dock | `Prism/App/Shell/` | **Arena agent** |
+| Player | `Prism/App/Player/` | **Arena agent** |
+| Screens (Home, Library, Search, Settings) | `Prism/App/Screens/` | **z.ai agent** |
+| Design system | `Prism/App/Design/` | shared — propose, don't rewrite |
+| Docs | `docs/` | shared — append only |
+| Build logs | whoever §4 says is fixing | serialised |
+
+Rationale: the engine, shims and player are one dependency chain and must not be edited from
+two directions. The screens are additive and only call the engine's published API, so they are
+the safe place for a second writer.
+
+## 3. Current state
+
+- Branch: `arena/e562bc96-prisim27`. Latest local commit: see `git log -1`.
+- The tree **has not compiled yet**. A Codemagic run was started; the log has not been
+  interpreted. Until it is, no new feature tranche is safe to merge on top.
+- Working: engine (gapless, EQ, sleep timer, resume, lock screen, background audio), library
+  scanner with real codec/bitrate reads, four screens, player card with pull-to-close, dock,
+  design tokens.
+- Not built: lyrics on the new player, queue sheet, downloads/cache, InnerTube streaming.
+
+## 4. Locks and build-log ownership
+
+```
+LOCK: none
+BUILD LOG: unclaimed — the Codemagic log for the current HEAD is waiting to be interpreted.
+LAST TRANCHE: Arena agent — gapless, sleep timer, resume (pushed)
+```
+
+Write it like:
+
+```
+LOCK: <agent> -> <paths> -> <ISO timestamp>
+BUILD LOG: <agent> owns the error list from <commit>
+```
+
+## 5. Work queue
+
+| # | Item | Owner | Blocked by |
+|---|---|---|---|
+| 1 | Interpret the build log, fix the whole error list | Arena agent | log |
+| 2 | Wire the donor queue (`PlaybackQueue`) into `LocalPlayer` | Arena agent | 1 |
+| 3 | Lyrics on the new player (line-timed; embedded → LRC → LRCLIB) | Arena agent | 1 |
+| 4 | Queue sheet (jump / remove / play next) | z.ai agent | 1, 2 |
+| 5 | Screens: density passes at 320pt, empty states, artist page art | z.ai agent | 1 |
+| 6 | Downloads + cache | unclaimed | 3 |
+| 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |

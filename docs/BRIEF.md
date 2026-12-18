@@ -70,7 +70,8 @@ Prism/
                   (51 files, 11.1k lines, Foundation-only, NOT yet wired)
   Legacy/         The previous Prism27-derived UI. EXCLUDED from the build.
   Tests/          Host-less logic tests (Formatting + EqualizerPresets)
-docs/BRIEF.md          ← this file
+docs/BRIEF.md          ← the standing brief (read first)
+docs/STATUS.md         ← coordination: locks, ownership, work queue
 docs/ytmusic-clients-survey.md
 tools/donor_import.py  ← vendoring codemod
 tools/verify.sh        ← one-command build + deduplicated error list
