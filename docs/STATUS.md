@@ -83,6 +83,35 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Engine, step two: one format, converted into
+
+A player node schedules in **one** format, so a queue that moves between 44.1
+and 96 kHz had to reconnect the graph — and a reconnect at a track boundary is a
+gap. This is the change that removes the reconnect entirely.
+
+- The graph is connected **once**, at a *canonical* format taken from the first
+  file that plays. A library that is all 44.1 kHz keeps the zero-copy path, which
+  matters more than elegance: no conversion means no CPU and no quality question.
+- Anything that disagrees is converted into the canonical format **as it plays**
+  (`StreamConverter`): half-second chunks produced just ahead of playback, two
+  buffers of lookahead, so a five-minute song costs a couple of megabytes instead
+  of the 115 MB a whole-file conversion would.
+- The connection is never touched again, so a track change is a scheduling
+  operation rather than a graph rebuild — on both paths.
+
+Two details that would have been silent bugs:
+
+- The **last** buffer's completion has to announce the end. If the file ran out
+  while producing, `finished` was set with a buffer still in flight, and the
+  original code waited for a completion that would never carry the news. There is
+  now a single `finishIfDrained()` called from both places.
+- A conversion failure falls back to `AVAudioPlayer` for that track with the
+  reason in `lastError`, rather than going quiet.
+
+Observable in Diagnostics: `convert.start 96000→44100` when a file needs
+converting, `track.ready N ms` for the cost, and no `graph.connect` after the
+first track.
+
 ## Engine, step one: stop restarting it
 
 Crest never stops its engine between songs — `CRDeck` keeps the graph alive and

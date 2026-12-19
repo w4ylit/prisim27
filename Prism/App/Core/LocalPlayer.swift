@@ -89,10 +89,15 @@ final class LocalPlayer: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private var audioFile: AVAudioFile?
-    /// The format the node → EQ → mixer chain is currently connected with.
-    /// Reconnecting is what costs a track change its first moment; if the next
-    /// file matches, the graph is left completely alone.
-    private var graphFormat: AVAudioFormat?
+    /// The one format the node → EQ → mixer chain is connected with, chosen from
+    /// the first file that plays and then **never changed**. Anything that does
+    /// not match is converted into it (see `StreamConverter`), because
+    /// reconnecting the graph mid-queue is exactly what used to make a track
+    /// change audible.
+    private var canonicalFormat: AVAudioFormat?
+    /// The converter currently feeding the node, when the file disagrees with
+    /// the graph's format. Held so it can be cancelled on a skip or a seek.
+    private var streamer: StreamConverter?
     private var lyricsRequestID: String?
     private var timer: Timer?
     private var lastTick: CFTimeInterval = 0
@@ -309,6 +314,8 @@ final class LocalPlayer: ObservableObject {
 
     func stop() {
         fallback.stop()
+        streamer?.cancel()
+        streamer = nil
         node.stop()
         stopClock()
         isPlaying = false
@@ -384,6 +391,8 @@ final class LocalPlayer: ObservableObject {
         // reason a track change was not instant: it tears down the render graph,
         // and rebuilding it costs a start-up. Crest never stops its engine
         // between songs; it changes what feeds it.
+        streamer?.cancel()
+        streamer = nil
         node.stop()
         fallback.stop()
         audioFile = nil
@@ -404,16 +413,22 @@ final class LocalPlayer: ObservableObject {
         }
 
         let format = file.processingFormat
-        if graphFormat.map({ !Self.matches($0, format) }) ?? true {
+        let canonical = canonicalFormat ?? Self.canonical(for: format)
+        if canonicalFormat == nil {
             Trace.mark("graph.connect")
             engine.disconnectNodeOutput(node)
             engine.disconnectNodeOutput(equalizer)
-            engine.connect(node, to: equalizer, format: format)
-            engine.connect(equalizer, to: engine.mainMixerNode, format: format)
-            graphFormat = format
+            engine.connect(node, to: equalizer, format: canonical)
+            engine.connect(equalizer, to: engine.mainMixerNode, format: canonical)
+            canonicalFormat = canonical
         }
 
-        let scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time, token: token)
+        let scheduled: Bool
+        if Self.matches(canonical, format) {
+            scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time, token: token)
+        } else {
+            scheduled = startConversion(file: file, segmentIndex: queueIndex, startAt: time, token: token)
+        }
 
         guard scheduled else {
             startFallback(track: track, at: time, autoplay: autoplay, reason: "nothing to schedule (zero-length audio)")
@@ -540,6 +555,52 @@ final class LocalPlayer: ObservableObject {
 
     /// Queues the following entries onto the same node (no gap). Only one extra
     /// entry is kept scheduled: the rest is queued as each one starts.
+    /// The graph's format. The first file's, when it is something ordinary —
+    /// keeping it means a library that is all 44.1 kHz stays on the zero-copy
+    /// path. Anything exotic is normalised instead of forcing the whole graph
+    /// into it.
+    private static func canonical(for format: AVAudioFormat) -> AVAudioFormat {
+        let ordinaryChannels = format.channelCount == 1 || format.channelCount == 2
+        let ordinaryRate = format.sampleRate >= 22_050 && format.sampleRate <= 192_000
+        if ordinaryChannels, ordinaryRate,
+           let standard = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: format.channelCount) {
+            return standard
+        }
+        return AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)
+    }
+
+    /// Converts a mismatched file into the graph's format as it plays.
+    private func startConversion(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval, token: Int) -> Bool {
+        guard let canonical = canonicalFormat else { return false }
+        isAdvancing = true
+        guard let converter = StreamConverter.make(
+            file: file,
+            target: canonical,
+            node: node,
+            startAt: time,
+            onFinish: { [weak self] in
+                guard let self, token == self.loadToken, self.isAdvancing else { return }
+                self.isAdvancing = false
+                self.segmentFinished(segmentIndex: segmentIndex)
+            },
+            onFailure: { [weak self] reason in
+                guard let self, token == self.loadToken else { return }
+                self.isAdvancing = false
+                let track = self.queue.indices.contains(segmentIndex) ? self.queue[segmentIndex] : nil
+                if let track {
+                    self.startFallback(track: track, at: time, autoplay: true, reason: "conversion: \(reason)")
+                }
+            }
+        ) else {
+            isAdvancing = false
+            return false
+        }
+        streamer = converter
+        Trace.mark("convert.start \(Int(file.processingFormat.sampleRate))→\(Int(canonical.sampleRate))")
+        converter.start()
+        return true
+    }
+
     /// Whether two formats can share one connection. A player node schedules in
     /// one format at a time, so anything else has to reconfigure.
     private static func matches(_ a: AVAudioFormat, _ b: AVAudioFormat) -> Bool {
@@ -556,7 +617,7 @@ final class LocalPlayer: ObservableObject {
         let format = file.processingFormat
         // Only preload what can be scheduled on the current graph: a different
         // rate means a reconnect, which has to happen at the boundary instead.
-        guard let connected = graphFormat, Self.matches(connected, format) else { return }
+        guard let connected = canonicalFormat, Self.matches(connected, format) else { return }
         node.scheduleFile(file, at: nil, completionHandler: nil)
     }
 
