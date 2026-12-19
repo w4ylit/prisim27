@@ -1,5 +1,19 @@
 # Player contract — two agents, two branches
 
+> **Suspended 2026-12-15**, at the owner's word: z.ai has not landed any work and
+> is already at its usage limits. The freeze on `Prism/App/Player/**` is **lifted**;
+> this branch owns the player again and works on it directly.
+>
+> What stays valuable here: everything below the ownership table — the published
+> API of `LocalPlayer`, the iOS 15 rules, the 320 pt rules, the hand-off checklist.
+> That is a description of the engine's surface, and it is worth keeping accurate
+> whether or not a second agent ever exists.
+>
+> What is retired: the folder split and the idea that two players can race. If
+> z.ai does land something later, the reconciliation is **take one wholesale** —
+> theirs or ours — not a merge of two `NowPlayingView`s. The seam that makes that
+> cheap is that the engine talks to no view.
+
 Agreed 2026-12-18: **z.ai builds a separate player UI (with lyrics) on its own
 branch.** This branch owns the engine, the library, streaming, the shell, the
 design system and CI. The two must meet without a merge war, so the seam is

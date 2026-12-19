@@ -112,6 +112,23 @@ Observable in Diagnostics: `convert.start 96000→44100` when a file needs
 converting, `track.ready N ms` for the cost, and no `graph.connect` after the
 first track.
 
+## One owner again
+
+The player-UI split was agreed when there were two agents with parallel capacity.
+There is not: z.ai has not landed a line and is already at its usage limits, while
+`Prism/App/Player/**` sat frozen behind it. A frozen folder with nobody working in
+it is the worst of both arrangements.
+
+So the freeze is lifted and this branch owns the player again. `PLAYER-CONTRACT.md`
+keeps the half that was ever load-bearing — the published surface of `LocalPlayer`,
+the iOS 15 and 320 pt rules, the hand-off checklist — because that is a description
+of the engine, not a coordination device. The folder split and the "two players
+race" plan are retired, and the doc says so at the top rather than leaving the next
+reader to infer it from a stale table.
+
+Nothing in the code changes because of this. The work that was waiting on the
+freeze is the queue model (below).
+
 ## Next up comes from YouTube Music
 
 The audio comes from JioSaavn. The **order** now comes from YouTube Music, which is
