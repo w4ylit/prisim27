@@ -38,6 +38,9 @@ final class LocalPlayer: ObservableObject {
     @Published private(set) var palette: [Color] = []
     /// Lyrics for the current track: embedded tags first, then a sidecar .lrc.
     @Published private(set) var lyrics: LyricsDocument?
+    /// Peak data for the scrubber, 0…1 per bucket. Empty when the file cannot
+    /// be read or the analysis has not finished — the UI then draws a plain bar.
+    @Published private(set) var waveform: [Float] = []
     @Published var shuffle = false {
         didSet { if shuffle != oldValue { applyShuffle() } }
     }
@@ -312,6 +315,7 @@ final class LocalPlayer: ObservableObject {
         currentTime = time
         palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
         loadLyrics(for: track)
+        loadWaveform(for: track)
 
         node.stop()
         engine.stop()
@@ -507,6 +511,25 @@ final class LocalPlayer: ObservableObject {
             await MainActor.run {
                 guard let self, self.lyricsRequestID == track.id else { return }
                 self.lyrics = resolved
+            }
+        }
+    }
+
+    /// Cached waveform first (instant), computed in the background otherwise.
+    /// It never blocks the load: a track starts playing with a plain bar and
+    /// gains its shape a moment later.
+    private func loadWaveform(for track: Track) {
+        if let cached = WaveformAnalyzer.cached(for: track.url) {
+            waveform = cached
+            return
+        }
+        waveform = []
+        Task.detached(priority: .utility) { [weak self] in
+            let peaks = WaveformAnalyzer.peaks(for: track.url) ?? []
+            guard !peaks.isEmpty else { return }
+            await MainActor.run {
+                guard let self, self.current?.id == track.id else { return }
+                self.waveform = peaks
             }
         }
     }

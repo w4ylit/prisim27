@@ -110,6 +110,28 @@ final class FlacTagsTests: XCTestCase {
         XCTAssertNil(info.duration)
     }
 
+    func testReadsReplayGain() throws {
+        let data = file([
+            streamInfo(sampleRate: 44_100, channels: 2, bits: 16, frames: 44_100),
+            vorbisComment([
+                ("TITLE", "Everything In Its Right Place"),
+                ("REPLAYGAIN_TRACK_GAIN", "-6.42 dB"),
+                ("REPLAYGAIN_ALBUM_GAIN", "-6.41 dB"),
+                ("REPLAYGAIN_TRACK_PEAK", "0.981293"),
+            ]),
+        ])
+        let info = try XCTUnwrap(FlacTags.parse(data))
+        XCTAssertEqual(try XCTUnwrap(info.replayGainTrack), -6.42, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(info.replayGainAlbum), -6.41, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(info.replayGainTrackPeak), 0.981293, accuracy: 0.0001)
+    }
+
+    func testGainWithoutUnit() {
+        XCTAssertEqual(FlacTags.parseGain("+3.5"), 3.5)
+        XCTAssertEqual(FlacTags.parseGain("-2 dB"), -2)
+        XCTAssertNil(FlacTags.parseGain("loud"))
+    }
+
     func testRejectsNonFlacData() {
         XCTAssertNil(FlacTags.parse(Data([0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07])))
         XCTAssertNil(FlacTags.parse(Data()))

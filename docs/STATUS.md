@@ -83,6 +83,33 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Crest, read properly
+
+The IPA (uploaded as `.txt`, renamed back) is unencrypted, so `tools/ipa/machosurvey.py`
+could read it whole. Full report: **`docs/crest-analysis.md`**.
+
+The headline fact, and it changes the plan: **Crest has no streaming at all.** No
+`youtubei`, no `saavn` — every network call is metadata, artwork, lyrics or
+scrobbling. It is the offline half of the north star, done properly, by one person,
+on iOS 15 with an SDK 27 toolchain.
+
+What it does that Prism does not, worth taking in order:
+
+1. **Per-track analysis stored once** — `analysis (path, duration, start, end,
+   outro, loudness, peak, waveform)`. Feeds the waveform scrubber, ReplayGain and
+   Automix from one pass.
+2. **Waveform scrubber** — *adopted now*: `WaveformAnalyzer` computes 180 peaks
+   per track, caches them as 180 bytes, and publishes `player.waveform`.
+3. **ReplayGain** — *adopted now*: `FlacTags` reads `REPLAYGAIN_TRACK_GAIN` /
+   `_ALBUM_GAIN` / `_TRACK_PEAK`. Applying the gain is the next small step.
+4. Bit-Perfect mode (EQ, tempo and crossfade off so the file plays as recorded).
+5. CUE sheets and `.m4b` chapters as sub-track boundaries.
+6. Offline scrobble queue (Last.fm + ListenBrainz), flushed when the network is back.
+
+And one number to keep: their UI dylib was built against **SDK 15.0**, the core
+against **27.1**, deployment target **15.0**. An old floor does not require an old
+toolchain — only an old API surface.
+
 ## Device feedback, build 3 — catalogue, crash, lyrics
 
 Working now: JioSaavn playback, FLAC metadata, scrubbing. Still broken: m4a

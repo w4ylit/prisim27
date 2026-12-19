@@ -26,6 +26,11 @@ enum FlacTags {
         var channels: Int?
         var duration: TimeInterval?
         var picture: Picture?
+        /// ReplayGain, in dB, as the tags state it. Crest, foobar2000 and most
+        /// rippers write these; they are the honest way to even out loudness.
+        var replayGainTrack: Double?
+        var replayGainAlbum: Double?
+        var replayGainTrackPeak: Double?
     }
 
     /// Reads only the metadata blocks, stopping at the first audio frame, so
@@ -127,9 +132,22 @@ enum FlacTags {
             case "ALBUM": info.album = info.album ?? value
             case "TRACKNUMBER", "TRACK": info.trackNumber = info.trackNumber ?? Int(value.split(separator: "/").first ?? "")
             case "DATE", "YEAR": info.year = info.year ?? value
+            case "REPLAYGAIN_TRACK_GAIN":
+                info.replayGainTrack = parseGain(value)
+            case "REPLAYGAIN_ALBUM_GAIN":
+                info.replayGainAlbum = parseGain(value)
+            case "REPLAYGAIN_TRACK_PEAK":
+                info.replayGainTrackPeak = Double(value)
             default: break
             }
         }
+    }
+
+    /// "+3.21 dB" or "-7.5 dB" — sometimes without the unit.
+    static func parseGain(_ text: String) -> Double? {
+        let cleaned = text.replacingOccurrences(of: "dB", with: "", options: .caseInsensitive)
+            .trimmingCharacters(in: .whitespaces)
+        return Double(cleaned)
     }
 
     /// PICTURE: type, mime, description, then the image. Type 3 is the front

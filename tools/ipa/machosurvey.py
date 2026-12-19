@@ -230,6 +230,19 @@ def main() -> None:
     if not args.bundle:
         parser.error("give a bundle, or --self-test")
 
+    # A bare dylib or executable is surveyed directly: the interesting part of a
+    # bundled framework is usually the binary, not the bundle around it.
+    if os.path.isfile(args.bundle):
+        with open(args.bundle, "rb") as handle:
+            magic = handle.read(4)
+        if magic in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"):
+            report = survey_binary(args.bundle, args.strings)
+            if args.json:
+                print(json.dumps(report, indent=2))
+            else:
+                print_report(report)
+            return
+
     with tempfile.TemporaryDirectory() as workdir:
         app_path = unpack(args.bundle, workdir)
         report = survey(app_path, args.strings)
@@ -238,6 +251,41 @@ def main() -> None:
         print(json.dumps(report, indent=2))
         return
     print_report(report)
+
+
+def survey_binary(path: str, string_limit: int) -> dict:
+    """The Mach-O half of the report, for a single binary."""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    report = {
+        "app": os.path.basename(path),
+        "identity": {},
+        "structure": {},
+        "macho": {},
+        "strings": {},
+        "signals": {},
+        "localised_ui": {},
+    }
+    interesting: set[str] = set()
+    urls: set[str] = set()
+    haystack: list[str] = []
+    slices = list(read_machos(data))
+    for name, offset in slices:
+        report["macho"][name] = parse_macho(data, offset)
+    for name, offset in slices[:1]:
+        for segment in report["macho"][name]["segments"]:
+            blob = segment_slice(data, offset, segment)
+            for text in extract_strings(blob, 0, len(blob)):
+                haystack.append(text[:120])
+                if URL_RE.search(text):
+                    urls.update(URL_RE.findall(text))
+                if INTERESTING.search(text):
+                    interesting.add(text[:160])
+    report["strings"] = {"urls": sorted(urls)[:120],
+                         "interesting": sorted(interesting)[:string_limit],
+                         "count": len(interesting)}
+    report["signals"] = detect_signals(haystack, urls)
+    return report
 
 
 def survey(app_path: str, string_limit: int) -> dict:
