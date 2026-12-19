@@ -8,6 +8,7 @@ struct SettingsScreen: View {
     @EnvironmentObject private var player: LocalPlayer
     @State private var showImporter = false
     @State private var showSignIn = false
+    @State private var showDeviceSignIn = false
     @ObservedObject private var session = YouTubeSession.shared
 
     var body: some View {
@@ -108,11 +109,13 @@ struct SettingsScreen: View {
 
                     SectionLabel(text: "Account")
                     VStack(alignment: .leading, spacing: 8) {
-                        if session.isSignedIn {
+                        if session.isSignedIn || YouTubeAuth.isSignedIn {
                             HStack(spacing: 6) {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.system(size: 11))
-                                Text("Signed in to YouTube Music")
+                                Text(YouTubeAuth.isSignedIn
+                                     ? "Signed in with a code"
+                                     : "Signed in with a web view")
                                     .font(Theme.body(13))
                                     .foregroundColor(Theme.textPrimary)
                                 Spacer(minLength: 0)
@@ -121,7 +124,9 @@ struct SettingsScreen: View {
                                 .font(Theme.micro(10))
                                 .foregroundColor(Theme.textTertiary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Button("Sign out") { session.signOut() }
+                            Button("Sign out") {
+                                Task { await YouTubeAuth.signOut() }
+                            }
                                 .font(Theme.detail(12))
                                 .foregroundColor(Theme.accent)
                         } else {
@@ -130,15 +135,29 @@ struct SettingsScreen: View {
                                 .foregroundColor(Theme.textTertiary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Button {
-                                showSignIn = true
+                                showDeviceSignIn = true
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "person.crop.circle")
                                         .font(.system(size: 12))
-                                    Text("Sign in with Google")
+                                    Text("Sign in with a code")
                                         .font(Theme.detail(13))
                                 }
                                 .foregroundColor(Theme.accent)
+                            }
+                            .buttonStyle(.plain)
+
+                            Text("No password is typed into this app: it shows a code and you approve it on a device you already trust.")
+                                .font(Theme.micro(9))
+                                .foregroundColor(Theme.textTertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Button {
+                                showSignIn = true
+                            } label: {
+                                Text("Or sign in in a web view")
+                                    .font(Theme.micro(10))
+                                    .foregroundColor(Theme.textTertiary)
                             }
                             .buttonStyle(.plain)
                         }
@@ -248,6 +267,9 @@ struct SettingsScreen: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+        .sheet(isPresented: $showDeviceSignIn) {
+            DeviceSignInView()
+        }
         .sheet(isPresented: $showSignIn) {
             SignInView()
         }

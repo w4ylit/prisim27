@@ -38,7 +38,7 @@ enum InnerTube {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
         request.timeoutInterval = 15
-        for (field, value) in YouTubeSessionHeaders.current() {
+        for (field, value) in await YouTubeAuth.headers() {
             request.setValue(value, forHTTPHeaderField: field)
         }
 
@@ -144,7 +144,7 @@ enum InnerTube {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
         request.timeoutInterval = 15
-        for (field, value) in YouTubeSessionHeaders.current() {
+        for (field, value) in await YouTubeAuth.headers() {
             request.setValue(value, forHTTPHeaderField: field)
         }
 

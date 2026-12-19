@@ -129,6 +129,45 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Library fixed, and a sign-in that does not use a web view
+
+Three things from the same report.
+
+**The buttons were hidden behind the network.** Play All / Shuffle All and the two
+stat cards were shown only offline, so with a connection the screen looked like the
+move had never happened. They now show in both states: Library is the library
+whether or not there is a network, and hiding an action is indistinguishable from
+losing it.
+
+**Two empty notes.** The blocks carried a *No music yet* note while `LibraryScreen`
+already had its own empty state, so an empty library said it twice. The block's copy
+is gone; the screen keeps the one that belongs to the list.
+
+**Signing in without a web view.** A login page inside someone else's app looks like
+a phishing attempt, and asking people to type a Google password into it is worse than
+the problem it solves. The primary route is now Google's **device flow**: the app shows
+an eight-character code, the listener approves it at `google.com/device` on a device
+they already trust, and the app polls until a bearer token arrives. Nothing is typed
+here. The web view remains as a secondary option for anyone who prefers it.
+
+`YouTubeAuth` holds the tokens in the keychain, refreshes the bearer token when it is
+within a minute of expiring, and `headers()` is `async` for that reason. Requests
+carry a bearer token when there is one, the cookie hash when there is only a session,
+and nothing when signed out. Sign-out clears both identities.
+
+### The part that did not work, and why it was never going to
+
+Signing in changed nothing for the refused track: same *"the page needs to be
+reloaded"*. That message is `playabilityStatus.reason`, and it is not about who is
+asking — it is the **PO token / bot-guard** gate, which is bound to a client and a
+video and cannot be inherited from a session cookie or an OAuth token. This is why
+BitChord runs YouTube's own JavaScript to mint tokens, and why yt-dlp does the same.
+
+So the order of work has not changed: the device flow makes the account usable for
+things that only need identity (library, playlists, history — not built yet), while
+audio for missing tracks still needs the resolver tranche. Signing in was worth doing
+for the first reason, not this one, and pretending otherwise would have wasted builds.
+
 ## Two compile errors worth naming
 
 Both were type-level, which is the class only a compiler catches — no linter here

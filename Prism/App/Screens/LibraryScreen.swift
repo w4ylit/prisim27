@@ -90,53 +90,45 @@ struct LibraryScreen: View {
             }
         }
 
-        if library.tracks.isEmpty, !library.isScanning {
-            EmptyNote(
-                icon: "folder.badge.plus",
-                title: "No music yet",
-                message: "Copy audio into the app's folder in the Files app, then pull to rescan from Settings."
-            )
-        }
-
-        if !network.isOnline {
-            HStack(spacing: 10) {
-                PillButton(title: "Play All", systemImage: "play.fill", prominent: true) {
-                    player.playAll(library.tracks)
-                }
-                PillButton(title: "Shuffle All", systemImage: "shuffle") {
-                    player.playAll(library.tracks, shuffled: true)
-                }
+        // The two big actions live here in both states: this screen is the library
+        // whether or not there is a network, and hiding them made them look missing.
+        HStack(spacing: 10) {
+            PillButton(title: "Play All", systemImage: "play.fill", prominent: true) {
+                player.playAll(library.tracks)
             }
-            .disabled(library.tracks.isEmpty)
-            .opacity(library.tracks.isEmpty ? 0.45 : 1)
+            PillButton(title: "Shuffle All", systemImage: "shuffle") {
+                player.playAll(library.tracks, shuffled: true)
+            }
+        }
+        .disabled(library.tracks.isEmpty)
+        .opacity(library.tracks.isEmpty ? 0.45 : 1)
 
-            HStack(alignment: .top, spacing: 10) {
-                StatCard(title: "All time") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(Fmt.listening(app.listeningSeconds))
-                            .font(Theme.display(22))
-                            .foregroundColor(Theme.textPrimary)
-                        HStack(spacing: 2) {
-                            ForEach(0..<12, id: \.self) { index in
-                                RoundedRectangle(cornerRadius: 1)
-                                    .fill(segmentOn(index) ? Theme.textTertiary : Theme.panelLift)
-                                    .frame(height: 4)
-                            }
+        HStack(alignment: .top, spacing: 10) {
+            StatCard(title: "All time") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Fmt.listening(app.listeningSeconds))
+                        .font(Theme.display(22))
+                        .foregroundColor(Theme.textPrimary)
+                    HStack(spacing: 2) {
+                        ForEach(0..<12, id: \.self) { index in
+                            RoundedRectangle(cornerRadius: 1)
+                                .fill(segmentOn(index) ? Theme.textTertiary : Theme.panelLift)
+                                .frame(height: 4)
                         }
                     }
                 }
-                StatCard(title: "Library") {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(Fmt.count(library.tracks.count, "song"))
-                            .font(Theme.title(14))
-                            .foregroundColor(Theme.textPrimary)
-                        Text(Fmt.count(app.playCount, "play"))
-                            .font(Theme.title(14))
-                            .foregroundColor(Theme.textPrimary)
-                        Text("\(Fmt.percent(library.hiResShare)) hi-res")
-                            .font(Theme.title(14))
-                            .foregroundColor(Theme.accent)
-                    }
+            }
+            StatCard(title: "Library") {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Fmt.count(library.tracks.count, "song"))
+                        .font(Theme.title(14))
+                        .foregroundColor(Theme.textPrimary)
+                    Text(Fmt.count(app.playCount, "play"))
+                        .font(Theme.title(14))
+                        .foregroundColor(Theme.textPrimary)
+                    Text("\(Fmt.percent(library.hiResShare)) hi-res")
+                        .font(Theme.title(14))
+                        .foregroundColor(Theme.accent)
                 }
             }
         }
