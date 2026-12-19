@@ -83,6 +83,26 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## `duplicate symbol '_main'` — the demo that hid in celt/
+
+The Opus build failed at link, not at compile: every Swift file had already
+built, which is the first proof that the whole Swift side is sound.
+
+```
+duplicate symbol '_main' in:
+    PrismApp.o
+    OpusC.o
+```
+
+`celt/opus_custom_demo.c` is a demo program with its own `main()`. The other
+demos live in `src/` and had been removed; this one is in `celt/`, compiled
+cleanly, and only collided at link. `tools/check_vendor.py` now runs before
+XcodeGen in both jobs and fails fast on any vendored C file that defines `main`,
+any demo or test by name, or any `tests`/`dump_modes` directory.
+
+Re-verified after the removal: 136 objects compile, the link is clean, and the
+decoder still returns **0.99997 correlation at lag 312**.
+
 ## A message for the player-UI agent
 
 `docs/MESSAGE-TO-PLAYERUI-AGENT.md`. It restates the split agreed on 2026-12-18 —

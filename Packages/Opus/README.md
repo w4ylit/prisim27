@@ -13,10 +13,17 @@ Sources/Opus/         OpusDecoder.swift — one packet in, interleaved float PCM
 ```
 
 Removed from the official tree, because they are demos and tests rather than
-library code: `src/opus_demo.c`, `src/opus_compare.c`,
-`src/repacketizer_demo.c`, `src/opus_custom_demo.c`, `celt/dump_modes/`,
-`celt/tests/`, `silk/tests/`, and the x86/ARM assembly paths (the generic C
-paths are used instead, which is what every portable build does).
+library code: `src/opus_demo.c`, `src/opus_compare.c`, `src/repacketizer_demo.c`,
+**`celt/opus_custom_demo.c`**, `celt/dump_modes/`, `celt/tests/`, `silk/tests/`,
+and the x86/ARM assembly paths (the generic C paths are used instead, which is
+what every portable build does).
+
+That bold one cost a build. It is a demo program with its own `main()`, it lives
+in `celt/` rather than `src/` where the other demos are, and it compiled without
+complaint — then collided with the app's own `main` at link time:
+`duplicate symbol '_main'`. `tools/check_vendor.py` now runs before the build and
+refuses any vendored C file that defines `main`, lists a demo/test by name, or
+contains a `tests` directory.
 
 ## The build flags, and why each one is required
 

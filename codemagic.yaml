@@ -24,6 +24,15 @@ workflows:
           source: true
       cancel_previous_builds: true
     scripts:
+      - name: Check vendored code
+        script: |
+          set -eo pipefail
+          # A demo program left inside Packages/ compiles happily and then
+          # collides with the app's own main at link time — which is exactly how
+          # the Opus build failed once ("duplicate symbol '_main'"). Cheap here,
+          # expensive after a full compile.
+          python3 tools/check_vendor.py
+
       - name: Install XcodeGen
         script: |
           set -eo pipefail
@@ -136,6 +145,15 @@ workflows:
           source: true
       cancel_previous_builds: true
     scripts:
+      - name: Check vendored code
+        script: |
+          set -eo pipefail
+          # A demo program left inside Packages/ compiles happily and then
+          # collides with the app's own main at link time — which is exactly how
+          # the Opus build failed once ("duplicate symbol '_main'"). Cheap here,
+          # expensive after a full compile.
+          python3 tools/check_vendor.py
+
       - name: Install XcodeGen
         script: |
           set -eo pipefail
