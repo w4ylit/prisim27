@@ -7,6 +7,9 @@ import SwiftUI
 struct LyricsPanelView: View {
     let document: LyricsDocument
     let focusIndex: Int?
+    /// The artwork's accent, so the current line belongs to the record rather
+    /// than to the app. Crest tints the whole lyric sheet this way.
+    var tint: Color = Theme.accent
     let onSeek: (TimeInterval) -> Void
 
     @State private var browsingUntil: Date?
@@ -65,12 +68,16 @@ struct LyricsPanelView: View {
     private func row(line: LyricLine, index: Int) -> some View {
         let active = index == focusIndex
         let past = (focusIndex ?? -1) > index
+        // Three tiers, not two: the line being sung, the lines already gone, and
+        // the ones still coming. Upcoming lines stay readable — a lyric sheet you
+        // cannot read ahead in is a lyric sheet you stop opening.
+        let color: Color = active ? Theme.textPrimary : (past ? Theme.textTertiary : Theme.textSecondary.opacity(0.82))
         return Text(line.text)
-            .font(.system(size: 17, weight: active ? .bold : .semibold))
-            .foregroundColor(
-                active ? Theme.textPrimary : (past ? Theme.textSecondary : Theme.textTertiary)
-            )
-            .blur(radius: active ? 0 : 0.4)
+            .font(.system(size: active ? 19 : 17, weight: active ? .bold : .semibold))
+            .foregroundColor(color)
+            .blur(radius: active ? 0 : 0.3)
+            .shadow(color: active ? tint.opacity(0.45) : .clear, radius: 12)
+            .scaleEffect(active ? 1 : 0.985, anchor: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture {

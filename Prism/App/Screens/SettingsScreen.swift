@@ -40,6 +40,29 @@ struct SettingsScreen: View {
                             .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
                         }
                         Divider().background(Theme.edge)
+                        row(title: "Bit-perfect", detail: player.bitPerfectMode ? "No DSP" : "Off") {
+                            Toggle("", isOn: Binding(
+                                get: { player.bitPerfectMode },
+                                set: { player.bitPerfectMode = $0 }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                        }
+                        Divider().background(Theme.edge)
+                        row(title: "Sleep timer", detail: sleepDetail) {
+                            Menu {
+                                Button("Off") { player.clearSleepTimer() }
+                                ForEach([15, 30, 45, 60], id: \.self) { minutes in
+                                    Button("\(minutes) minutes") { player.setSleep(minutes: minutes) }
+                                }
+                                Button("End of track") { player.setSleepEndOfTrack() }
+                            } label: {
+                                Text("Change")
+                                    .font(Theme.detail(13))
+                                    .foregroundColor(Theme.accent)
+                            }
+                        }
+                        Divider().background(Theme.edge)
                         row(title: "ReplayGain", detail: "From tags") {
                             Toggle("", isOn: Binding(
                                 get: { player.replayGainEnabled },
@@ -191,6 +214,12 @@ struct SettingsScreen: View {
                 if !urls.isEmpty { library.importFiles(urls) }
             }
         }
+    }
+
+    private var sleepDetail: String {
+        if player.sleepAtEndOfTrack { return "End of track" }
+        if let minutes = player.sleepRemainingMinutes { return "\(minutes) min left" }
+        return "Off"
     }
 
     private var repeatModes: [LocalPlayer.RepeatMode] {

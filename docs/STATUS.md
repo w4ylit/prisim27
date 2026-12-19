@@ -83,6 +83,44 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## The gesture leaves SwiftUI; the player gets Crest's readouts
+
+Three builds crashed on dismissal, and every fix kept the `DragGesture` in
+SwiftUI. Worse: the card still carried **two** of them — one on the grabber and
+one on the artwork — plus `onTapGesture { close() }`, so a tap on the cover
+closed the player. That is the update the owner banned twice, still shipping.
+
+`PullDownHandle` is one `UIPanGestureRecognizer` on a view that never changes
+identity. SwiftUI sees no gesture at all, so there is no state in which a body
+can be torn down mid-gesture — the same property Crest gets from presenting its
+player with a UIKit interactive transition rather than a SwiftUI conditional.
+The tap-to-close is gone. The artwork drag is gone. Flicks are honoured by
+velocity (0.12 s of travel) as well as distance.
+
+### m4a: the error was telling the truth
+
+`AVAudioFile` reports "the operation could not be completed" because it means
+it. `MP4Probe` now reads the container's `stsd` and names the codec: Opus (no
+iOS decoder), FLAC in an MP4 (wrong container), Dolby Digital, FairPlay, or a
+fragmented MP4. The failure message says which, and what to do about it. Fixing
+playback for those files still means FFmpeg — the same decode-only dynamic
+library Crest uses.
+
+### From Crest's player, into ours
+
+- **Waveform under the hairline.** `WaveformView` draws `player.waveform` in one
+  `Canvas` — 180 capsules as views would be 180 layout passes five times a
+  second on an SE.
+- **Signal path chip** under the titles: "BIT-PERFECT · 44.1 kHz 16-bit" or the
+  first blocker, in accent when clean and tertiary when not.
+- **Bit-perfect mode**: bypasses the EQ and ignores ReplayGain, with every band
+  left configured so switching back restores the curve exactly.
+- **Sleep timer UI** — the model had one since the engine rewrite and nothing
+  ever showed it. Fifteen, thirty, forty-five, sixty minutes, or end of track.
+- **Lyrics**: tinted by the artwork's accent, three tiers of line (sung, gone,
+  coming — read-ahead stays legible), and when nothing is found and online
+  lyrics are off, a button to turn them on instead of an apology.
+
 ## Their engine, their UI library, and where we actually stand
 
 `docs/crest-ui-and-engine.md` — second pass, at class and symbol level.

@@ -44,6 +44,14 @@ private struct PlayerBody: View {
                     Spacer(minLength: 6)
                     titles(track)
                         .padding(.top, 12)
+                    if let path = player.signalPath {
+                        Text(path.summary.uppercased())
+                            .font(Theme.micro(8))
+                            .tracking(1.1)
+                            .foregroundColor(path.isBitPerfect ? Theme.accent.opacity(0.9) : Theme.textTertiary)
+                            .lineLimit(1)
+                            .padding(.top, 5)
+                    }
                     scrubber
                         .padding(.top, 10)
                     transport
@@ -130,6 +138,7 @@ private struct PlayerBody: View {
             LyricsPanelView(
                 document: document,
                 focusIndex: player.focusLineIndex,
+                tint: player.palette.first ?? Theme.accent,
                 onSeek: { player.seek(to: $0) }
             )
             .padding(.horizontal, 20)
@@ -142,11 +151,29 @@ private struct PlayerBody: View {
                 Text("No lyrics for this track")
                     .font(Theme.title(15))
                     .foregroundColor(Theme.textSecondary)
-                Text("Embedded lyrics, or a .lrc file beside the audio, are picked up automatically.")
+                Text(player.onlineLyricsEnabled
+                     ? "Embedded lyrics, a .lrc beside the audio, or LRCLIB when the network is up."
+                     : "Embedded lyrics and .lrc files only. Online lyrics are switched off.")
                     .font(Theme.body(12))
                     .foregroundColor(Theme.textTertiary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
+
+                if !player.onlineLyricsEnabled {
+                    Button {
+                        player.onlineLyricsEnabled = true
+                    } label: {
+                        Text("SEARCH ONLINE")
+                            .font(Theme.micro(10))
+                            .tracking(1.2)
+                            .foregroundColor(Theme.accent)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .panel(radius: 8, fill: Theme.panel)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 6)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -220,15 +247,28 @@ private struct PlayerBody: View {
 
     private var grabBand: some View {
         ZStack(alignment: .top) {
-            Color.clear.contentShape(Rectangle())
+            PullDownHandle(
+                onChanged: { translation in
+                    drag = translation
+                },
+                onEnded: { translation, velocity in
+                    // A flick counts even when the finger barely moved: 0.12 s of
+                    // travel in the direction it was already going.
+                    let travel = translation + velocity * 0.12
+                    if travel > 110 {
+                        close()
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { drag = 0 }
+                    }
+                }
+            )
             Capsule()
                 .fill(Color.white.opacity(0.45))
                 .frame(width: 34, height: 4)
                 .padding(.top, 6)
+                .allowsHitTesting(false)
         }
         .frame(height: 26)
-        .gesture(pullGesture)
-        .onTapGesture { close() }
     }
 
     private func artwork(_ track: Track) -> some View {
@@ -236,7 +276,6 @@ private struct PlayerBody: View {
             .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
             .scaleEffect(player.isPlaying ? 1 : 0.95)
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
-            .gesture(pullGesture)
     }
 
     private func titles(_ track: Track) -> some View {
@@ -261,14 +300,20 @@ private struct PlayerBody: View {
         .transaction { $0.animation = nil }
     }
 
-    /// Hairline scrubber with a small thumb, exactly as specified.
+    /// Hairline scrubber with a small thumb, exactly as specified, over the
+    /// track's own waveform.
     private var scrubber: some View {
         VStack(spacing: 3) {
             GeometryReader { geo in
                 let width = max(geo.size.width, 1)
                 let fraction = scrubFraction ?? player.progress
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
+                    if player.waveform.isEmpty {
+                        Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
+                    } else {
+                        WaveformView(peaks: player.waveform, progress: fraction)
+                            .padding(.horizontal, 1)
+                    }
                     Capsule().fill(Theme.textPrimary).frame(width: max(0, width * fraction), height: 2)
                     Circle()
                         .fill(Theme.textPrimary)
@@ -276,7 +321,7 @@ private struct PlayerBody: View {
                         .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
                         .offset(x: max(0, width * fraction) - 4.5)
                 }
-                .frame(height: 16)
+                .frame(height: 30)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -291,7 +336,7 @@ private struct PlayerBody: View {
                         }
                 )
             }
-            .frame(height: 16)
+            .frame(height: 30)
 
             HStack {
                 Text(Fmt.time(scrubFraction.map { $0 * player.duration } ?? player.currentTime))
@@ -407,27 +452,7 @@ private struct PlayerBody: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Pull to close
-
-    private var pullGesture: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .onChanged { value in
-                guard !isClosing,
-                      value.translation.height > 0,
-                      abs(value.translation.height) > abs(value.translation.width)
-                else { return }
-                drag = value.translation.height
-            }
-            .onEnded { value in
-                guard !isClosing else { return }
-                let travel = value.translation.height + value.predictedEndTranslation.height * 0.4
-                if travel > 110 {
-                    close()
-                } else {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { drag = 0 }
-                }
-            }
-    }
+    // MARK: - Close
 
     /// Dismissal is deferred by one runloop turn. Removing the view that owns
     /// the gesture inside the gesture's own callback is a crash on iOS 15.

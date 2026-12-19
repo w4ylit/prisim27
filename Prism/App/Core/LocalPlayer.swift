@@ -45,6 +45,15 @@ final class LocalPlayer: ObservableObject {
     @Published private(set) var signalPath: SignalPath?
     /// ReplayGain: apply the gain written in the tags. Off by default, because
     /// it changes the level the mastering engineer chose.
+    /// Bit-perfect: no EQ, no ReplayGain, nothing between the file and the
+    /// output. Crest models this as a mode with a list of blockers, because a
+    /// mode that silently leaves the EQ on is worse than no mode at all.
+    @Published var bitPerfectMode = false {
+        didSet {
+            defaults.set(bitPerfectMode, forKey: Keys.bitPerfect)
+            applyEqualizer()
+        }
+    }
     /// Fade on pause rather than cutting the waveform. A hard stop leaves a
     /// step in the signal, which the ear hears as a click.
     @Published var fadeOnPause = true {
@@ -106,6 +115,7 @@ final class LocalPlayer: ObservableObject {
         static let onlineLyrics = "prism.player.onlineLyrics"
         static let replayGain = "prism.player.replayGain"
         static let fadeOnPause = "prism.player.fadeOnPause"
+        static let bitPerfect = "prism.player.bitPerfect"
     }
 
     var progress: Double {
@@ -131,6 +141,7 @@ final class LocalPlayer: ObservableObject {
         onlineLyricsEnabled = defaults.object(forKey: Keys.onlineLyrics) as? Bool ?? true
         replayGainEnabled = defaults.object(forKey: Keys.replayGain) as? Bool ?? false
         fadeOnPause = defaults.object(forKey: Keys.fadeOnPause) as? Bool ?? true
+        bitPerfectMode = defaults.object(forKey: Keys.bitPerfect) as? Bool ?? false
         fallback.onFinish = { [weak self] in
             guard let self else { return }
             self.segmentFinished(segmentIndex: self.queueIndex)
@@ -380,7 +391,7 @@ final class LocalPlayer: ObservableObject {
         lastError = nil
 
         guard let file = try? AVAudioFile(forReading: track.url) else {
-            startFallback(track: track, at: time, autoplay: autoplay, reason: "AVAudioFile could not open the file")
+            startFallback(track: track, at: time, autoplay: autoplay, reason: Self.openFailureReason(for: track.url))
             return
         }
         audioFile = file
@@ -414,6 +425,18 @@ final class LocalPlayer: ObservableObject {
         } catch {
             startFallback(track: track, at: time, autoplay: autoplay, reason: error.localizedDescription)
         }
+    }
+
+    /// AVFoundation's own message is "the operation could not be completed".
+    /// The container names its codec, so ask it.
+    private static func openFailureReason(for url: URL) -> String {
+        guard let info = MP4Probe.read(contentsOf: url) else {
+            return "AVAudioFile could not open the file"
+        }
+        if let explanation = info.explanation {
+            return explanation
+        }
+        return "AVAudioFile could not open the file (\(info.codecLabel) audio)"
     }
 
     /// Last resort that always makes sound: hand the file to AVAudioPlayer.
@@ -646,6 +669,9 @@ final class LocalPlayer: ObservableObject {
             band.gain = Float(min(max(gain, equalizerMinGain), equalizerMaxGain))
         }
         equalizer.globalGain = Float(replayGainDB ?? 0)
+        // The bypass is the mode: every band stays configured, so turning it
+        // off restores exactly the curve that was there.
+        equalizer.bypass = bitPerfectMode
         refreshSignalPath()
     }
 
@@ -653,7 +679,7 @@ final class LocalPlayer: ObservableObject {
     /// is queued, because that is the point of it: consistent level between
     /// tracks, not between songs from different records.
     private var replayGainDB: Double? {
-        guard replayGainEnabled, let track = current else { return nil }
+        guard replayGainEnabled, !bitPerfectMode, let track = current else { return nil }
         let wholeAlbum = queue.allSatisfy { $0.albumKey == track.albumKey }
         if wholeAlbum, let album = track.replayGainAlbum { return album }
         return track.replayGainTrack
@@ -663,7 +689,7 @@ final class LocalPlayer: ObservableObject {
     private func refreshSignalPath() {
         guard let track = current else { signalPath = nil; return }
         let preset = EqualizerPresets.preset(id: equalizerPresetID)
-        let equalizerActive = preset.gains.contains { abs($0) > 0.01 }
+        let equalizerActive = !bitPerfectMode && preset.gains.contains { abs($0) > 0.01 }
         signalPath = SignalPath.make(
             track: track,
             outputRate: AVAudioSession.sharedInstance().sampleRate,
