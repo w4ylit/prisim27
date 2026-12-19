@@ -88,8 +88,8 @@ final class LyricLabDocument: ObservableObject {
     /// would split the observation, so imports and the sample reset go
     /// through here instead of constructing a new document.
     func load(_ raw: String) {
-        title = headerValue(raw, key: "ti") ?? ""
-        artist = headerValue(raw, key: "ar") ?? ""
+        title = Self.headerValue(raw, key: "ti") ?? ""
+        artist = Self.headerValue(raw, key: "ar") ?? ""
 
         let timed = LyricParser.parseLRC(raw)
         if !timed.isEmpty {
