@@ -83,6 +83,27 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Branch split, 2026-12-18 (owner's decision)
+
+> z.ai builds a **separate whole player UI with lyrics on its own branch**; this
+> branch takes "the other part".
+
+Effective now:
+
+- **This branch** owns `App/Core`, `App/Streaming`, `App/Shell`, `App/Screens`,
+  `App/Design`, `Compat`, `tools`, CI, docs.
+- **`App/Player/**` is frozen.** The player rebuilt in `23496bd` stays as it is and
+  is not edited from either side while z.ai works.
+- z.ai's work lands in **`App/PlayerUI/**`**, a folder of its own, so integration is
+  one line in `RootShell` rather than a merge.
+- The full seam — pubished state, commands, banned APIs, hand-off checklist — is
+  `docs/PLAYER-CONTRACT.md`. Treat it as an API: if the UI needs a new capability it
+  is added to `LocalPlayer` here first.
+
+**Consequence for the work queue:** the next tranches on this branch are streaming
+(browse + search UI on top of `InnerTube`), downloads/cache, and the queue/engine
+work that the UI will call into. No more player-UI changes.
+
 ## Streaming foundation, first slice
 
 `Prism/App/Streaming/InnerTube.swift` plus `Tests/InnerTubeTests.swift`: anonymous
