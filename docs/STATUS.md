@@ -129,6 +129,45 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The player, rebuilt around the record
+
+The reference is Doppi's shape, and most of what changed is proportion.
+
+- **The cover is the largest thing on the screen** — up to 44% of usable height,
+  inset only 16pt, radius 16. It was 208pt in a fixed box before, which left the
+  screen looking like a control panel with a picture on it.
+- **One panel holds everything you touch**: times flanking a hairline scrubber, the
+  title at 25pt bold, artist — album under it, the transport, then a row of quieter
+  keys. Floating rows became one object, which is what makes the screen read as
+  compact rather than oversized.
+- **The scrubber is the reference's**: elapsed left, remaining right, a 4pt track
+  that fills, and **no knob**. A 9pt thumb was never hittable; the whole line is the
+  target now.
+- **Modes are blocks, not glyphs**: shuffle and repeat sit right of the transport as
+  rounded squares that fill white when active.
+- **The bottom row is three keys**: queue, close, lyrics — the footer from the photo,
+  where a thumb already is. Sleep timer and the equalizer moved into the panel's
+  ellipsis, alongside the track's technical line.
+- **The background is the cover**, blurred past legibility at 48pt and scaled 1.35,
+  sitting under the existing tint rather than replacing it. The tint was doing all
+  the work; now it has something to sit on.
+- **The output pill is the system route picker** (`AVRoutePickerView`), not a menu
+  that pretends: switching outputs belongs to iOS.
+
+**Lyrics**, in Apple Music's proportions: one column, 23pt lines at semibold, the
+current line at 26 bold and full strength, sung lines stepped back, upcoming lines
+readable, 18pt between lines, tap any line to seek, and follow that yields to a
+manual scroll for four seconds.
+
+**Signing in again is now the exception.** The web view keeps the site's cookies
+across launches, so the sheet first looks for a stored session and closes without
+showing a login page at all. The "this browser may not be secure" wall is Google's
+opinion of embedded mobile browsers; the panel now asks as a desktop Safari, which is
+the same site in the form it is willing to answer.
+
+Not done, and deliberately: no favourite/heart key, because the app has no favourites
+— the heart in the reference became *keep offline*, which is a real switch here.
+
 ## Device flow: stopped, and what it cost
 
 The code appears, so the endpoint and client are real. The **token exchange** answers

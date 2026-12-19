@@ -42,6 +42,28 @@ struct SignInView: View {
             })
         }
         .navigationViewStyle(.stack)
+        .onAppear(perform: adoptStoredSession)
+    }
+
+    /// The site's cookies survive a restart, so usually there is nothing to sign
+    /// in to — the session is already there and this sheet has no reason to show
+    /// a login page. Asking for a password every time was a property of the sheet,
+    /// not of the account.
+    private func adoptStoredSession() {
+        WKWebsiteDataStoreHolder.store.httpCookieStore.getAllCookies { cookies in
+            let header = cookies
+                .filter { $0.domain.contains("youtube.com") || $0.domain.contains("google.com") }
+                .map { "\($0.name)=\($0.value)" }
+                .joined(separator: "; ")
+            guard header.contains("SAPISID=") || header.contains("__Secure-3PAPISID=") else { return }
+            DispatchQueue.main.async {
+                session.adopt(cookieHeader: header, label: nil)
+                if session.isSignedIn {
+                    Trace.mark("signin: stored session reused")
+                    presentation.wrappedValue.dismiss()
+                }
+            }
+        }
     }
 }
 
@@ -55,9 +77,12 @@ private struct WebPanel: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = WKWebsiteDataStoreHolder.store
+        // Desktop layout to match the user agent: a phone-shaped login page inside
+        // a web view is exactly the shape Google is suspicious of.
+        configuration.defaultWebpagePreferences.preferredContentMode = .desktop
         let view = WKWebView(frame: .zero, configuration: configuration)
         view.navigationDelegate = context.coordinator
-        view.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1"
+        view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15"
         view.isOpaque = false
         view.backgroundColor = .clear
         if let url = URL(string: "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com") {

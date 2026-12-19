@@ -1,11 +1,15 @@
+import AVKit
 import SwiftUI
 
-/// The player. BitChord's layout, not Crest's: artwork high and centred, the
-/// titles under it, a hairline scrubber, a transport row with the play key
-/// flanked by shuffle and repeat, and a row of small icon keys at the bottom.
+/// The player, in the shape of the record: a large cover with its own blur behind
+/// it, and one panel holding everything you touch.
 ///
-/// Lyrics and the queue are **pushed** — they take the whole screen. Nothing
-/// lives in a strip at the bottom, and nothing is a sheet.
+/// The cover is the biggest thing on the screen because the record is the point.
+/// The controls sit in a single rounded panel underneath it — times flanking a
+/// hairline scrubber, the title, the transport, and one row of quieter keys — so
+/// nothing floats loose and nothing is oversized. Lyrics and the queue open over
+/// the top from the three keys at the very bottom, which is where a thumb already
+/// is.
 struct NowPlayingView: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
@@ -22,10 +26,8 @@ struct NowPlayingView: View {
 private struct PlayerBody: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
+    @EnvironmentObject private var downloads: DownloadStore
 
-    /// What is covering the player. Full screen, as asked, but rendered by the
-    /// player itself: a `NavigationView` torn down while a gesture is live is
-    /// the thing that crashed on close.
     private enum Route { case lyrics, queue }
 
     @State private var route: Route?
@@ -34,8 +36,8 @@ private struct PlayerBody: View {
 
     var body: some View {
         // Parked off-screen, the player builds nothing: the container keeps its
-        // identity so nothing is ever unmounted mid-interaction, but the tree
-        // behind it must not redraw five times a second for nobody.
+        // identity so nothing is unmounted mid-interaction, but the tree behind
+        // it must not redraw five times a second for nobody.
         if app.showPlayer || isClosing {
             content
         } else {
@@ -46,69 +48,338 @@ private struct PlayerBody: View {
     @ViewBuilder
     private var content: some View {
         GeometryReader { geo in
-        // The SE is 320 x 568. A 208pt cover plus the fixed rows is taller than
-        // the screen, which is why the footer went off the bottom. Everything
-        // below is derived from the height we actually have.
-        // The player draws under the status bar, so its own measurement includes
-        // the space the system owns. Subtract it before deciding anything, or
-        // the layout is 20 points too tall on an SE and the handle hides behind
-        // the clock.
-        let insets = ScreenMetrics.safeAreaInsets
-        let usable = max(0, geo.size.height - insets.top - insets.bottom)
-        let compact = usable < 640
-        let artSize = min(geo.size.width - 96, compact ? usable * 0.30 : 208)
-        let sidePadding: CGFloat = compact ? 14 : 18
+            // The player draws under the status bar, so its own measurement
+            // includes space the system owns. Subtract it before deciding
+            // anything, or the footer hides behind the clock on an SE.
+            let insets = ScreenMetrics.safeAreaInsets
+            let usable = max(0, geo.size.height - insets.top - insets.bottom)
+            let compact = usable < 640
+            let side = compact ? 16.0 : 20.0
+            let artSize = min(geo.size.width - side * 2, usable * (compact ? 0.42 : 0.44))
 
-        ZStack {
-            background
-            if let track = player.current {
-                VStack(spacing: 0) {
-                    grabBand
-                    Spacer(minLength: compact ? 4 : 2)
-                    artwork(track, size: artSize)
-                    Spacer(minLength: compact ? 8 : 6)
-                    titles(track)
-                        .padding(.top, compact ? 8 : 12)
-                    scrubber
-                        .padding(.top, compact ? 7 : 10)
-                    transport
-                        .padding(.top, compact ? 2 : 6)
-                    keys
-                        .padding(.top, compact ? 4 : 10)
-                    if let error = player.lastError {
-                        Text(error)
-                            .font(Theme.mono(8))
-                            .foregroundColor(Theme.accent.opacity(0.9))
-                            .lineLimit(compact ? 2 : 1)
-                            .padding(.top, compact ? 3 : 6)
+            ZStack {
+                background
+                if let track = player.current {
+                    VStack(spacing: 0) {
+                        grabBand
+                        Spacer(minLength: compact ? 2 : 8)
+                        artwork(track, size: artSize)
+                        Spacer(minLength: compact ? 10 : 16)
+                        panel(track, compact: compact)
+                        Spacer(minLength: 0)
+                        footer
                     }
-                    Spacer(minLength: compact ? 4 : 6)
+                    .padding(.horizontal, side)
+                    .padding(.top, insets.top)
+                    .padding(.bottom, max(6, insets.bottom * 0.4))
+                } else {
+                    VStack(spacing: 10) {
+                        Text("Nothing Playing")
+                            .font(Theme.title(17))
+                            .foregroundColor(Theme.textSecondary)
+                        Button("Close") { close() }
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.accent)
+                    }
                 }
-                .padding(.horizontal, sidePadding)
-                .padding(.top, insets.top)
-                .padding(.bottom, 8 + insets.bottom)
-            } else {
-                VStack(spacing: 10) {
-                    Text("Nothing Playing")
-                        .font(Theme.title(17))
-                        .foregroundColor(Theme.textSecondary)
-                    Button("Close") { close() }
-                        .font(Theme.detail(13))
-                        .foregroundColor(Theme.accent)
-                }
-            }
 
-            if let route {
-                routeView(route)
-                    .transition(.move(edge: .trailing))
-                    .zIndex(3)
+                if let route {
+                    routeView(route)
+                        .transition(.move(edge: .trailing))
+                        .zIndex(3)
+                }
             }
-        }
         }
     }
 
-    /// Full-screen lyrics or queue, with a back chevron. Same content as the
-    /// pushed screens used to have, minus the navigation controller.
+    // MARK: - Background
+
+    /// The cover, blurred far past legibility, with the existing tint over it.
+    /// The tint was doing the work alone before; the blur gives it something to
+    /// sit on, so the top of the screen belongs to the record instead of to a
+    /// flat gradient.
+    private var background: some View {
+        let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+        return ZStack {
+            if let image = player.current?.artwork {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .blur(radius: 48)
+                    .scaleEffect(1.35)
+                    .opacity(0.55)
+            }
+            LinearGradient(
+                colors: [
+                    colors[0].opacity(0.55),
+                    colors[1].opacity(0.72),
+                    Theme.background.opacity(0.96),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Color.black.opacity(0.28)
+        }
+        .ignoresSafeArea()
+    }
+
+    // MARK: - Cover
+
+    private func artwork(_ track: Track, size: CGFloat) -> some View {
+        ArtworkView(image: track.artwork, size: size, radius: 16)
+            .shadow(color: .black.opacity(0.45), radius: 28, y: 16)
+            .scaleEffect(player.isPlaying ? 1 : 0.96)
+            .animation(.spring(response: 0.45, dampingFraction: 0.82), value: player.isPlaying)
+    }
+
+    // MARK: - Panel
+
+    private func panel(_ track: Track, compact: Bool) -> some View {
+        VStack(spacing: compact ? 10 : 12) {
+            scrubber
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(track.title)
+                    .font(.system(size: compact ? 22 : 25, weight: .bold))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(subtitle(track))
+                    .font(.system(size: compact ? 14 : 15, weight: .regular))
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .transaction { $0.animation = nil }
+
+            transport(compact: compact)
+            lowerKeys(track)
+        }
+        .padding(.horizontal, compact ? 14 : 16)
+        .padding(.vertical, compact ? 12 : 14)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Theme.panel.opacity(0.92))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
+                )
+        )
+    }
+
+    private func subtitle(_ track: Track) -> String {
+        track.album.isEmpty ? track.artistKey : "\(track.artistKey) — \(track.album)"
+    }
+
+    /// The scrubber from the reference: elapsed on the left, what is left on the
+    /// right, a hairline between them and no knob to grab. A knob that small was
+    /// never hittable anyway; the whole line is the target.
+    private var scrubber: some View {
+        VStack(spacing: 6) {
+            GeometryReader { geo in
+                let width = max(geo.size.width, 1)
+                let fraction = scrubFraction ?? player.progress
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.22)).frame(height: 4)
+                    Capsule().fill(Theme.textPrimary).frame(width: max(0, width * fraction), height: 4)
+                }
+                .frame(height: 18)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            scrubFraction = min(max(0, Double(value.location.x / width)), 1)
+                        }
+                        .onEnded { _ in
+                            if let fraction = scrubFraction {
+                                player.seek(to: fraction * player.duration)
+                            }
+                            scrubFraction = nil
+                        }
+                )
+            }
+            .frame(height: 18)
+
+            HStack {
+                Text(Fmt.time(scrubFraction.map { $0 * player.duration } ?? player.currentTime))
+                Spacer()
+                Text("-" + Fmt.time(max(0, player.duration - (scrubFraction.map { $0 * player.duration } ?? player.currentTime))))
+            }
+            .font(Theme.mono(10))
+            .foregroundColor(Theme.textTertiary)
+        }
+    }
+
+    /// Transport on the left of the row, modes on the right — the reference's
+    /// arrangement, and the one that keeps the play key where the thumb rests.
+    private func transport(compact: Bool) -> some View {
+        HStack(spacing: 0) {
+            KeyButton(systemImage: "backward.fill", size: compact ? 26 : 28) { player.previous() }
+                .frame(maxWidth: .infinity)
+
+            if player.isPreparing {
+                ProgressView()
+                    .scaleEffect(1.1)
+                    .frame(width: compact ? 56 : 60, height: compact ? 56 : 60)
+                    .frame(maxWidth: .infinity)
+            } else {
+                KeyButton(
+                    systemImage: player.isPlaying ? "pause.fill" : "play.fill",
+                    size: compact ? 56 : 60,
+                    filled: true
+                ) { player.togglePlayPause() }
+                .frame(maxWidth: .infinity)
+            }
+
+            KeyButton(systemImage: "forward.fill", size: compact ? 26 : 28) { player.next() }
+                .frame(maxWidth: .infinity)
+
+            HStack(spacing: 8) {
+                modeKey(
+                    symbol: "shuffle",
+                    active: player.shuffle,
+                    size: compact ? 42 : 46
+                ) { player.shuffle.toggle() }
+
+                modeKey(
+                    symbol: player.repeatMode.symbol,
+                    active: player.repeatMode != .off,
+                    size: compact ? 42 : 46
+                ) {
+                    switch player.repeatMode {
+                    case .off: player.repeatMode = .all
+                    case .all: player.repeatMode = .one
+                    case .one: player.repeatMode = .off
+                    }
+                }
+            }
+            .padding(.leading, compact ? 6 : 10)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The row under the transport: where the sound is going, whether this track
+    /// is kept offline, and the menu that holds everything quieter.
+    private func lowerKeys(_ track: Track) -> some View {
+        HStack(spacing: 10) {
+            AudioRouteButton()
+                .frame(height: 38)
+                .background(
+                    Capsule().fill(Color.white.opacity(0.08))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.06), lineWidth: 1))
+                )
+                .clipShape(Capsule())
+                .frame(maxWidth: .infinity)
+
+            Button {
+                if downloads.isDownloaded(track) {
+                    downloads.remove(track)
+                } else {
+                    downloads.download([track])
+                }
+            } label: {
+                Image(systemName: downloads.isDownloaded(track) ? "arrow.down.circle.fill" : "arrow.down.circle")
+                    .font(.system(size: 21, weight: .regular))
+                    .foregroundColor(downloads.isDownloaded(track) ? Theme.accent : Theme.textSecondary)
+                    .frame(width: 44, height: 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                Section {
+                    Text(track.techLine)
+                }
+                Menu("Equalizer") {
+                    ForEach(EqualizerPresets.all) { preset in
+                        Button(preset.name) { player.equalizerPresetID = preset.id }
+                    }
+                }
+                if player.sleepTimerActive {
+                    if let minutes = player.sleepRemainingMinutes {
+                        Text("Stops in \(minutes) min")
+                    } else {
+                        Text("Stops at end of track")
+                    }
+                    Button("Cancel Sleep Timer", role: .destructive) { player.clearSleepTimer() }
+                } else {
+                    Menu("Sleep Timer") {
+                        Button("15 Minutes") { player.setSleep(minutes: 15) }
+                        Button("30 Minutes") { player.setSleep(minutes: 30) }
+                        Button("45 Minutes") { player.setSleep(minutes: 45) }
+                        Button("1 Hour") { player.setSleep(minutes: 60) }
+                        Button("End of Track") { player.setSleepEndOfTrack() }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 21, weight: .regular))
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: 44, height: 38)
+                    .contentShape(Rectangle())
+            }
+        }
+    }
+
+    /// The footer in the reference's shape: queue, close, lyrics — the three
+    /// things a thumb reaches for while the screen is already busy.
+    private var footer: some View {
+        HStack(spacing: 0) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { route = .queue }
+            } label: {
+                footerKey("list.bullet", active: !player.upNext.isEmpty)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+
+            Button(action: close) {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: 64, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { route = .lyrics }
+            } label: {
+                footerKey("quote.bubble", active: player.lyrics != nil)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+        }
+        .frame(height: 46)
+        .padding(.top, 2)
+    }
+
+    private func footerKey(_ symbol: String, active: Bool) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 19, weight: .regular))
+            .foregroundColor(active ? Theme.accent : Theme.textSecondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    private func modeKey(symbol: String, active: Bool, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(active ? Theme.background : Theme.textSecondary)
+                .frame(width: size, height: size)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(active ? Color.white.opacity(0.92) : Color.white.opacity(0.10))
+                )
+        }
+        .buttonStyle(PressShrinkStyle())
+    }
+
+    // MARK: - Routes
+
     @ViewBuilder
     private func routeView(_ route: Route) -> some View {
         VStack(spacing: 0) {
@@ -159,7 +430,7 @@ private struct PlayerBody: View {
                 tint: player.palette.first ?? Theme.accent,
                 onSeek: { player.seek(to: $0) }
             )
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 22)
             .padding(.bottom, 10)
         } else {
             VStack(spacing: 8) {
@@ -213,10 +484,10 @@ private struct PlayerBody: View {
     private func queueRow(track: Track, index: Int) -> some View {
         let isCurrent = index == player.queueIndex
         return HStack(spacing: 10) {
-            ArtworkView(image: track.artwork, size: 38, radius: 7)
+            ArtworkView(image: track.artwork, size: 42, radius: 7)
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title)
-                    .font(Theme.title(13))
+                    .font(Theme.title(14))
                     .foregroundColor(isCurrent ? Theme.accent : Theme.textPrimary)
                     .lineLimit(1)
                 Text(track.artistKey)
@@ -250,18 +521,7 @@ private struct PlayerBody: View {
         .onTapGesture { player.jump(to: index) }
     }
 
-    private var background: some View {
-        let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-        return LinearGradient(
-            colors: [colors[0].opacity(0.9), colors[1].opacity(0.95), Theme.background],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .overlay(Color.black.opacity(0.3))
-        .ignoresSafeArea()
-    }
-
-    // MARK: - Pieces
+    // MARK: - Grab
 
     private var grabBand: some View {
         ZStack(alignment: .top) {
@@ -274,8 +534,6 @@ private struct PlayerBody: View {
             // spring as the tap: one animation, two ways in.
             PullDownHandle(
                 onEnded: { translation, velocity in
-                    // A flick counts even when the finger barely moved: 0.12 s
-                    // of travel in the direction it was already going.
                     let travel = translation + velocity * 0.12
                     if travel > 70 || velocity > 700 {
                         close()
@@ -289,201 +547,13 @@ private struct PlayerBody: View {
                 .padding(.top, 6)
                 .allowsHitTesting(false)
         }
-        .frame(height: 26)
-    }
-
-    private func artwork(_ track: Track, size: CGFloat) -> some View {
-        ArtworkView(image: track.artwork, size: size, radius: 12)
-            .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
-            .scaleEffect(player.isPlaying ? 1 : 0.95)
-            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
-    }
-
-    private func titles(_ track: Track) -> some View {
-        VStack(spacing: 2) {
-            Text(track.title)
-                .font(Theme.title(18))
-                .foregroundColor(Theme.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(track.artistKey)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textSecondary)
-                .lineLimit(1)
-            Text(track.techLine.uppercased())
-                .font(Theme.mono(8))
-                .tracking(0.9)
-                .foregroundColor(Theme.textTertiary)
-                .lineLimit(1)
-                .padding(.top, 1)
-        }
-        .frame(maxWidth: .infinity)
-        .transaction { $0.animation = nil }
-    }
-
-    /// Hairline scrubber with a small thumb, exactly as specified, over the
-    /// track's own waveform.
-    private var scrubber: some View {
-        VStack(spacing: 3) {
-            GeometryReader { geo in
-                let width = max(geo.size.width, 1)
-                let fraction = scrubFraction ?? player.progress
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
-                    Capsule().fill(Theme.textPrimary).frame(width: max(0, width * fraction), height: 2)
-                    Circle()
-                        .fill(Theme.textPrimary)
-                        .frame(width: 9, height: 9)
-                        .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
-                        .offset(x: max(0, width * fraction) - 4.5)
-                }
-                .frame(height: 16)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            scrubFraction = min(max(0, Double(value.location.x / width)), 1)
-                        }
-                        .onEnded { _ in
-                            if let fraction = scrubFraction {
-                                player.seek(to: fraction * player.duration)
-                            }
-                            scrubFraction = nil
-                        }
-                )
-            }
-            .frame(height: 30)
-
-            HStack {
-                Text(Fmt.time(scrubFraction.map { $0 * player.duration } ?? player.currentTime))
-                Spacer()
-                Text("-" + Fmt.time(max(0, player.duration - (scrubFraction.map { $0 * player.duration } ?? player.currentTime))))
-            }
-            .font(Theme.mono(9))
-            .foregroundColor(Theme.textTertiary)
-        }
-    }
-
-    /// BitChord puts shuffle and repeat either side of the transport; the play
-    /// key is the only large control on the screen.
-    private var transport: some View {
-        HStack(spacing: 0) {
-            smallKey("shuffle", active: player.shuffle) {
-                player.shuffle.toggle()
-            }
-            .frame(maxWidth: .infinity)
-
-            KeyButton(systemImage: "backward.fill", size: 40) { player.previous() }
-                .frame(maxWidth: .infinity)
-
-            if player.isPreparing {
-                // Nothing to play yet: a spinner in the play key's place, in the
-                // same 58pt slot so the row does not reflow when it resolves.
-                ProgressView()
-                    .scaleEffect(1.1)
-                    .frame(width: 58, height: 58)
-                    .frame(maxWidth: .infinity)
-            } else {
-                KeyButton(
-                    systemImage: player.isPlaying ? "pause.fill" : "play.fill",
-                    size: 58,
-                    filled: true
-                ) { player.togglePlayPause() }
-                .frame(maxWidth: .infinity)
-            }
-
-            KeyButton(systemImage: "forward.fill", size: 40) { player.next() }
-                .frame(maxWidth: .infinity)
-
-            smallKey(player.repeatMode.symbol, active: player.repeatMode != .off) {
-                switch player.repeatMode {
-                case .off: player.repeatMode = .all
-                case .all: player.repeatMode = .one
-                case .one: player.repeatMode = .off
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// The bottom row: four small icon keys. Lyrics and the queue push.
-    private var keys: some View {
-        HStack(spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { route = .lyrics }
-            } label: {
-                keyLabel("quote.bubble", active: player.lyrics != nil)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { route = .queue }
-            } label: {
-                keyLabel("list.bullet", active: !player.upNext.isEmpty)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-
-            Menu {
-                ForEach(EqualizerPresets.all) { preset in
-                    Button(preset.name) { player.equalizerPresetID = preset.id }
-                }
-            } label: {
-                keyLabel("slider.horizontal.3", active: player.equalizerPresetID != "flat")
-            }
-            .frame(maxWidth: .infinity)
-
-            Menu {
-                if player.sleepTimerActive {
-                    if let minutes = player.sleepRemainingMinutes {
-                        Text("Stops in \(minutes) min")
-                    } else {
-                        Text("Stops at end of track")
-                    }
-                    Button("Cancel Sleep Timer", role: .destructive) { player.clearSleepTimer() }
-                } else {
-                    Button("15 Minutes") { player.setSleep(minutes: 15) }
-                    Button("30 Minutes") { player.setSleep(minutes: 30) }
-                    Button("45 Minutes") { player.setSleep(minutes: 45) }
-                    Button("1 Hour") { player.setSleep(minutes: 60) }
-                    Button("End of Track") { player.setSleepEndOfTrack() }
-                }
-            } label: {
-                keyLabel(player.sleepTimerActive ? "moon.zzz.fill" : "moon.zzz", active: player.sleepTimerActive)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func keyLabel(_ symbol: String, active: Bool) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 15, weight: .medium))
-            .foregroundColor(active ? Theme.accent : Theme.textSecondary)
-            .frame(width: 40, height: 34)
-            .contentShape(Rectangle())
-    }
-
-    private func smallKey(_ symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(active ? Theme.accent : Theme.textSecondary)
-                .frame(width: 40, height: 34)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .frame(height: 22)
     }
 
     // MARK: - Close
 
     /// Dismissal is deferred by one runloop turn. Removing the view that owns
     /// the gesture inside the gesture's own callback is a crash on iOS 15.
-    /// The card slides away because RootShell offsets it; nothing is unmounted.
-    /// Deferred one runloop turn so the state change never lands inside the
-    /// gesture's own callback.
     private func close() {
         guard !isClosing else { return }
         isClosing = true
@@ -492,5 +562,27 @@ private struct PlayerBody: View {
             app.showPlayer = false
             isClosing = false
         }
+    }
+}
+
+// MARK: - Output route
+
+/// The system's own route picker, wearing this app's shape.
+///
+/// It has to be the system control: the list of outputs, and the act of switching
+/// to one, belong to iOS. Wrapping it is the difference between a button that
+/// works everywhere and a menu that pretends to.
+struct AudioRouteButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.tintColor = UIColor(Theme.textSecondary)
+        view.activeTintColor = UIColor(Theme.accent)
+        view.prioritizesVideoDevices = false
+        return view
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        uiView.tintColor = UIColor(Theme.textSecondary)
+        uiView.activeTintColor = UIColor(Theme.accent)
     }
 }
