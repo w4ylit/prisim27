@@ -1,0 +1,250 @@
+import Foundation
+
+/// One card on Home: a song, an album, a playlist, or a mix.
+struct HomeItem: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let artworkURL: URL?
+    /// Present when tapping it can start playback directly.
+    let videoID: String?
+    /// Present when tapping it opens a collection (album, playlist, mix).
+    let browseID: String?
+
+    var remote: RemoteTrack? {
+        guard let videoID else { return nil }
+        return RemoteTrack(
+            id: videoID,
+            title: title,
+            artist: subtitle,
+            album: "",
+            duration: 0,
+            artworkURL: artworkURL
+        )
+    }
+}
+
+/// One row on Home.
+struct HomeShelf: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let items: [HomeItem]
+}
+
+/// YouTube Music's own home feed, reduced to what this app draws.
+///
+/// The response is walked rather than addressed by path, for the same reason the
+/// search parser is: the nesting differs per shelf type and changes without
+/// notice. Every shelf type the feed uses — carousel, card, grid — ends up as a
+/// `HomeShelf` with rows of `HomeItem`, and the ones that cannot be reduced are
+/// dropped rather than guessed at.
+enum YTMusicHome {
+    /// The front page.
+    static func feed() async throws -> [HomeShelf] {
+        let json = try await browse("FEmusic_home")
+        return parseShelves(in: json)
+    }
+
+    /// A collection behind a card: album, playlist, mix.
+    static func collection(browseID: String) async throws -> [RemoteTrack] {
+        let json = try await browse(browseID)
+        return InnerTube.parseTrackRenders(in: json)
+    }
+
+    /// The moods and activities behind the chips row.
+    static func moods() async throws -> [HomeItem] {
+        let json = try await browse("FEmusic_moods_and_genres")
+        var found: [HomeItem] = []
+        var seen = Set<String>()
+        collectMoodTiles(in: json, into: &found, seen: &seen)
+        return found
+    }
+
+    // MARK: - Requests
+
+    private static func browse(_ browseID: String) async throws -> [String: Any] {
+        var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/browse?key=\(InnerTube.apiKey)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        request.timeoutInterval = 15
+
+        let body: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": InnerTube.clientVersion,
+                    "hl": "en",
+                    "gl": "US",
+                ],
+            ],
+            "browseId": browseID,
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw InnerTubeError.http((response as? HTTPURLResponse)?.statusCode ?? -1)
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw InnerTubeError.malformed
+        }
+        return json
+    }
+
+    // MARK: - Parsing (pure, and tested)
+
+    /// Every shelf the answer contains, in the order it appears.
+    static func parseShelves(in json: [String: Any]) -> [HomeShelf] {
+        var shelves: [HomeShelf] = []
+        var seenTitles = Set<String>()
+
+        func walk(_ node: Any) {
+            if let dictionary = node as? [String: Any] {
+                if let carousel = dictionary["musicCarouselShelfRenderer"] as? [String: Any] {
+                    if let shelf = shelf(from: carousel), !seenTitles.contains(shelf.title.lowercased()) {
+                        seenTitles.insert(shelf.title.lowercased())
+                        shelves.append(shelf)
+                    }
+                }
+                for value in dictionary.values { walk(value) }
+            } else if let array = node as? [Any] {
+                for value in array { walk(value) }
+            }
+        }
+        walk(json)
+        return shelves
+    }
+
+    static func shelf(from carousel: [String: Any]) -> HomeShelf? {
+        guard let title = headerTitle(in: carousel), !title.isEmpty else { return nil }
+        guard let contents = carousel["contents"] as? [Any] else { return nil }
+
+        var items: [HomeItem] = []
+        var seen = Set<String>()
+        for entry in contents {
+            guard let item = item(from: entry), !seen.contains(item.id) else { continue }
+            seen.insert(item.id)
+            items.append(item)
+        }
+        guard !items.isEmpty else { return nil }
+        return HomeShelf(id: title.lowercased(), title: title, items: items)
+    }
+
+    private static func headerTitle(in carousel: [String: Any]) -> String? {
+        guard let header = carousel["header"] as? [String: Any],
+              let basic = header["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any]
+        else { return nil }
+        return text(of: basic["title"])
+    }
+
+    /// Two shapes carry a card: `musicTwoRowItemRenderer` for albums, playlists
+    /// and mixes, `musicResponsiveListItemRenderer` for songs.
+    static func item(from entry: Any) -> HomeItem? {
+        guard let dictionary = entry as? [String: Any] else { return nil }
+        if let render = dictionary["musicTwoRowItemRenderer"] as? [String: Any] {
+            return twoRowItem(from: render)
+        }
+        if let render = dictionary["musicResponsiveListItemRenderer"] as? [String: Any] {
+            guard let track = InnerTube.track(from: render) else { return nil }
+            return HomeItem(
+                id: track.id,
+                title: track.title,
+                subtitle: track.artist,
+                artworkURL: track.artworkURL,
+                videoID: track.id,
+                browseID: nil
+            )
+        }
+        return nil
+    }
+
+    static func twoRowItem(from render: [String: Any]) -> HomeItem? {
+        guard let title = text(of: render["title"]), !title.isEmpty else { return nil }
+
+        // The subtitle is a list of runs with separators; the first real run is
+        // the artist or the shelf that made the card.
+        var subtitle = ""
+        if let runs = (render["subtitle"] as? [String: Any])?["runs"] as? [[String: Any]] {
+            subtitle = runs
+                .compactMap { $0["text"] as? String }
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty && $0 != "•" && $0 != "·" } ?? ""
+        }
+
+        var videoID: String?
+        var browseID: String?
+        walkEndpoints(render) { endpoint in
+            if videoID == nil, let id = endpoint["videoId"] as? String, !id.isEmpty { videoID = id }
+            if browseID == nil, let id = endpoint["browseId"] as? String, !id.isEmpty { browseID = id }
+        }
+        let id = browseID ?? videoID
+        guard let id else { return nil }
+
+        return HomeItem(
+            id: id,
+            title: title,
+            subtitle: subtitle,
+            artworkURL: thumbnail(in: render),
+            videoID: videoID,
+            browseID: browseID
+        )
+    }
+
+    private static func collectMoodTiles(in node: Any, into found: inout [HomeItem], seen: inout Set<String>) {
+        if let dictionary = node as? [String: Any] {
+            if let tile = dictionary["musicNavigationButtonRenderer"] as? [String: Any],
+               let label = text(of: tile["buttonText"]),
+               let browseID = (tile["clickCommand"] as? [String: Any])?["browseEndpoint"] as? [String: Any] {
+                let id = browseID["browseId"] as? String ?? ""
+                if !label.isEmpty, !id.isEmpty, !seen.contains(label) {
+                    seen.insert(label)
+                    found.append(HomeItem(id: id, title: label, subtitle: "", artworkURL: nil, videoID: nil, browseID: id))
+                }
+            }
+            for value in dictionary.values { collectMoodTiles(in: value, into: &found, seen: &seen) }
+        } else if let array = node as? [Any] {
+            for value in array { collectMoodTiles(in: value, into: &found, seen: &seen) }
+        }
+    }
+
+    static func text(of node: Any?) -> String? {
+        guard let dictionary = node as? [String: Any] else { return nil }
+        if let simple = dictionary["simpleText"] as? String, !simple.isEmpty { return simple }
+        if let runs = dictionary["runs"] as? [[String: Any]] {
+            let joined = runs.compactMap { $0["text"] as? String }.joined()
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return joined.isEmpty ? nil : joined
+        }
+        return nil
+    }
+
+    private static func walkEndpoints(_ node: Any, visit: ([String: Any]) -> Void) {
+        if let dictionary = node as? [String: Any] {
+            if let watch = dictionary["watchEndpoint"] as? [String: Any] { visit(watch) }
+            if let browse = dictionary["browseEndpoint"] as? [String: Any] { visit(browse) }
+            for value in dictionary.values { walkEndpoints(value, visit: visit) }
+        } else if let array = node as? [Any] {
+            for value in array { walkEndpoints(value, visit: visit) }
+        }
+    }
+
+    private static func thumbnail(in render: [String: Any]) -> URL? {
+        var best: (width: Int, url: String)?
+        func walk(_ node: Any) {
+            if let dictionary = node as? [String: Any] {
+                if let urlString = dictionary["url"] as? String,
+                   urlString.contains("googleusercontent") || urlString.contains("ggpht") {
+                    let width = (dictionary["width"] as? Int) ?? 0
+                    if best == nil || width > (best?.width ?? -1) { best = (width, urlString) }
+                }
+                for value in dictionary.values { walk(value) }
+            } else if let array = node as? [Any] {
+                for value in array { walk(value) }
+            }
+        }
+        walk(render)
+        guard let urlString = best?.url else { return nil }
+        return URL(string: urlString)
+    }
+}

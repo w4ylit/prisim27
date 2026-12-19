@@ -129,6 +129,42 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Home, in BitChord's shape
+
+The home page is now YouTube Music's, with the local library kept underneath rather
+than replaced. Structure, top to bottom — the same order as theirs:
+
+| piece | source | state |
+|---|---|---|
+| **Chips** | `FEmusic_moods_and_genres` | covers the row; each chip opens its own collection |
+| **Shelves** | `FEmusic_home` | carousels in feed order, each a row of cards |
+| **Pinned / Recently played / Albums** | the local library | unchanged, and the only thing an offline launch sees |
+
+`YTMusicHome.parseShelves` walks the answer recursively and reduces **every** shelf
+type to one row of cards (`musicTwoRowItemRenderer` for albums, playlists and
+radios; `musicResponsiveListItemRenderer` for songs). A card with a `browseId`
+opens; a card with a `videoId` plays. Untitled carousels are dropped, repeated
+titles are kept once, and the largest thumbnail wins — all pinned by
+`Prism/Tests/YTMusicHomeTests.swift` against a fixture that was parsed and checked,
+not just brace-counted.
+
+**The wiring is the interesting part.** A card that opens leads to
+`CollectionScreen`, which lists a collection as rows. Pressing play there calls
+`RemoteAutoplay.play(_:startingAt:)`: it builds a **pending placeholder for every
+row**, hands the whole list to the engine as the queue, and plays the tapped one.
+The engine resolves each name as it reaches it, one fetch ahead, so a forty-track
+playlist starts on the first tap and the rest arrive during playback. No new
+playback machinery — the pending-entry model from the previous tranche doing the
+work it was built for.
+
+Failure states are visible rather than empty: *Loading YouTube Music…* while the
+feed is in flight, and *Couldn't reach YouTube Music — tap to retry* when it is not.
+
+Known gaps, deliberate: no pull-to-refresh yet (the retry button is the manual
+path), no mood-chip *selected* state (a chip opens a screen instead of replacing the
+feed), and shelf continuation tokens are not followed, so a shelf shows what the
+first page holds.
+
 ## An offline app, and something for it to play
 
 Two halves, and the second is what makes the first real.

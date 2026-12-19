@@ -116,6 +116,7 @@ struct RemoteTrackRow: View {
 struct RemoteArtwork: View {
     let url: URL?
     var size: CGFloat = 44
+    var radius: CGFloat = 8
 
     var body: some View {
         Group {
@@ -137,7 +138,7 @@ struct RemoteArtwork: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 
     private var placeholder: some View {

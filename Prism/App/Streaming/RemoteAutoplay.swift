@@ -36,12 +36,8 @@ final class RemoteAutoplay: ObservableObject {
 
     private init() {}
 
-    /// Plays a remote track and fills the queue with what YouTube Music says is next.
-    func begin(_ remote: RemoteTrack, player: LocalPlayer) async {
-        seen = [remote.id]
-        named = [:]
-        let began = CACurrentMediaTime()
-
+    /// Installs the seam the engine calls when it reaches a pending entry.
+    private func installResolver(for player: LocalPlayer) {
         // The engine is not main-actor isolated and this class is, so the hop is
         // explicit rather than implied. Resolution is asynchronous anyway — the
         // engine answers by dispatching back to main.
@@ -50,6 +46,35 @@ final class RemoteAutoplay: ObservableObject {
                 RemoteAutoplay.shared.resolve(placeholder, completion: completion)
             }
         }
+    }
+
+    /// Plays a collection: the tapped row first, the rest as names the engine
+    /// resolves as it reaches them. A home card or a playlist hands over this way.
+    func play(_ remotes: [RemoteTrack], startingAt index: Int, player: LocalPlayer) async {
+        guard remotes.indices.contains(index) else { return }
+        installResolver(for: player)
+
+        let placeholders = remotes.map { StreamCache.shared.placeholder(for: $0) }
+        for (remote, placeholder) in zip(remotes, placeholders) {
+            named[placeholder.id] = remote
+            origin[placeholder.id] = remote
+            seen.insert(remote.id)
+        }
+        Trace.mark("remote.collection \(remotes.count) from \(index)")
+
+        let start = placeholders[index]
+        player.prepare(start)
+        player.play(start, in: placeholders)
+        await topUp(after: remotes[index], player: player)
+    }
+
+    /// Plays a remote track and fills the queue with what YouTube Music says is next.
+    func begin(_ remote: RemoteTrack, player: LocalPlayer) async {
+        seen = [remote.id]
+        named = [:]
+        let began = CACurrentMediaTime()
+
+        installResolver(for: player)
 
         guard let track = await StreamCache.shared.track(for: remote) else {
             player.abortPreparation(StreamCache.shared.lastError ?? "Could not load \(remote.title).")

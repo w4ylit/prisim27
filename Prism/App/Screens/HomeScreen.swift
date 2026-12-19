@@ -6,6 +6,8 @@ struct HomeScreen: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
+    @EnvironmentObject private var network: NetworkStatus
+    @StateObject private var feed = HomeFeed()
 
     private var pinned: TrackGroup? {
         guard let key = app.pinnedAlbumKey else { return nil }
@@ -86,6 +88,10 @@ struct HomeScreen: View {
                         )
                     }
 
+                    if network.isOnline {
+                        onlineHalf
+                    }
+
                     if let pinned {
                         SectionLabel(text: "Pinned")
                         NavigationLink(destination: AlbumDetailScreen(group: pinned)) {
@@ -133,6 +139,117 @@ struct HomeScreen: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+    }
+
+    // MARK: - The online half (YouTube Music's feed)
+
+    /// BitChord's home shape: chips across the top, then the feed's own shelves,
+    /// with the local library kept underneath rather than replaced.
+    @ViewBuilder
+    private var onlineHalf: some View {
+        if !feed.chips.isEmpty {
+            chipsRow
+        }
+
+        if let error = feed.error, feed.shelves.isEmpty {
+            Button {
+                feed.reload()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 11))
+                    Text("Couldn't reach YouTube Music — tap to retry")
+                        .font(Theme.body(12))
+                        .lineLimit(2)
+                }
+                .foregroundColor(Theme.textSecondary)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .panel(radius: Theme.corner)
+            }
+            .buttonStyle(.plain)
+        } else if feed.shelves.isEmpty, feed.isLoading {
+            HStack(spacing: 8) {
+                ProgressView().scaleEffect(0.7)
+                Text("Loading YouTube Music…")
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textTertiary)
+            }
+            .padding(.vertical, 6)
+        }
+
+        ForEach(feed.shelves) { shelf in
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel(text: shelf.title)
+                shelfRow(shelf)
+            }
+        }
+    }
+
+    private var chipsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(feed.chips) { chip in
+                    NavigationLink(destination: CollectionScreen(title: chip.title, browseID: chip.browseID ?? "")) {
+                        Text(chip.title.uppercased())
+                            .font(Theme.micro(10))
+                            .tracking(1.0)
+                            .foregroundColor(Theme.textSecondary)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
+                            .background(Theme.panel)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func shelfRow(_ shelf: HomeShelf) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 12) {
+                ForEach(shelf.items) { item in
+                    if let browseID = item.browseID, item.videoID == nil {
+                        NavigationLink(destination: CollectionScreen(title: item.title, browseID: browseID)) {
+                            card(item)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Button {
+                            play(item)
+                        } label: {
+                            card(item)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func card(_ item: HomeItem) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            RemoteArtwork(url: item.artworkURL, size: 104, radius: 8)
+            Text(item.title)
+                .font(Theme.body(12))
+                .foregroundColor(Theme.textPrimary)
+                .lineLimit(1)
+            Text(item.subtitle)
+                .font(Theme.micro(10))
+                .foregroundColor(Theme.textTertiary)
+                .lineLimit(1)
+        }
+        .frame(width: 104, alignment: .leading)
+    }
+
+    /// A song card starts playback through the same chain the search results use,
+    /// so the queue fills itself from YouTube Music's own up-next.
+    private func play(_ item: HomeItem) {
+        guard let remote = item.remote else { return }
+        player.prepare(StreamCache.shared.placeholder(for: remote))
+        app.showPlayer = true
+        Task { await RemoteAutoplay.shared.begin(remote, player: player) }
     }
 
     private func segmentOn(_ index: Int) -> Bool {
