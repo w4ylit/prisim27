@@ -16,15 +16,23 @@ import UIKit
 struct PullDownHandle: UIViewRepresentable {
     var onChanged: (CGFloat) -> Void = { _ in }
     var onEnded: (_ translation: CGFloat, _ velocity: CGFloat) -> Void = { _, _ in }
+    /// A tap is handled here too, by UIKit. Putting a SwiftUI `onTapGesture`
+    /// over this view — which is what the last build did — silently swallowed
+    /// every pan, because the tap layer sat on top and took the touch first.
+    var onTap: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
         view.backgroundColor = .clear
-        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handle(_:)))
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
         pan.maximumNumberOfTouches = 1
         view.addGestureRecognizer(pan)
+
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        tap.require(toFail: pan)
+        view.addGestureRecognizer(tap)
         return view
     }
 
@@ -37,7 +45,11 @@ struct PullDownHandle: UIViewRepresentable {
 
         init(_ parent: PullDownHandle) { self.parent = parent }
 
-        @objc func handle(_ pan: UIPanGestureRecognizer) {
+        @objc func handleTap(_ tap: UITapGestureRecognizer) {
+            parent.onTap()
+        }
+
+        @objc func handlePan(_ pan: UIPanGestureRecognizer) {
             let translation = pan.translation(in: pan.view)
             switch pan.state {
             case .changed:

@@ -46,32 +46,40 @@ private struct PlayerBody: View {
 
     @ViewBuilder
     private var content: some View {
+        GeometryReader { geo in
+        // The SE is 320 x 568. A 208pt cover plus the fixed rows is taller than
+        // the screen, which is why the footer went off the bottom. Everything
+        // below is derived from the height we actually have.
+        let compact = geo.size.height < 640
+        let artSize = min(geo.size.width - 96, compact ? geo.size.height * 0.30 : 208)
+        let sidePadding: CGFloat = compact ? 14 : 18
+
         ZStack {
             background
             if let track = player.current {
                 VStack(spacing: 0) {
                     grabBand
-                    Spacer(minLength: 2)
-                    artwork(track)
-                    Spacer(minLength: 6)
+                    Spacer(minLength: compact ? 4 : 2)
+                    artwork(track, size: artSize)
+                    Spacer(minLength: compact ? 8 : 6)
                     titles(track)
-                        .padding(.top, 12)
+                        .padding(.top, compact ? 8 : 12)
                     scrubber
-                        .padding(.top, 10)
+                        .padding(.top, compact ? 7 : 10)
                     transport
-                        .padding(.top, 6)
+                        .padding(.top, compact ? 2 : 6)
                     keys
-                        .padding(.top, 10)
+                        .padding(.top, compact ? 4 : 10)
                     if let error = player.lastError {
                         Text(error)
                             .font(Theme.mono(8))
                             .foregroundColor(Theme.accent.opacity(0.9))
-                            .lineLimit(1)
-                            .padding(.top, 6)
+                            .lineLimit(compact ? 2 : 1)
+                            .padding(.top, compact ? 3 : 6)
                     }
-                    Spacer(minLength: 6)
+                    Spacer(minLength: compact ? 4 : 6)
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, sidePadding)
                 .padding(.bottom, 8)
                 .offset(y: drag)
             } else {
@@ -90,6 +98,7 @@ private struct PlayerBody: View {
                     .transition(.move(edge: .trailing))
                     .zIndex(3)
             }
+        }
         }
     }
 
@@ -259,16 +268,14 @@ private struct PlayerBody: View {
                     // A flick counts even when the finger barely moved: 0.12 s of
                     // travel in the direction it was already going.
                     let travel = translation + velocity * 0.12
-                    if travel > 110 {
+                    if travel > 90 {
                         close()
                     } else {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { drag = 0 }
                     }
-                }
+                },
+                onTap: { close() }
             )
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { close() }
             Capsule()
                 .fill(Color.white.opacity(0.45))
                 .frame(width: 34, height: 4)
@@ -278,8 +285,8 @@ private struct PlayerBody: View {
         .frame(height: 26)
     }
 
-    private func artwork(_ track: Track) -> some View {
-        ArtworkView(image: track.artwork, size: 208, radius: 12)
+    private func artwork(_ track: Track, size: CGFloat) -> some View {
+        ArtworkView(image: track.artwork, size: size, radius: 12)
             .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
             .scaleEffect(player.isPlaying ? 1 : 0.95)
             .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)

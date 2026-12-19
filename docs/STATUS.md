@@ -83,6 +83,27 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Swipe dead, footer off-screen, and Opus confirmed
+
+**The swipe never reached UIKit.** The last build had a SwiftUI
+`onTapGesture` layer sitting *on top of* `PullDownHandle`; SwiftUI took the
+touch first, so the pan recogniser under it never saw a drag. Tap worked and
+swipe did not, exactly as reported. Both gestures now live in the same UIKit
+view: a pan and a tap, with the tap required to wait for the pan to fail.
+
+**The player was taller than the phone.** A fixed 208pt cover plus the fixed
+rows does not fit 320 x 568, which is why the bottom row went off the screen.
+The body is measured now and everything derives from it: cover height is 30% of
+the available height when it is under 640pt, side padding and the gaps between
+rows tighten with it. Same layout on a 6.1", its own numbers on the SE.
+
+**Opus is confirmed**, with the AudioFile layer's own code (`'wht?'`,
+2003334207) — it does not know the file, because AVFoundation has no Opus
+decoder. `MP4Probe` names it, and that is as far as reporting can go: playing it
+needs a decoder, and iOS ships none. The honest options are to vendor libopus
+(Xiph, BSD) plus a small Opus-in-MP4 demuxer, or to convert the files outside
+the app. Not guessed at in this tranche.
+
 ## The reports are watchdog kills, not crashes
 
 Renamed the two uploads to `.ips` and read them. Both are **`0x8badf00d`**:
