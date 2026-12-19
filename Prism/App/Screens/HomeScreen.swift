@@ -139,6 +139,14 @@ struct HomeScreen: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+        // Without this the feed is never asked for, and Home shows only its
+        // local shelves — which is exactly what "no cards" looked like.
+        .onAppear {
+            if network.isOnline { feed.loadIfNeeded() }
+        }
+        .onChange(of: network.isOnline) { online in
+            if online { feed.loadIfNeeded() }
+        }
     }
 
     // MARK: - The online half (YouTube Music's feed)
@@ -159,6 +167,23 @@ struct HomeScreen: View {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.system(size: 11))
                     Text("Couldn't reach YouTube Music — tap to retry")
+                        .font(Theme.body(12))
+                        .lineLimit(2)
+                }
+                .foregroundColor(Theme.textSecondary)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .panel(radius: Theme.corner)
+            }
+            .buttonStyle(.plain)
+        } else if feed.shelves.isEmpty, !feed.isLoading, feed.error == nil {
+            Button {
+                feed.reload()
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 11))
+                    Text("YouTube Music sent no shelves — tap to retry")
                         .font(Theme.body(12))
                         .lineLimit(2)
                 }

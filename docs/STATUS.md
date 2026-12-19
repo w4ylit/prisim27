@@ -129,6 +129,27 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The feed was never asked for
+
+A third silent no-match, and the worst of the three: the edit that wired
+`.onAppear { feed.loadIfNeeded() }` did not apply, so **nothing ever requested
+YouTube Music's home feed**. The page compiled, showed its local shelves, and would
+have looked exactly like "no cards" in a perfect build. The bug had nothing to do
+with the API or the parsing.
+
+Three fixes, in order of how much they matter:
+
+1. `tools/swift_patch.py` — `replace()` raises when a replacement does not match
+   exactly the expected number of times, instead of returning the text unchanged.
+   Every scripted edit to this repo goes through it from now on. `require()` does the
+   same for the things an edit must not lose.
+2. A symbol pass over the home tranche (state, chips row, shelf row, card, download
+   row, resolver seam, collection playback, artwork radius, offline routing) so the
+   pieces are checked by **definition**, not by call site.
+3. The empty-but-successful answer now says so: *"YouTube Music sent no shelves —
+   tap to retry"* rather than an empty page that could mean anything. Three states
+   that used to be one: loading, refused, and returned-nothing.
+
 ## A silent no-op cost a build
 
 `AlbumDetailScreen` called `downloadRow` before the build, and `downloadRow` did not
