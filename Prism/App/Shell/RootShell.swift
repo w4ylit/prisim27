@@ -31,11 +31,19 @@ struct RootShell: View {
             .padding(.bottom, 4)
             .animation(.spring(response: 0.32, dampingFraction: 0.9), value: player.current?.id)
 
-            if app.showPlayer {
+            // The player is mounted once and never removed. Closing it used to
+            // unmount a view that owns the very DragGesture being used, which
+            // is a hard crash on iOS 15 — and no amount of deferring the state
+            // change fixed it, because the unmount itself was the problem.
+            // Instead it parks off-screen and stops taking touches.
+            GeometryReader { geo in
                 NowPlayingView()
-                    .transition(.move(edge: .bottom))
-                    .zIndex(2)
+                    .offset(y: app.showPlayer ? 0 : geo.size.height)
+                    .allowsHitTesting(app.showPlayer)
+                    .accessibilityHidden(!app.showPlayer)
             }
+            .zIndex(2)
+            .ignoresSafeArea()
         }
         .animation(.spring(response: 0.34, dampingFraction: 0.92), value: app.showPlayer)
         .onChange(of: player.current?.id) { _ in

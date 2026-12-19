@@ -83,6 +83,49 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Device feedback, build 3 — catalogue, crash, lyrics
+
+Working now: JioSaavn playback, FLAC metadata, scrubbing. Still broken: m4a
+playback, and the player still crashed when pulled down.
+
+### The close crash, taken seriously
+
+My previous fix deferred the state change and animated the card away — and it
+still crashed, because **the unmount itself was the problem**, not the timing.
+A view that owns the live `DragGesture` cannot be destroyed while the system is
+still finishing that gesture on iOS 15.
+
+So the player is **never unmounted**. `RootShell` mounts it once, parks it
+off-screen with an offset, and disables hit testing while closed. There is no
+code path left that removes it during a gesture. If it still crashes after this,
+the cause is not the unmount and the crash log will name it.
+
+### Search is YouTube Music again
+
+The catalogue is `InnerTube` (YouTube Music) — correct titles, artists, albums
+and artwork. Playback is a separate step: `SourceMatcher` scores a JioSaavn
+candidate on title, artist and duration, and refuses anything under 0.55 rather
+than playing the wrong song. A duration that disagrees by more than 40 s counts
+against a match, because that is a different edit, not a different encoding.
+
+### Lyrics from the network
+
+`RemoteLyrics` asks LRCLIB — exact `get` (artist + title + duration), then fuzzy
+`search`, preferring the hit closest in length to the audio actually playing.
+Only line-synced results are accepted: unsynced text cannot follow the audio and
+would sit still and look broken. LRCLIB is what both BitChord and Crest lean on.
+
+Standing per-feature-switch rule honoured: **Settings → Online lyrics**.
+
+### Still open
+
+- **m4a playback.** Needs the Diagnostics text from the device (Settings →
+  Diagnostics shows `player.lastError`). A `.m4a` container can hold Opus, which
+  AVFoundation cannot decode at all — if the Library's tech line says "Opus" for
+  those files, that is the whole answer and FFmpeg is the fix.
+- Crest IPA analysis: release assets are unreachable from this sandbox and the
+  uploader rejects `.ipa`/`.zip`. Renaming to `.txt` should pass.
+
 ## Build log 10 — three words
 
 `build_unsigned_app.log (1)`: **three errors**, all the same shape —

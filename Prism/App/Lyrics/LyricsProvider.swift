@@ -6,6 +6,7 @@ struct LyricsDocument {
     enum Source: String {
         case sidecar = "LRC file"
         case embedded = "Embedded"
+        case remote = "LRCLIB"
     }
 
     let lines: [LyricLine]
@@ -14,9 +15,9 @@ struct LyricsDocument {
     var isSynced: Bool { lines.contains { $0.isTimed } }
 }
 
-/// Loads lyrics for a local file. Standing rule: embedded metadata first, then
-/// a sidecar `.lrc` beside the track — no provider chain, no word-level data.
-/// The network fallback (LRCLIB) arrives with the streaming foundation.
+/// Loads lyrics for a local file: embedded metadata first, then a sidecar
+/// `.lrc` beside the track. When both miss and the owner allows it, the player
+/// asks `RemoteLyrics` (LRCLIB) on the network. Line-synced only, always.
 enum LyricsProvider {
 
     static func load(for track: Track) -> LyricsDocument? {

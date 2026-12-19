@@ -179,6 +179,7 @@ struct SearchScreen: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(cache.isBusy(remote.id))
+                    .opacity(cache.isBusy(remote.id) ? 0.6 : 1)
                 }
                 if let error = cache.lastError {
                     Text(error)
@@ -186,7 +187,7 @@ struct SearchScreen: View {
                         .foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Downloaded on first play, then it is yours offline.")
+                Text("Catalogue from YouTube Music · audio matched and downloaded on first play")
                     .font(Theme.mono(9))
                     .foregroundColor(Theme.textTertiary)
                     .padding(.top, 2)
@@ -202,9 +203,9 @@ struct SearchScreen: View {
         }
     }
 
-    private func play(_ song: SaavnSong) {
+    private func play(_ remote: RemoteTrack) {
         Task {
-            guard let track = await cache.track(for: song) else { return }
+            guard let track = await cache.track(for: remote) else { return }
             player.play(track, in: [track])
         }
     }

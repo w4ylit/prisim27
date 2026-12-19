@@ -15,7 +15,7 @@ final class StreamingSearch: ObservableObject {
     }
 
     @Published private(set) var state: State = .idle
-    @Published private(set) var results: [SaavnSong] = []
+    @Published private(set) var results: [RemoteTrack] = []
 
     private var task: Task<Void, Never>?
     private var lastQuery = ""
@@ -42,10 +42,9 @@ final class StreamingSearch: ObservableObject {
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
             do {
-                // JioSaavn first because it hands out a directly playable URL.
-                // InnerTube (YouTube Music) stays for the catalogue work that
-                // needs cipher + PO token; see docs/STREAMING.md.
-                let found = try await JioSaavn.search(trimmed)
+                // The catalogue is YouTube Music: that is what the owner wants
+                // to browse. Playback is a separate step — see SourceMatcher.
+                let found = try await InnerTube.search(trimmed)
                 guard !Task.isCancelled else { return }
                 self?.results = found
                 self?.state = .loaded
@@ -66,42 +65,50 @@ final class StreamingSearch: ObservableObject {
     }
 }
 
-/// A remote result row. Deliberately the same shape as `TrackRow` so the list
-/// does not jump when the catalogue section appears under the local one.
+/// A catalogue row. Source-agnostic on purpose: YouTube supplies the catalogue,
+/// another source supplies the audio, and the row should look identical either
+/// way.
 struct RemoteTrackRow: View {
-    let track: SaavnSong
+    let title: String
+    let subtitle: String
+    let duration: TimeInterval
+    let artworkURL: URL?
     var isBusy = false
+    var note: String?
+
+    init(track: RemoteTrack, isBusy: Bool = false, note: String? = nil) {
+        title = track.title
+        subtitle = [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
+        duration = track.duration
+        artworkURL = track.artworkURL
+        self.isBusy = isBusy
+        self.note = note
+    }
 
     var body: some View {
         HStack(spacing: 12) {
-            RemoteArtwork(url: track.artworkURL, size: 44)
+            RemoteArtwork(url: artworkURL, size: 44)
             VStack(alignment: .leading, spacing: 3) {
-                Text(track.title)
+                Text(title)
                     .font(Theme.title(15))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
-                Text(subtitle)
+                Text(note ?? subtitle)
                     .font(Theme.body(12))
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(note == nil ? Theme.textSecondary : Theme.accent)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
             if isBusy {
                 ProgressView().scaleEffect(0.7)
-            } else if track.duration > 0 {
-                Text(Fmt.time(track.duration))
+            } else if duration > 0 {
+                Text(Fmt.time(duration))
                     .font(Theme.mono(10))
                     .foregroundColor(Theme.textTertiary)
             }
         }
         .padding(.vertical, 5)
         .contentShape(Rectangle())
-    }
-
-    private var subtitle: String {
-        [track.artist, track.album]
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
     }
 }
 

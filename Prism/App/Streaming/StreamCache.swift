@@ -26,6 +26,17 @@ final class StreamCache: ObservableObject {
 
     func isBusy(_ id: String) -> Bool { busyIDs.contains(id) }
 
+    /// A YouTube Music row: find playable audio for it, then treat it as any
+    /// other track. Returns nil with `lastError` set when nothing matches well
+    /// enough to play.
+    func track(for remote: RemoteTrack) async -> Track? {
+        guard let song = await SourceMatcher.bestMatch(for: remote) else {
+            lastError = "No playable source for \u{201C}\(remote.title)\u{201D}"
+            return nil
+        }
+        return await track(for: song)
+    }
+
     /// Downloads (once) and returns a `Track` ready for the player.
     func track(for song: SaavnSong) async -> Track? {
         guard !busyIDs.contains(song.id) else { return nil }

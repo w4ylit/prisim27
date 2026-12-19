@@ -43,6 +43,15 @@ final class LocalPlayer: ObservableObject {
     }
     @Published var repeatMode: RepeatMode = .off
     @Published var equalizerPresetID = "flat" { didSet { applyEqualizer() } }
+    /// Whether a track with no embedded or sidecar lyrics may ask LRCLIB.
+    @Published var onlineLyricsEnabled: Bool = true {
+        didSet {
+            defaults.set(onlineLyricsEnabled, forKey: Keys.onlineLyrics)
+            if onlineLyricsEnabled, lyrics == nil, let track = current {
+                loadLyrics(for: track)
+            }
+        }
+    }
 
     /// Why the last load failed, if it did. Shown in the player and Settings:
     /// a silent failure is the worst thing a player can do.
@@ -76,6 +85,7 @@ final class LocalPlayer: ObservableObject {
         static let lastTrack = "prism.player.lastTrackID"
         static let lastTime = "prism.player.lastTime"
         static let volumeNote = "prism.player.unused"
+        static let onlineLyrics = "prism.player.onlineLyrics"
     }
 
     var progress: Double {
@@ -98,6 +108,7 @@ final class LocalPlayer: ObservableObject {
     }
 
     init() {
+        onlineLyricsEnabled = defaults.object(forKey: Keys.onlineLyrics) as? Bool ?? true
         fallback.onFinish = { [weak self] in
             guard let self else { return }
             self.segmentFinished(segmentIndex: self.queueIndex)
@@ -480,11 +491,22 @@ final class LocalPlayer: ObservableObject {
     private func loadLyrics(for track: Track) {
         lyrics = nil
         lyricsRequestID = track.id
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let document = LyricsProvider.load(for: track)
-            DispatchQueue.main.async {
+        let wantsRemote = onlineLyricsEnabled
+        Task.detached(priority: .utility) { [weak self] in
+            // Filesystem first: it is instant and it is the owner's own data.
+            var document = LyricsProvider.load(for: track)
+            if document == nil, wantsRemote {
+                document = await RemoteLyrics.fetch(
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    duration: track.duration
+                )
+            }
+            let resolved = document
+            await MainActor.run {
                 guard let self, self.lyricsRequestID == track.id else { return }
-                self.lyrics = document
+                self.lyrics = resolved
             }
         }
     }

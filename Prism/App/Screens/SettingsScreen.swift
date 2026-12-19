@@ -40,6 +40,15 @@ struct SettingsScreen: View {
                             .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
                         }
                         Divider().background(Theme.edge)
+                        row(title: "Online lyrics", detail: "LRCLIB") {
+                            Toggle("", isOn: Binding(
+                                get: { player.onlineLyricsEnabled },
+                                set: { player.onlineLyricsEnabled = $0 }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                        }
+                        Divider().background(Theme.edge)
                         row(title: "Repeat", detail: player.repeatMode.rawValue.capitalized) {
                             Menu {
                                 ForEach(repeatModes, id: \.rawValue) { mode in

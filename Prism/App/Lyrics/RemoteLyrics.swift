@@ -1,0 +1,120 @@
+import Foundation
+
+/// Lyrics from the network, for tracks the filesystem cannot answer for.
+///
+/// LRCLIB first: free, no key, community-run, and it returns `[mm:ss.xx]` lines
+/// — exactly the format `LyricParser` already reads. Both BitChord and Crest
+/// lean on it for the same reason.
+///
+/// The order matters: an exact `get` keyed on artist + title + duration, then a
+/// fuzzy `search`, because catalogue titles carry "(From ...)" and
+/// "| Official Video" noise the exact endpoint will never match.
+enum RemoteLyrics {
+    /// LRCLIB asks callers to identify themselves.
+    private static let userAgent = "Prism/1.0 (personal use; github.com/w4ylit/prisim27)"
+    private static let base = "https://lrclib.net/api"
+    private static let deadline: TimeInterval = 12
+
+    static func fetch(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsDocument? {
+        let cleanTitle = clean(title)
+        let cleanArtist = clean(artist)
+        guard !cleanTitle.isEmpty else { return nil }
+        let seconds = Int(duration.rounded())
+
+        if let body = await get(exactURL(title: cleanTitle, artist: cleanArtist, seconds: seconds)),
+           let text = syncedLyrics(inExact: body),
+           let document = makeDocument(text) {
+            return document
+        }
+        if let body = await get(searchURL(title: cleanTitle, artist: cleanArtist)),
+           let text = bestSearchHit(in: body, seconds: seconds),
+           let document = makeDocument(text) {
+            return document
+        }
+        return nil
+    }
+
+    // MARK: - Requests
+
+    private static func exactURL(title: String, artist: String, seconds: Int) -> URL? {
+        var components = URLComponents(string: base + "/get")
+        components?.queryItems = [
+            URLQueryItem(name: "track_name", value: title),
+            URLQueryItem(name: "artist_name", value: artist),
+            URLQueryItem(name: "duration", value: String(seconds)),
+        ]
+        return components?.url
+    }
+
+    private static func searchURL(title: String, artist: String) -> URL? {
+        var components = URLComponents(string: base + "/search")
+        components?.queryItems = [
+            URLQueryItem(name: "track_name", value: title),
+            URLQueryItem(name: "artist_name", value: artist),
+        ]
+        return components?.url
+    }
+
+    private static func get(_ url: URL?) async -> Data? {
+        guard let url else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = deadline
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+        guard status == 200 else { return nil }
+        return data
+    }
+
+    // MARK: - Parsing
+
+    static func syncedLyrics(inExact body: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+        return nonEmpty(object["syncedLyrics"] as? String)
+    }
+
+    /// Picks the hit whose length is closest to the audio we are playing: the
+    /// same song in a different edit would drift out of sync within a verse.
+    static func bestSearchHit(in body: Data, seconds: Int) -> String? {
+        guard let hits = try? JSONSerialization.jsonObject(with: body) as? [[String: Any]] else { return nil }
+        let usable = hits.compactMap { hit -> (text: String, delta: Int)? in
+            guard let text = nonEmpty(hit["syncedLyrics"] as? String) else { return nil }
+            let length = (hit["duration"] as? Double) ?? Double(hit["duration"] as? Int ?? 0)
+            return (text, abs(Int(length.rounded()) - seconds))
+        }
+        return usable.min { $0.delta < $1.delta }?.text
+    }
+
+    private static func nonEmpty(_ text: String?) -> String? {
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    private static func makeDocument(_ text: String) -> LyricsDocument? {
+        let lines = LyricParser.parseLRC(text)
+        guard !lines.isEmpty else { return nil }
+        // Only line-synced text is worth showing: unsynced lyrics cannot follow
+        // the audio, and the panel would sit still and look broken.
+        guard lines.contains(where: { $0.isTimed }) else { return nil }
+        return LyricsDocument(lines: lines, source: .remote)
+    }
+
+    /// Strips the bracketed qualifiers and the marketing words a catalogue
+    /// title picks up, so the exact endpoint has a chance.
+    static func clean(_ text: String) -> String {
+        var result = text
+        while let open = result.firstIndex(of: "("), let close = result[open...].firstIndex(of: ")") {
+            result.removeSubrange(open...close)
+        }
+        while let open = result.firstIndex(of: "["), let close = result[open...].firstIndex(of: "]") {
+            result.removeSubrange(open...close)
+        }
+        for word in ["official video", "official audio", "lyric video", "lyrics", "remastered", "hd", "hq"] {
+            result = result.replacingOccurrences(of: word, with: "", options: .caseInsensitive)
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

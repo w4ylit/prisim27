@@ -431,18 +431,16 @@ private struct PlayerBody: View {
 
     /// Dismissal is deferred by one runloop turn. Removing the view that owns
     /// the gesture inside the gesture's own callback is a crash on iOS 15.
-    /// Closing never removes this view while a gesture is live. The player
-    /// slides down first and is only unmounted once the animation is over.
+    /// The card slides away because RootShell offsets it; nothing is unmounted.
+    /// Deferred one runloop turn so the state change never lands inside the
+    /// gesture's own callback.
     private func close() {
         guard !isClosing else { return }
         isClosing = true
         route = nil
-        withAnimation(.easeIn(duration: 0.22)) {
-            drag = UIScreen.main.bounds.height
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+        drag = 0
+        DispatchQueue.main.async {
             app.showPlayer = false
-            drag = 0
             isClosing = false
         }
     }
