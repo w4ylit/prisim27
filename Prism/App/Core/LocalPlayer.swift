@@ -384,11 +384,19 @@ final class LocalPlayer: ObservableObject {
         audioFile = nil
         lastError = nil
 
-        guard let file = try? AVAudioFile(forReading: track.url) else {
+        guard let file = try? AVAudioFile(forReading: OpusMP4.playableURL(for: track.url)) else {
+            // Opus in an MP4 is the one container the system cannot open at all.
+            // Decode it once, then come back and play the result.
+            if beginOpusConversion(track: track) { return }
             startFallback(track: track, at: time, autoplay: autoplay, reason: Self.openFailureReason(for: track.url))
             return
         }
         audioFile = file
+        // A converted Opus file had no duration when it was scanned, because
+        // nothing could open it. The decoded file knows.
+        if duration <= 0 {
+            duration = Double(file.length) / max(1, file.processingFormat.sampleRate)
+        }
 
         let format = file.processingFormat
         engine.disconnectNodeOutput(node)
@@ -420,6 +428,40 @@ final class LocalPlayer: ObservableObject {
         } catch {
             startFallback(track: track, at: time, autoplay: autoplay, reason: error.localizedDescription)
         }
+    }
+
+    /// Opus in an MP4: decode the whole file to PCM once, in the background,
+    /// then load it again. Returns true when a conversion was started, which
+    /// tells the caller not to fall back to `AVAudioPlayer` — it would fail for
+    /// the same reason.
+    private var conversionsInFlight: Set<String> = []
+
+    private func beginOpusConversion(track: Track) -> Bool {
+        guard MP4Probe.read(contentsOf: track.url)?.codecs.contains("Opus") == true else { return false }
+        guard !conversionsInFlight.contains(track.id) else { return true }
+        conversionsInFlight.insert(track.id)
+        lastError = "Opus audio — converting once, then it plays."
+        Trace.mark("opus.convert.begin")
+
+        let position = currentTime
+        let wasPlaying = isPlaying
+
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let outcome = Result { try OpusMP4.convert(url: track.url) }
+            await MainActor.run {
+                guard let self else { return }
+                self.conversionsInFlight.remove(track.id)
+                switch outcome {
+                case .success:
+                    self.lastError = nil
+                    guard self.current?.id == track.id else { return }
+                    self.loadCurrent(from: position, autoplay: wasPlaying)
+                case .failure:
+                    self.lastError = "Opus conversion failed — the file may be damaged."
+                }
+            }
+        }
+        return true
     }
 
     /// AVFoundation's own message is "the operation could not be completed".
@@ -488,7 +530,7 @@ final class LocalPlayer: ObservableObject {
     private func scheduleUpcoming(after index: Int) {
         let nextIndex = index + 1
         guard queue.indices.contains(nextIndex) else { return }
-        guard let file = try? AVAudioFile(forReading: queue[nextIndex].url) else { return }
+        guard let file = try? AVAudioFile(forReading: OpusMP4.playableURL(for: queue[nextIndex].url)) else { return }
         let format = file.processingFormat
         guard format.sampleRate == audioFile?.processingFormat.sampleRate else { return }
         node.scheduleFile(file, at: nil, completionHandler: nil)
@@ -522,7 +564,7 @@ final class LocalPlayer: ObservableObject {
             duration = queue[nextIndex].duration
             currentTime = 0
             palette = queue[nextIndex].artwork?.prismDominantColors() ?? Self.fallbackPalette
-            if let file = try? AVAudioFile(forReading: queue[nextIndex].url) {
+            if let file = try? AVAudioFile(forReading: OpusMP4.playableURL(for: queue[nextIndex].url)) {
                 audioFile = file
             }
             loadLyrics(for: queue[nextIndex])

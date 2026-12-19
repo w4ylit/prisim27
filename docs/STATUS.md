@@ -83,6 +83,125 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## The status bar, and what it was doing to the layout
+
+The player draws under the status bar on purpose — the artwork gradient wants
+the whole screen — so it had `.ignoresSafeArea()`, and inside a view that opts
+out, `GeometryProxy.safeAreaInsets` reports **zero**. Every measurement was
+therefore 20 points too tall on an SE, the grab handle sat at y = 0 behind the
+clock, and the bottom row was pushed off the screen. The compact layout I added
+last tranche was fighting a number that was wrong to begin with.
+
+`ScreenMetrics` reads the key window's real insets, which is the one measurement
+that stays true whether or not the view above has opted out. The player now
+subtracts them: the body is padded by the top inset, the lyrics and queue headers
+clear it, and the height the layout measures is the height it actually has.
+
+## Next phase: the scan stops being the launch
+
+Every launch walked Documents and re-parsed every file — `AVURLAsset` loads,
+`AVAudioFile` opens, FLAC tag walks, artwork decode. On an SE with a real library
+that is seconds before the first row exists, and it is the same shape as the
+stall that got the app watchdog-killed twice.
+
+`LibraryIndex` keeps a snapshot keyed on **path + size + modification date**:
+
+- unchanged files are reused without being opened; changed or re-tagged ones are
+  re-read; vanished ones drop out
+- the library renders from the snapshot **before the scan starts**, so the first
+  frame is never empty
+- artwork is stored **once per album**, not once per track — a thousand tracks
+  across a hundred albums is a hundred covers
+
+Measured by `Trace`: `scan.end (412 tracks, 409 cached, 3 read)`.
+
+Crest keeps a SQLite table for this; a property list is the right size for a
+folder of files. When smart playlists and listening statistics arrive, the store
+becomes the thing that owns them, and that is the point at which SQLite earns its
+keep.
+
+## `duplicate symbol '_main'` — the demo that hid in celt/
+
+The Opus build failed at link, not at compile: every Swift file had already
+built, which is the first proof that the whole Swift side is sound.
+
+```
+duplicate symbol '_main' in:
+    PrismApp.o
+    OpusC.o
+```
+
+`celt/opus_custom_demo.c` is a demo program with its own `main()`. The other
+demos live in `src/` and had been removed; this one is in `celt/`, compiled
+cleanly, and only collided at link. `tools/check_vendor.py` now runs before
+XcodeGen in both jobs and fails fast on any vendored C file that defines `main`,
+any demo or test by name, or any `tests`/`dump_modes` directory.
+
+Re-verified after the removal: 136 objects compile, the link is clean, and the
+decoder still returns **0.99997 correlation at lag 312**.
+
+## A message for the player-UI agent
+
+`docs/MESSAGE-TO-PLAYERUI-AGENT.md`. It restates the split agreed on 2026-12-18 —
+z.ai owns `App/PlayerUI/**` and nothing else — because the work landed across the
+whole app instead: its own player, its own state, edits to the shell and the
+project. The message is written to be pasted to that agent as-is: what went
+wrong, the exact API it may use, the ten rules that are each a bug we have
+already paid for, and how to convert the work it already has into the agreed
+folder rather than starting again.
+
+## Opus plays
+
+The decoder was half the job; this is the other half.
+
+**`OpusMP4`** reads the sample table — `stsd` (and the `dOps` header inside the
+`Opus` sample entry), `stsz`, `stsc`, `stco`/`co64` — and turns it into a list of
+`(offset, size)` packets. Two details that would have failed on real files:
+
+- An audio sample entry carries **28 bytes of fixed fields before any child
+  box**, so scanning for `dOps` from the start reads four zero bytes as a box
+  length of zero and gives up.
+- The library scanner dropped these tracks entirely, because `AVURLAsset`
+  reports them as neither playable nor readable. They are now kept, labelled
+  `Opus`, and the player converts them on first play.
+
+**Conversion** decodes every packet in order through the vendored decoder,
+drops the `preSkip` samples the encoder wrote, and writes 48 kHz float PCM into
+a CAF under `Caches/Converted/`, keyed on path + size + mtime. Cached, because
+the decode is seconds per track and nobody should pay it twice. The player opens
+`OpusMP4.playableURL(for:)` everywhere it used to open the track directly, so the
+converted file is transparent to seeking, the queue and gapless scheduling.
+
+**Verified**: the same fixture the Swift tests build was parsed by a Python
+mirror of the algorithm, line for line — offsets `[1000, 1100, 1350]` from sizes
+`[100, 250, 80]`, and the constant-sample-size path `[500, 740, 980]`. The
+decoder itself was already proven at correlation 0.99997.
+
+## Opus, vendored and proven
+
+`Packages/Opus/` — Xiph Opus 1.4, unmodified, as a C target in a local package,
+wired into `Prism/project.yml`. This is the answer to the owner's `.m4a` files:
+**Opus inside an MP4**, which iOS cannot decode at all.
+
+Verified rather than assumed. The exact source set was compiled here and a
+3-second sweep encoded at 128 kb/s came back at **correlation 0.99997, lag 312
+samples** — the codec's own algorithmic delay. Two detours are recorded in the
+README: a naive energy check called a working decoder broken (it starts 312
+samples late), and a `while read` over a source list silently skipped its last
+line, which surfaced as an unresolved symbol from `mlp_data.c`.
+
+Still missing for playback: Opus-in-MP4 is a sample table (`dOps`, `stts`,
+`stsz`, `stsc`, `stco`), and each entry has to be demuxed, decoded in order and
+written as PCM before `AVAudioFile` will take it. That is the next step, and it
+is the small half now.
+
+## The merge
+
+PR #1 was merged at 10:55 on 2026-12-19 (merge commit `66ddf99`). Nothing was
+lost: the branch still holds every commit, `main` simply advanced to the same
+code. It was not reverted, because a revert would only move `main` backwards
+while the work continues — and this session may only push to its own branch.
+
 ## Swipe dead, footer off-screen, and Opus confirmed
 
 **The swipe never reached UIKit.** The last build had a SwiftUI

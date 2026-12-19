@@ -50,8 +50,14 @@ private struct PlayerBody: View {
         // The SE is 320 x 568. A 208pt cover plus the fixed rows is taller than
         // the screen, which is why the footer went off the bottom. Everything
         // below is derived from the height we actually have.
-        let compact = geo.size.height < 640
-        let artSize = min(geo.size.width - 96, compact ? geo.size.height * 0.30 : 208)
+        // The player draws under the status bar, so its own measurement includes
+        // the space the system owns. Subtract it before deciding anything, or
+        // the layout is 20 points too tall on an SE and the handle hides behind
+        // the clock.
+        let insets = ScreenMetrics.safeAreaInsets
+        let usable = max(0, geo.size.height - insets.top - insets.bottom)
+        let compact = usable < 640
+        let artSize = min(geo.size.width - 96, compact ? usable * 0.30 : 208)
         let sidePadding: CGFloat = compact ? 14 : 18
 
         ZStack {
@@ -80,7 +86,8 @@ private struct PlayerBody: View {
                     Spacer(minLength: compact ? 4 : 6)
                 }
                 .padding(.horizontal, sidePadding)
-                .padding(.bottom, 8)
+                .padding(.top, insets.top)
+                .padding(.bottom, 8 + insets.bottom)
                 .offset(y: drag)
             } else {
                 VStack(spacing: 10) {
@@ -133,7 +140,7 @@ private struct PlayerBody: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 12)
+            .padding(.top, 12 + ScreenMetrics.topInset)
 
             if route == .lyrics {
                 lyricsPage
