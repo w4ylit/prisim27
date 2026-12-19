@@ -40,6 +40,24 @@ struct SettingsScreen: View {
                             .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
                         }
                         Divider().background(Theme.edge)
+                        row(title: "ReplayGain", detail: "From tags") {
+                            Toggle("", isOn: Binding(
+                                get: { player.replayGainEnabled },
+                                set: { player.replayGainEnabled = $0 }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                        }
+                        Divider().background(Theme.edge)
+                        row(title: "Fade on pause", detail: "No clicks") {
+                            Toggle("", isOn: Binding(
+                                get: { player.fadeOnPause },
+                                set: { player.fadeOnPause = $0 }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                        }
+                        Divider().background(Theme.edge)
                         row(title: "Online lyrics", detail: "LRCLIB") {
                             Toggle("", isOn: Binding(
                                 get: { player.onlineLyricsEnabled },
@@ -62,6 +80,32 @@ struct SettingsScreen: View {
                         }
                     }
                     .panel(radius: Theme.corner)
+
+                    if let path = player.signalPath {
+                        SectionLabel(text: "Signal path")
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(path.isBitPerfect ? "Bit-perfect" : "Not bit-perfect")
+                                .font(Theme.title(13))
+                                .foregroundColor(path.isBitPerfect ? Theme.accent : Theme.textPrimary)
+                            ForEach(path.blockers, id: \.self) { blocker in
+                                HStack(alignment: .top, spacing: 6) {
+                                    Text("·").foregroundColor(Theme.textSecondary)
+                                    Text(blocker)
+                                        .foregroundColor(Theme.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .font(Theme.mono(10))
+                            }
+                            if path.isBitPerfect {
+                                Text("Untouched from file to output.")
+                                    .font(Theme.mono(10))
+                                    .foregroundColor(Theme.textSecondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .panel(radius: Theme.corner)
+                    }
 
                     if let error = player.lastError {
                         SectionLabel(text: "Diagnostics")

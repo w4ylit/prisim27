@@ -17,6 +17,10 @@ struct Track: Identifiable, Hashable {
     let artworkData: Data?
     /// Bytes on disk, for the storage rows.
     let sizeBytes: Int64
+    /// ReplayGain from the tags, when the rip carries it. Read by `FlacTags`;
+    /// applied as a preamp when the setting is on.
+    var replayGainTrack: Double? = nil
+    var replayGainAlbum: Double? = nil
 
     var id: String { url.path }
 
@@ -313,7 +317,11 @@ final class LocalLibrary: ObservableObject {
         // FLAC carries its own tags and its exact stream parameters, and
         // AVFoundation surfaces neither. This is the only reliable path to a
         // FLAC title, artist, album, cover and true bit depth.
+        var replayGainTrack: Double?
+        var replayGainAlbum: Double?
         if url.pathExtension.lowercased() == "flac", let flac = FlacTags.read(contentsOf: url) {
+            replayGainTrack = flac.replayGainTrack
+            replayGainAlbum = flac.replayGainAlbum
             if title == nil { title = flac.title }
             if artist.isEmpty { artist = flac.artist ?? "" }
             if album.isEmpty { album = flac.album ?? "" }
@@ -344,7 +352,9 @@ final class LocalLibrary: ObservableObject {
             bitrateKbps: bitrateKbps,
             format: format,
             artworkData: artworkData,
-            sizeBytes: fileSize(at: url)
+            sizeBytes: fileSize(at: url),
+            replayGainTrack: replayGainTrack,
+            replayGainAlbum: replayGainAlbum
         )
     }
 }

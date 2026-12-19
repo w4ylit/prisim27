@@ -83,6 +83,34 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Their engine, their UI library, and where we actually stand
+
+`docs/crest-ui-and-engine.md` — second pass, at class and symbol level.
+
+The one-line answer to "why are we behind": **they use `AVAudioSourceNode`, we
+use `AVAudioPlayerNode`.** A source node is asked for frames, so crossfade,
+tempo-matching and gapless across sample rates are branches in one render
+callback. On a player node each of those is a special case — which is why our
+gapless stops working the moment two files disagree on sample rate.
+
+Adopted this tranche, all of it small and all of it real:
+
+- **`SignalPath`** — says what is happening and why it is not bit-perfect, in
+  Crest's own vocabulary ("lossy file, decoded", "output runs at 48.0 kHz, not
+  44.1 kHz — resampled", "24-bit file: wider than the 24 bits a float carries
+  exactly"). Shown in Settings.
+- **ReplayGain** — applied as the EQ's global stage, album gain when a whole
+  album is queued, track gain otherwise. Off by default; it overrides the
+  master's level.
+- **Fade on pause** — 70 ms ramp instead of a cut. A hard stop leaves a step in
+  the waveform and the ear hears a click.
+
+And one thing worth recording from their side, because it bears on the crash we
+have been chasing for three builds: **Crest presents the player with a UIKit
+interactive transition** (`UIViewControllerAnimatedTransitioning` +
+`UIViewPropertyAnimator`). Two live containers swap; nothing is unmounted while
+a gesture is in flight. Every SwiftUI crash theory we had lives in that gap.
+
 ## Crest, read properly
 
 The IPA (uploaded as `.txt`, renamed back) is unencrypted, so `tools/ipa/machosurvey.py`

@@ -41,6 +41,21 @@ final class LocalPlayer: ObservableObject {
     /// Peak data for the scrubber, 0…1 per bucket. Empty when the file cannot
     /// be read or the analysis has not finished — the UI then draws a plain bar.
     @Published private(set) var waveform: [Float] = []
+    /// What is happening to the audio, and why it is not bit-perfect.
+    @Published private(set) var signalPath: SignalPath?
+    /// ReplayGain: apply the gain written in the tags. Off by default, because
+    /// it changes the level the mastering engineer chose.
+    /// Fade on pause rather than cutting the waveform. A hard stop leaves a
+    /// step in the signal, which the ear hears as a click.
+    @Published var fadeOnPause = true {
+        didSet { defaults.set(fadeOnPause, forKey: Keys.fadeOnPause) }
+    }
+    @Published var replayGainEnabled = false {
+        didSet {
+            defaults.set(replayGainEnabled, forKey: Keys.replayGain)
+            applyEqualizer()
+        }
+    }
     @Published var shuffle = false {
         didSet { if shuffle != oldValue { applyShuffle() } }
     }
@@ -89,6 +104,8 @@ final class LocalPlayer: ObservableObject {
         static let lastTime = "prism.player.lastTime"
         static let volumeNote = "prism.player.unused"
         static let onlineLyrics = "prism.player.onlineLyrics"
+        static let replayGain = "prism.player.replayGain"
+        static let fadeOnPause = "prism.player.fadeOnPause"
     }
 
     var progress: Double {
@@ -112,6 +129,8 @@ final class LocalPlayer: ObservableObject {
 
     init() {
         onlineLyricsEnabled = defaults.object(forKey: Keys.onlineLyrics) as? Bool ?? true
+        replayGainEnabled = defaults.object(forKey: Keys.replayGain) as? Bool ?? false
+        fadeOnPause = defaults.object(forKey: Keys.fadeOnPause) as? Bool ?? true
         fallback.onFinish = { [weak self] in
             guard let self else { return }
             self.segmentFinished(segmentIndex: self.queueIndex)
@@ -201,7 +220,14 @@ final class LocalPlayer: ObservableObject {
         activateSession()
         do {
             if !engine.isRunning { try engine.start() }
-            node.play()
+            if fadeOnPause {
+                node.volume = 0
+                node.play()
+                rampVolume(to: 1, seconds: 0.07)
+            } else {
+                node.volume = 1
+                node.play()
+            }
             isPlaying = true
             startClock()
             updateNowPlaying()
@@ -212,11 +238,37 @@ final class LocalPlayer: ObservableObject {
 
     func pause() {
         fallback.pause()
-        node.pause()
+        if fadeOnPause, audioFile != nil, !fallback.isLoaded, node.isPlaying {
+            rampVolume(to: 0, seconds: 0.07) { [weak self] in
+                self?.node.pause()
+                self?.node.volume = 1
+            }
+        } else {
+            node.pause()
+        }
         isPlaying = false
         stopClock()
         persistPosition()
         updateNowPlaying()
+    }
+
+    /// Steps the player node's own volume over a few frames. A generation
+    /// counter makes a quick pause→play→pause cancel the earlier ramp, which a
+    /// plain animation would otherwise leave half-finished.
+    private var fadeGeneration = 0
+
+    private func rampVolume(to target: Float, seconds: Double, completion: (() -> Void)? = nil) {
+        fadeGeneration += 1
+        let generation = fadeGeneration
+        let steps = max(1, Int(seconds / 0.01))
+        let from = node.volume
+        for step in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds * Double(step) / Double(steps)) { [weak self] in
+                guard let self, self.fadeGeneration == generation else { return }
+                self.node.volume = from + (target - from) * Float(step) / Float(steps)
+                if step == steps { completion?() }
+            }
+        }
     }
 
     func next() {
@@ -316,6 +368,7 @@ final class LocalPlayer: ObservableObject {
         palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
         loadLyrics(for: track)
         loadWaveform(for: track)
+        refreshSignalPath()
 
         node.stop()
         engine.stop()
@@ -592,6 +645,31 @@ final class LocalPlayer: ObservableObject {
             let gain = index < preset.gains.count ? preset.gains[index] : 0
             band.gain = Float(min(max(gain, equalizerMinGain), equalizerMaxGain))
         }
+        equalizer.globalGain = Float(replayGainDB ?? 0)
+        refreshSignalPath()
+    }
+
+    /// Track gain, album gain, or neither. Album gain wins when the whole album
+    /// is queued, because that is the point of it: consistent level between
+    /// tracks, not between songs from different records.
+    private var replayGainDB: Double? {
+        guard replayGainEnabled, let track = current else { return nil }
+        let wholeAlbum = queue.allSatisfy { $0.albumKey == track.albumKey }
+        if wholeAlbum, let album = track.replayGainAlbum { return album }
+        return track.replayGainTrack
+    }
+
+    /// The honest readout. Recomputed whenever the file or the DSP changes.
+    private func refreshSignalPath() {
+        guard let track = current else { signalPath = nil; return }
+        let preset = EqualizerPresets.preset(id: equalizerPresetID)
+        let equalizerActive = preset.gains.contains { abs($0) > 0.01 }
+        signalPath = SignalPath.make(
+            track: track,
+            outputRate: AVAudioSession.sharedInstance().sampleRate,
+            equalizerActive: equalizerActive,
+            replayGainDB: replayGainDB
+        )
     }
 
     // MARK: - Session, lock screen, interruptions
