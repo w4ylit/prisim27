@@ -11,7 +11,8 @@ A personal iPhone app: **a beautiful YouTube Music client and a beautiful offlin
 player, in one app.** BitChord's browse/library/player screens are the visual
 target; Crest's offline hi-fi player is the functional target for local files.
 
-Personal use only. The app is never distributed, which is what makes GPL-3.0
+Personal use only. The app is never distributed (confirmed again on 2026-12-18: *"i
+will not be releasing this app anytime"*), which is what makes GPL-3.0
 donor code usable.
 
 ## 2. Non-negotiable constraints
@@ -104,7 +105,7 @@ timer); (3) restore the lyrics panel on the new player; (4) Downloads + cache;
 
 | Repo | Why not |
 |---|---|
-| `btopn/Kaset-iOS` | **No license** (all rights reserved). Read-only for its `WKWebView` DRM approach |
+| `btopn/Kaset-iOS` | **No license.** Usable now only because of the 2026-12-18 personal-use decision below — study it, do not ship it |
 | `Jond-ie/crest` | Closed source; release repo only. Product spec + the public FFmpeg 7.1 / TagLib 2.0.2 build recipe |
 | `leptos-null` gist | Prose, not code — the InnerTube primer |
 | `f728743/AppleMusicStylePlayer` (MIT) | Player layout study |
@@ -155,7 +156,9 @@ so it takes the first.
 > - `Jond-ie/crest` — closed source; feature spec for the offline player and the FFmpeg/TagLib recipe.
 > - `Hisame1119/ytm-lyrics-ios` (MIT) — the most permissive donor available.
 > - `leptos-null` gist — the InnerTube primer.
-> - `btopn/Kaset-iOS` — **read-only: no license, do not copy a single line.**
+> - `btopn/Kaset-iOS` — no license. **Lifted 2026-12-18 by the owner:** personal use,
+>   never released, so any repository may be drawn on. The GPL hygiene below is kept
+>   because it is good practice, not because anything is being shipped.
 >
 > **Import rules:** only files that are self-contained and iOS 15-safe; never import an iOS 26 or
 > Swift 6 file wholesale; add an attribution comment naming repo, path and licence at the top of
@@ -168,3 +171,24 @@ so it takes the first.
 > **Build order:** compile the current tree and fix the whole error list → wire the donor queue
 > into `LocalPlayer` → lyrics on the new player → downloads and cache → InnerTube streaming
 > (anonymous first). Do not start a new tranche before the previous one compiles.
+
+---
+
+## Licence decision, 2026-12-18 (owner's words)
+
+> *"this app is for personal use since ytmusic is not updated on ios 15 anymore, so u
+> can use any repo u want, i will not be releasing this app anytime"*
+
+Consequences, in order of how much they change the plan:
+
+1. **Every reference repository is now fair game**, including `btopn/Kaset-iOS` (no
+   license) and the closed-source notes in `Jond-ie/crest`. This matters most for the
+   YT Music work: the InnerTube client code in `Lily-ios` (`YTMKit`) and `iKoda`
+   (`KodaCore`) can be read line by line instead of re-derived.
+2. **Nothing is ever published**: no App Store, no TestFlight, no public IPA. Sideload
+   only, personal device.
+3. GPL-3.0 attribution in the repo stays, because it costs nothing and the honest
+   history of where code came from is worth keeping.
+4. The iOS 15 floor stops being negotiable in a *different* way: YouTube Music requires
+   iOS 16+ in the App Store, which is precisely why this client exists. Every port must
+   still compile at 15.0, no matter what target the source repo used.

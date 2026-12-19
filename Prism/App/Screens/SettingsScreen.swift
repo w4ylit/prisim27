@@ -54,6 +54,22 @@ struct SettingsScreen: View {
                     }
                     .panel(radius: Theme.corner)
 
+                    if let error = player.lastError {
+                        SectionLabel(text: "Diagnostics")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Last playback problem")
+                                .font(Theme.title(13))
+                                .foregroundColor(Theme.textPrimary)
+                            Text(error)
+                                .font(Theme.mono(10))
+                                .foregroundColor(Theme.accent)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                        .panel(radius: Theme.corner)
+                    }
+
                     SectionLabel(text: "Library")
                     VStack(spacing: 0) {
                         row(title: "Add files", detail: "") {

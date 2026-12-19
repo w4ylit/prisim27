@@ -44,6 +44,10 @@ final class LocalPlayer: ObservableObject {
     @Published var repeatMode: RepeatMode = .off
     @Published var equalizerPresetID = "flat" { didSet { applyEqualizer() } }
 
+    /// Why the last load failed, if it did. Shown in the player and Settings:
+    /// a silent failure is the worst thing a player can do.
+    @Published private(set) var lastError: String?
+
     /// Sleep timer: either a deadline or "stop at the end of this track".
     @Published private(set) var sleepEndsAt: Date?
     @Published private(set) var sleepAtEndOfTrack = false
@@ -59,6 +63,9 @@ final class LocalPlayer: ObservableObject {
     private var lastTick: CFTimeInterval = 0
     private var isAdvancing = false
     private var sessionConfigured = false
+    /// AVAudioPlayer fallback: used when the engine cannot take a file (some
+    /// AAC/`.m4a` containers come back with a zero-length frame count).
+    private let fallback = FallbackPlayer()
 
     private enum Keys {
         static let lastTrack = "prism.player.lastTrackID"
@@ -86,6 +93,10 @@ final class LocalPlayer: ObservableObject {
     }
 
     init() {
+        fallback.onFinish = { [weak self] in
+            guard let self else { return }
+            self.segmentFinished(segmentIndex: self.queueIndex)
+        }
         engine.attach(node)
         engine.attach(equalizer)
         configureEqualizerBands()
@@ -159,6 +170,14 @@ final class LocalPlayer: ObservableObject {
     }
 
     func resume() {
+        if fallback.isLoaded {
+            activateSession()
+            fallback.play()
+            isPlaying = true
+            startClock()
+            updateNowPlaying()
+            return
+        }
         guard audioFile != nil else { return }
         activateSession()
         do {
@@ -173,6 +192,7 @@ final class LocalPlayer: ObservableObject {
     }
 
     func pause() {
+        fallback.pause()
         node.pause()
         isPlaying = false
         stopClock()
@@ -196,10 +216,18 @@ final class LocalPlayer: ObservableObject {
         guard current != nil else { return }
         let clamped = min(max(0, time), max(0, duration - 0.15))
         let wasPlaying = isPlaying
+        if fallback.isLoaded {
+            fallback.currentTime = clamped
+            currentTime = clamped
+            if wasPlaying { fallback.play() } else { fallback.pause() }
+            updateNowPlaying()
+            return
+        }
         loadCurrent(from: clamped, autoplay: wasPlaying)
     }
 
     func stop() {
+        fallback.stop()
         node.stop()
         stopClock()
         isPlaying = false
@@ -269,9 +297,15 @@ final class LocalPlayer: ObservableObject {
 
         node.stop()
         engine.stop()
+        // Clear the render graph: a 96 kHz FLAC followed by a 44.1 kHz m4a
+        // leaves stale formats behind, and reconnecting then fails silently.
+        engine.reset()
+        fallback.stop()
+        audioFile = nil
+        lastError = nil
 
         guard let file = try? AVAudioFile(forReading: track.url) else {
-            isPlaying = false
+            startFallback(track: track, at: time, autoplay: autoplay, reason: "AVAudioFile could not open the file")
             return
         }
         audioFile = file
@@ -282,7 +316,12 @@ final class LocalPlayer: ObservableObject {
         engine.connect(node, to: equalizer, format: format)
         engine.connect(equalizer, to: engine.mainMixerNode, format: format)
 
-        schedule(file: file, segmentIndex: queueIndex, startAt: time)
+        let scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time)
+
+        guard scheduled else {
+            startFallback(track: track, at: time, autoplay: autoplay, reason: "nothing to schedule (zero-length audio)")
+            return
+        }
 
         do {
             engine.prepare()
@@ -298,17 +337,41 @@ final class LocalPlayer: ObservableObject {
             updateNowPlaying()
             persistPosition()
         } catch {
+            startFallback(track: track, at: time, autoplay: autoplay, reason: error.localizedDescription)
+        }
+    }
+
+    /// Last resort that always makes sound: hand the file to AVAudioPlayer.
+    /// No gapless and no EQ, but silence is not an option, and the reason is
+    /// kept in `lastError` so the failure can be diagnosed instead of guessed.
+    private func startFallback(track: Track, at time: TimeInterval, autoplay: Bool, reason: String) {
+        engine.stop()
+        node.stop()
+        audioFile = nil
+        do {
+            try fallback.load(url: track.url, at: time)
+            isPlaying = autoplay
+            if autoplay { fallback.play() } else { fallback.pause() }
+            duration = fallback.duration > 0 ? fallback.duration : track.duration
+            currentTime = time
+            lastError = "Engine fallback: \(reason)"
+            if autoplay { startClock() } else { stopClock() }
+            updateNowPlaying()
+        } catch {
             isPlaying = false
+            stopClock()
+            lastError = "\(reason) / \(error.localizedDescription)"
         }
     }
 
     /// Schedules one file (from an optional offset) on the node, then the next
     /// queue entry right behind it — that is what makes album playback gapless.
-    private func schedule(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval) {
+    @discardableResult
+    private func schedule(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval) -> Bool {
         let format = file.processingFormat
         let startFrame = AVAudioFramePosition(max(0, time) * format.sampleRate)
         let remaining = AVAudioFrameCount(max(0, file.length - startFrame))
-        guard remaining > 0 else { return }
+        guard remaining > 0 else { return false }
 
         isAdvancing = true
         node.scheduleSegment(file, startingFrame: startFrame, frameCount: remaining, at: nil) { [weak self] in
@@ -320,6 +383,7 @@ final class LocalPlayer: ObservableObject {
         }
 
         scheduleUpcoming(after: segmentIndex)
+        return true
     }
 
     /// Queues the following entries onto the same node (no gap). Only one extra
@@ -351,6 +415,12 @@ final class LocalPlayer: ObservableObject {
         let nextIndex = segmentIndex + 1
         if queue.indices.contains(nextIndex) {
             queueIndex = nextIndex
+            if fallback.isLoaded {
+                // Fallback playback owns its own file: the next track must be
+                // loaded through the normal path rather than scheduled.
+                loadCurrent(from: 0, autoplay: true)
+                return
+            }
             current = queue[nextIndex]
             duration = queue[nextIndex].duration
             currentTime = 0
@@ -432,9 +502,14 @@ final class LocalPlayer: ObservableObject {
         lastTick = now
 
         if isPlaying {
-            // Wall-clock advance: playback is real-time, and this survives the
-            // node's sample counter spanning several scheduled segments.
-            currentTime = min(duration, currentTime + delta)
+            if fallback.isLoaded {
+                // AVAudioPlayer owns the position; the wall clock would drift.
+                currentTime = min(duration, fallback.currentTime)
+            } else {
+                // Wall-clock advance: playback is real-time, and this survives
+                // the node's sample counter spanning several segments.
+                currentTime = min(duration, currentTime + delta)
+            }
         }
 
         if let ends = sleepEndsAt, Date() >= ends {
@@ -546,4 +621,41 @@ final class LocalPlayer: ObservableObject {
         Color(red: 0.15, green: 0.15, blue: 0.20),
         Color(red: 0.05, green: 0.05, blue: 0.08),
     ]
+}
+
+/// AVAudioPlayer in a box: the engine takes almost everything, but some AAC
+/// containers report a zero-length frame count and schedule nothing at all.
+/// This makes those play, at the cost of gapless and EQ.
+final class FallbackPlayer: NSObject, AVAudioPlayerDelegate {
+    var onFinish: (() -> Void)?
+
+    private var player: AVAudioPlayer?
+
+    var isLoaded: Bool { player != nil }
+    var duration: TimeInterval { player?.duration ?? 0 }
+
+    var currentTime: TimeInterval {
+        get { player?.currentTime ?? 0 }
+        set { player?.currentTime = max(0, newValue) }
+    }
+
+    func load(url: URL, at time: TimeInterval) throws {
+        let new = try AVAudioPlayer(contentsOf: url)
+        new.delegate = self
+        new.prepareToPlay()
+        new.currentTime = max(0, min(time, max(0, new.duration - 0.2)))
+        player = new
+    }
+
+    func play() { player?.play() }
+    func pause() { player?.pause() }
+
+    func stop() {
+        player?.stop()
+        player = nil
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        onFinish?()
+    }
 }

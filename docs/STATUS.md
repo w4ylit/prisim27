@@ -83,6 +83,30 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Device feedback, build 1 — six bugs, all diagnosed
+
+First build on the owner's SE, with real files. Report verbatim in spirit: no song
+info, big lyrics/queue buttons, FLAC plays but needs optimisation, **crash on
+swipe-down**, m4a reads but will not play, lyrics must be full screen, queue never
+appears (stuck at the bottom).
+
+| Reported | Cause | Fix in this tranche |
+|---|---|---|
+| No song info | On current SDKs `AVAsset.duration` / `commonMetadata` / `tracks` are **empty until loaded**; the scan read them synchronously, so titles fell back to filenames and artist/artwork/duration were empty | `loadKeys(_:)` waits on `loadValuesAsynchronously` (4 s deadline) before anything is read |
+| m4a silent | Two paths: the engine graph kept stale formats across sample-rate changes, and a zero-length frame count scheduled nothing while the clock still ran | `engine.reset()` per load; `schedule` reports whether it scheduled; if anything fails, `FallbackPlayer` (AVAudioPlayer) plays the file and the reason lands in `lastError` |
+| Crash on swipe-down | Dismissal happened inside the `DragGesture`'s own `onEnded`, removing the view that owned the gesture — a known iOS 15 crash | `close()` is re-entrancy guarded and deferred one runloop turn |
+| FLAC needs optimisation | `Track.artwork` decoded the JPEG on **every** access, and the player redraws 5×/s | decoded once into `ArtworkCache`; artwork shrunk to 800 px at scan time |
+| Lyrics/queue buttons huge, queue stuck at the bottom | both were panels inside the player's vertical stack | player rebuilt to BitChord's layout: 4 small icon keys at the bottom, and **lyrics + queue are full-screen pushes** (`LyricsScreen`, `QueueScreen`) inside a `NavigationView` |
+| Player should be BitChord, not Crest | layout was Crest-flavoured (panel buttons, panel strip) | artwork high and centred, titles under it, hairline scrubber with a 9 pt thumb, shuffle/repeat flanking the transport, small icon row below |
+
+Also added: a **Diagnostics** section in Settings that shows `player.lastError` — the
+next playback failure can be read off the device instead of guessed at.
+
+**Licence:** the owner confirmed personal use, no release, any repository usable. That
+is recorded in `docs/BRIEF.md` with the consequences for the YT Music work.
+
+**Next:** YT Music integration (InnerTube), starting with anonymous browsing.
+
 ## Build log 8 — the app compiles and links
 
 **`SwiftCompile` + `Linking` for target `Prism` succeeded.** The only failures

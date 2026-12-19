@@ -20,7 +20,15 @@ struct Track: Identifiable, Hashable {
 
     var id: String { url.path }
 
-    var artwork: UIImage? { artworkData.flatMap(UIImage.init(data:)) }
+    /// Decoded artwork, cached by track. `artwork` used to decode the JPEG on
+    /// every access, and the player redraws five times a second — that alone
+    /// was most of the scrolling and playback jank on an SE.
+    var artwork: UIImage? {
+        if let cached = ArtworkCache.shared.object(forKey: id as NSString) { return cached }
+        guard let data = artworkData, let image = UIImage(data: data) else { return nil }
+        ArtworkCache.shared.setObject(image, forKey: id as NSString)
+        return image
+    }
 
     var isLossless: Bool {
         ["FLAC", "ALAC", "WAV", "AIFF", "CAF"].contains(format)
@@ -199,13 +207,47 @@ final class LocalLibrary: ObservableObject {
     /// Reads tags and real format properties. Uses the synchronous AVAsset
     /// accessors (deprecated on iOS 16 but the only spelling that exists on 15)
     /// off the main thread.
+    /// Artwork is stored at display size, not at the resolution the cover came
+    /// in at: a 3000pt PNG is 30 MB decoded, and the library holds one per row.
+    private static func shrinkArtwork(_ data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let maxEdge: CGFloat = 800
+        let longest = max(image.size.width, image.size.height)
+        guard longest > maxEdge else { return data }
+        let scale = maxEdge / longest
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let rendered = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return rendered.jpegData(compressionQuality: 0.82)
+    }
+
     private static func fileSize(at url: URL) -> Int64 {
         let values = try? url.resourceValues(forKeys: [.fileSizeKey])
         return Int64(values?.fileSize ?? 0)
     }
 
+    /// Blocks the scanning thread until the asset's keys are loaded, with a
+    /// deadline so one bad file cannot stall the whole scan.
+    private static func loadKeys(_ asset: AVAsset) {
+        let semaphore = DispatchSemaphore(value: 0)
+        asset.loadValuesAsynchronously(forKeys: ["playable", "readable", "duration", "commonMetadata", "tracks"]) {
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 4)
+    }
+
     private static func readTrack(at url: URL) -> Track? {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+
+        // Load before reading. On current SDKs `duration`, `commonMetadata` and
+        // `tracks` are empty until the asset has been loaded, so reading them
+        // synchronously (the old way) produced a filename title, no artist, no
+        // artwork and no duration. This runs on the scan queue, never on main.
+        loadKeys(asset)
+
         guard asset.isPlayable || asset.isReadable else { return nil }
 
         let metadata = asset.commonMetadata
@@ -224,7 +266,7 @@ final class LocalLibrary: ObservableObject {
             ?? url.deletingPathExtension().lastPathComponent
         let artist = value(.commonKeyArtist) ?? value(.commonKeyAuthor) ?? ""
         let album = value(.commonKeyAlbumName) ?? ""
-        let artworkData = data(.commonKeyArtwork)
+        let artworkData = data(.commonKeyArtwork).flatMap(Self.shrinkArtwork)
 
         var sampleRate: Double = 0
         var bitDepth = 0
@@ -289,4 +331,13 @@ final class LocalLibrary: ObservableObject {
             sizeBytes: fileSize(at: url)
         )
     }
+}
+
+/// One decode per track, shared by every view that asks for the artwork.
+enum ArtworkCache {
+    static let shared: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 120
+        return cache
+    }()
 }
