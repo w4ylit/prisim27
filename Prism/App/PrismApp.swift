@@ -13,7 +13,10 @@ struct PrismApp: App {
                 .environmentObject(library)
                 .environmentObject(player)
                 .preferredColorScheme(.dark)
-                .onAppear { library.scan() }
+                .onAppear {
+                    Trace.startWatchdog()
+                    library.scan()
+                }
         }
     }
 }

@@ -38,11 +38,6 @@ final class LocalPlayer: ObservableObject {
     @Published private(set) var palette: [Color] = []
     /// Lyrics for the current track: embedded tags first, then a sidecar .lrc.
     @Published private(set) var lyrics: LyricsDocument?
-    /// Peak data for the scrubber, 0…1 per bucket. Empty when the file cannot
-    /// be read or the analysis has not finished — the UI then draws a plain bar.
-    @Published private(set) var waveform: [Float] = []
-    /// What is happening to the audio, and why it is not bit-perfect.
-    @Published private(set) var signalPath: SignalPath?
     /// ReplayGain: apply the gain written in the tags. Off by default, because
     /// it changes the level the mastering engineer chose.
     /// Bit-perfect: no EQ, no ReplayGain, nothing between the file and the
@@ -378,10 +373,9 @@ final class LocalPlayer: ObservableObject {
         currentTime = time
         palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
         loadLyrics(for: track)
-        loadWaveform(for: track)
-        refreshSignalPath()
 
         node.stop()
+        Trace.mark("engine.stop")
         engine.stop()
         // Clear the render graph: a 96 kHz FLAC followed by a 44.1 kHz m4a
         // leaves stale formats behind, and reconnecting then fails silently.
@@ -409,6 +403,7 @@ final class LocalPlayer: ObservableObject {
             return
         }
 
+        Trace.mark("engine.start")
         do {
             engine.prepare()
             try engine.start()
@@ -443,6 +438,7 @@ final class LocalPlayer: ObservableObject {
     /// No gapless and no EQ, but silence is not an option, and the reason is
     /// kept in `lastError` so the failure can be diagnosed instead of guessed.
     private func startFallback(track: Track, at time: TimeInterval, autoplay: Bool, reason: String) {
+        Trace.mark("fallback(\(reason.prefix(40)))")
         engine.stop()
         node.stop()
         audioFile = nil
@@ -591,25 +587,6 @@ final class LocalPlayer: ObservableObject {
         }
     }
 
-    /// Cached waveform first (instant), computed in the background otherwise.
-    /// It never blocks the load: a track starts playing with a plain bar and
-    /// gains its shape a moment later.
-    private func loadWaveform(for track: Track) {
-        if let cached = WaveformAnalyzer.cached(for: track.url) {
-            waveform = cached
-            return
-        }
-        waveform = []
-        Task.detached(priority: .utility) { [weak self] in
-            let peaks = WaveformAnalyzer.peaks(for: track.url) ?? []
-            guard !peaks.isEmpty else { return }
-            await MainActor.run {
-                guard let self, self.current?.id == track.id else { return }
-                self.waveform = peaks
-            }
-        }
-    }
-
     // MARK: - Clock
 
     private func startClock() {
@@ -672,7 +649,6 @@ final class LocalPlayer: ObservableObject {
         // The bypass is the mode: every band stays configured, so turning it
         // off restores exactly the curve that was there.
         equalizer.bypass = bitPerfectMode
-        refreshSignalPath()
     }
 
     /// Track gain, album gain, or neither. Album gain wins when the whole album
@@ -683,19 +659,6 @@ final class LocalPlayer: ObservableObject {
         let wholeAlbum = queue.allSatisfy { $0.albumKey == track.albumKey }
         if wholeAlbum, let album = track.replayGainAlbum { return album }
         return track.replayGainTrack
-    }
-
-    /// The honest readout. Recomputed whenever the file or the DSP changes.
-    private func refreshSignalPath() {
-        guard let track = current else { signalPath = nil; return }
-        let preset = EqualizerPresets.preset(id: equalizerPresetID)
-        let equalizerActive = !bitPerfectMode && preset.gains.contains { abs($0) > 0.01 }
-        signalPath = SignalPath.make(
-            track: track,
-            outputRate: AVAudioSession.sharedInstance().sampleRate,
-            equalizerActive: equalizerActive,
-            replayGainDB: replayGainDB
-        )
     }
 
     // MARK: - Session, lock screen, interruptions

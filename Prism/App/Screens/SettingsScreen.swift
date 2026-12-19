@@ -104,34 +104,31 @@ struct SettingsScreen: View {
                     }
                     .panel(radius: Theme.corner)
 
-                    if let path = player.signalPath {
-                        SectionLabel(text: "Signal path")
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(path.isBitPerfect ? "Bit-perfect" : "Not bit-perfect")
-                                .font(Theme.title(13))
-                                .foregroundColor(path.isBitPerfect ? Theme.accent : Theme.textPrimary)
-                            ForEach(path.blockers, id: \.self) { blocker in
-                                HStack(alignment: .top, spacing: 6) {
-                                    Text("·").foregroundColor(Theme.textSecondary)
-                                    Text(blocker)
-                                        .foregroundColor(Theme.textSecondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                                .font(Theme.mono(10))
+                    SectionLabel(text: "Diagnostics")
+                    VStack(alignment: .leading, spacing: 5) {
+                        if let stall = Trace.lastStall {
+                            HStack(alignment: .top, spacing: 6) {
+                                Text("·").foregroundColor(Theme.textSecondary)
+                                Text("Main thread stalled \(stall)")
+                                    .foregroundColor(Theme.accent)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            if path.isBitPerfect {
-                                Text("Untouched from file to output.")
-                                    .font(Theme.mono(10))
-                                    .foregroundColor(Theme.textSecondary)
-                            }
+                        } else {
+                            Text("No main-thread stalls recorded.")
+                                .foregroundColor(Theme.textSecondary)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
-                        .panel(radius: Theme.corner)
+                        ForEach(Array(Trace.recent.prefix(6)), id: \.self) { line in
+                            Text(line)
+                                .foregroundColor(Theme.textTertiary)
+                                .lineLimit(1)
+                        }
                     }
+                    .font(Theme.mono(10))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .panel(radius: Theme.corner)
 
                     if let error = player.lastError {
-                        SectionLabel(text: "Diagnostics")
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Last playback problem")
                                 .font(Theme.title(13))

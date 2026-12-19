@@ -83,6 +83,42 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## The reports are watchdog kills, not crashes
+
+Renamed the two uploads to `.ips` and read them. Both are **`0x8badf00d`**:
+
+```
+11:01:51  scene-update watchdog transgression: exhausted real (wall clock)
+          time allowance of 10.00 seconds — CPU 10.7s of 10s, 49% of one core
+11:07:26  failed to terminate gracefully after 5.0s — 8.6s CPU in 5s
+```
+
+No exception, no faulting thread, no stack — because nothing crashed. The system
+killed the app for **not responding**, twice, six minutes apart. Every dismissal
+theory of the last three builds was aimed at the wrong class of bug.
+
+Two things in the app could sustain that:
+
+1. **`WaveformAnalyzer`** decoded a whole file per track change — tens of
+   millions of frames through a Swift loop — for a feature the owner did not ask
+   for. Removed, together with the waveform drawing and the signal-path chip.
+2. **The always-mounted player rebuilt its entire tree five times a second
+   while parked off-screen.** The container must keep its identity, but building
+   it for nobody is pure cost. It now draws `Color.clear` while hidden.
+
+The build also never shipped: `SignalPath.swift` failed to compile (`static
+member 'rateText' cannot be used on instance`), so the app on the phone was the
+previous build, which still had the full-file decode.
+
+### Instrumentation, because guessing cost three builds
+
+`Trace` records the last forty things the app started, and a watchdog on a
+background queue notices whenever the main thread goes silent for more than a
+second. Settings → Diagnostics now shows the worst stall of the session with the
+events that led to it, e.g. `9.8s at 11:07:26 — before it: engine.start ←
+scan.begin`. Next time it hangs, the report names the work instead of the
+symptom.
+
 ## The gesture leaves SwiftUI; the player gets Crest's readouts
 
 Three builds crashed on dismissal, and every fix kept the `DragGesture` in

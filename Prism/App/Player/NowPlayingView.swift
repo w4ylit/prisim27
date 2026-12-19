@@ -34,6 +34,18 @@ private struct PlayerBody: View {
     @State private var isClosing = false
 
     var body: some View {
+        // Parked off-screen, the player builds nothing: the container keeps its
+        // identity so nothing is ever unmounted mid-interaction, but the tree
+        // behind it must not redraw five times a second for nobody.
+        if app.showPlayer || isClosing {
+            content
+        } else {
+            Color.clear
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         ZStack {
             background
             if let track = player.current {
@@ -44,14 +56,6 @@ private struct PlayerBody: View {
                     Spacer(minLength: 6)
                     titles(track)
                         .padding(.top, 12)
-                    if let path = player.signalPath {
-                        Text(path.summary.uppercased())
-                            .font(Theme.micro(8))
-                            .tracking(1.1)
-                            .foregroundColor(path.isBitPerfect ? Theme.accent.opacity(0.9) : Theme.textTertiary)
-                            .lineLimit(1)
-                            .padding(.top, 5)
-                    }
                     scrubber
                         .padding(.top, 10)
                     transport
@@ -262,6 +266,9 @@ private struct PlayerBody: View {
                     }
                 }
             )
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { close() }
             Capsule()
                 .fill(Color.white.opacity(0.45))
                 .frame(width: 34, height: 4)
@@ -308,12 +315,7 @@ private struct PlayerBody: View {
                 let width = max(geo.size.width, 1)
                 let fraction = scrubFraction ?? player.progress
                 ZStack(alignment: .leading) {
-                    if player.waveform.isEmpty {
-                        Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
-                    } else {
-                        WaveformView(peaks: player.waveform, progress: fraction)
-                            .padding(.horizontal, 1)
-                    }
+                    Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
                     Capsule().fill(Theme.textPrimary).frame(width: max(0, width * fraction), height: 2)
                     Circle()
                         .fill(Theme.textPrimary)
@@ -321,7 +323,7 @@ private struct PlayerBody: View {
                         .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
                         .offset(x: max(0, width * fraction) - 4.5)
                 }
-                .frame(height: 30)
+                .frame(height: 16)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)

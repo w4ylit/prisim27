@@ -167,6 +167,7 @@ final class LocalLibrary: ObservableObject {
         lastScanError = nil
 
         let root = documentsURL
+        Trace.mark("scan.begin")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             let found = Self.audioFiles(under: root)
@@ -181,6 +182,7 @@ final class LocalLibrary: ObservableObject {
                     ? $0.albumKey.localizedStandardCompare($1.albumKey) == .orderedAscending
                     : $0.artistKey.localizedStandardCompare($1.artistKey) == .orderedAscending
             }
+            Trace.mark("scan.end (\(sorted.count) tracks)")
             DispatchQueue.main.async {
                 self.tracks = sorted
                 self.isScanning = false
