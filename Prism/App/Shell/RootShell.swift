@@ -111,18 +111,28 @@ struct RootShell: View {
         .background(Theme.panel.opacity(0.6))
     }
 
-    @ViewBuilder
+    /// Every tab stays mounted; switching is opacity, not replacement.
+    ///
+    /// Rebuilding the screen on each tap threw away its scroll position, its
+    /// search text and its results — which is why Search felt like it reset and
+    /// why switching stuttered: four `NavigationView`s were being torn down and
+    /// built again per tap.
     private var content: some View {
-        switch app.selectedTab {
-        case .home:
-            HomeScreen()
-        case .library:
-            LibraryScreen()
-        case .search:
-            SearchScreen()
-        case .settings:
-            SettingsScreen()
+        ZStack {
+            tab(HomeScreen(), .home)
+            tab(LibraryScreen(), .library)
+            tab(SearchScreen(), .search)
+            tab(SettingsScreen(), .settings)
         }
+    }
+
+    private func tab<Content: View>(_ view: Content, _ which: ShellTab) -> some View {
+        let selected = app.selectedTab == which
+        return view
+            .opacity(selected ? 1 : 0)
+            .allowsHitTesting(selected)
+            .accessibilityHidden(!selected)
+            .zIndex(selected ? 1 : 0)
     }
 }
 

@@ -17,6 +17,16 @@ struct PrismApp: App {
                 .environmentObject(network)
                 .environmentObject(downloads)
                 .environmentObject(YouTubeSession.shared)
+                .onAppear {
+                    // AsyncImage goes through URLSession.shared, so a shared
+                    // URLCache is what makes Home's previews survive a tab
+                    // change instead of being fetched again cell by cell.
+                    URLCache.shared = URLCache(
+                        memoryCapacity: 64 * 1024 * 1024,
+                        diskCapacity: 512 * 1024 * 1024,
+                        diskPath: "prism.art"
+                    )
+                }
                 .preferredColorScheme(.dark)
                 .onAppear {
                     Trace.startWatchdog()

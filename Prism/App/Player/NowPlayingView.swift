@@ -70,6 +70,8 @@ private struct PlayerBody: View {
 
             ZStack {
                 background
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
                 if let track = player.current {
                     // Nothing here is given a fixed height except the grab band,
                     // and the cover is an aspect-ratio image inside a maximum.

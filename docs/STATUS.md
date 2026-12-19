@@ -129,6 +129,48 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The backdrop was sizing the screen
+
+The owner's diagnosis was right and it is the missing piece of four builds.
+
+`Image.resizable().aspectRatio(contentMode: .fill)` **does not clip itself**. Inside
+the player's `ZStack` it reported a layout size derived from the image, and the `ZStack`
+believed it: the stack became wider than the phone, and every fixed-size child was then
+centred inside that wider box. That is why the cover sat off to the right while the
+panel — which fills whatever it is offered — looked correct.
+
+The backdrop is now bounded and clipped to the geometry it is given. The rule worth
+keeping: **a filling image must be clipped by the thing that sizes it**, or it will size
+its container instead.
+
+## Three things that were being thrown away on every tap
+
+- **Remote artwork is cached.** `AsyncImage` goes through `URLSession.shared`, so the
+  app now installs a 64 MB memory / 512 MB disk `URLCache` at launch. Home's previews
+  and search's results stop being refetched when you come back.
+- **Tabs stay mounted.** The shell swapped one screen for another per tap, which reset
+  Search's text, its scope and its results, and rebuilt four `NavigationView`s on every
+  switch. All four now live in a `ZStack` and switching is opacity plus hit testing, so
+  state survives and the switch is instant.
+- **The mini dock still only appears once something is playing** — that part was
+  already right and is unchanged.
+
+## Deferred, deliberately, with the plan
+
+Four things from the same message are **not** in this build, because they are one
+coherent redesign of the chrome rather than four patches:
+
+1. **A collapsing large title** that shrinks into an inline one while scrolling, the way
+   iOS 15's own navigation bars do it.
+2. **A blurred top bar** with the settings circle in the corner, Crest's shape.
+3. **The dock and the tab bar as one card**, with the bottom inset reserved everywhere
+   so no screen's last row hides behind it.
+4. **The dock rising out of the tab bar** rather than appearing above it.
+
+Each of those changes the safe-area contract that every screen currently assumes. Doing
+them one at a time inside other work is how a list ends up with its last row under the
+dock — so they go together, in a build that changes nothing else.
+
 ## The cover is the component, and the lag was the blur
 
 **Cover, fourth attempt, and this one stops the bleeding:** it is `ArtworkView` — the
