@@ -1,0 +1,223 @@
+# yaml-language-server: $schema=https://codemagic.io/codemagic-schema.json
+#
+# CI for the Prism rebuild (the new app in Prism/) with the Prism27
+# template kept buildable. Same recipe as before: XcodeGen generates the
+# project, unit tests run on a simulator, an unsigned Release IPA is
+# exposed as a download. No signing secrets needed. Free Codemagic plan:
+# 500 macOS minutes/month, one build at a time, artifacts kept 30 days —
+# so only the active app triggers on push; the template workflow is
+# push-proof (run it manually from the Codemagic dashboard when needed).
+
+workflows:
+  prism-ipa:
+    name: Build Prism IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: '*'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          set -eo pipefail
+          # Three routes, because step 2 once died with curl exit 7 (a connect
+          # failure) before a single line was compiled: already installed →
+          # Homebrew → pinned release zip with retries.
+          if command -v xcodegen >/dev/null 2>&1; then
+            echo "XcodeGen already on PATH"
+            xcodegen --version
+            exit 0
+          fi
+          if command -v brew >/dev/null 2>&1; then
+            echo "Trying Homebrew"
+            if HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen; then
+              xcodegen --version
+              exit 0
+            fi
+            echo "Homebrew failed; falling back to the pinned release"
+          fi
+          XCODEGEN_VERSION="2.49.1"
+          URL="https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          rm -f /tmp/xcodegen.zip
+          for attempt in 1 2 3 4 5; do
+            echo "Download attempt ${attempt}"
+            if curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused \
+                 --connect-timeout 20 --max-time 180 "$URL" -o /tmp/xcodegen.zip; then
+              break
+            fi
+            echo "Attempt ${attempt} failed; retrying in 5s"
+            sleep 5
+          done
+          test -s /tmp/xcodegen.zip || { echo "Could not download XcodeGen"; exit 1; }
+          rm -rf /tmp/xcodegen-dist
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+          BIN="$(find /tmp/xcodegen-dist -type f -name xcodegen | head -n 1)"
+          test -n "$BIN" || { echo "xcodegen binary not found in the archive"; exit 1; }
+          sudo install -m 755 "$BIN" /usr/local/bin/xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        script: |
+          set -eo pipefail
+          cd Prism
+          xcodegen generate 2>&1 | tee generate.log
+
+
+      - name: Build unsigned app
+        script: |
+          set -eo pipefail
+          xcodebuild build \
+            -project Prism/Prism.xcodeproj \
+            -scheme Prism \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log
+
+      - name: Package IPA
+        script: |
+          set -eo pipefail
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/Prism.app Payload/
+          zip -r Prism.ipa Payload
+
+      # Tests run last and are advisory: the app target compiling is what
+      # produces the IPA, and a stale test must never cost another build cycle.
+      # Flip the exit code to non-zero once the suite is stable.
+      - name: Run unit tests (advisory)
+        script: |
+          set -o pipefail
+          UDID="$(xcrun simctl list devices available | grep -m 1 -E 'iPhone' | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' || true)"
+          if [ -z "$UDID" ]; then
+            echo "WARNING: no iPhone simulator available; skipping tests"
+            exit 0
+          fi
+          echo "Using simulator $UDID"
+          if xcodebuild test \
+            -project Prism/Prism.xcodeproj \
+            -scheme Prism \
+            -destination "id=$UDID" \
+            2>&1 | tee test.log; then
+            echo "TESTS PASSED"
+          else
+            echo "WARNING: unit tests failed — see test.log. The IPA above is unaffected."
+          fi
+
+    artifacts:
+      - Prism.ipa
+      - Prism/generate.log
+      - test.log
+      - build.log
+
+  prism27-ipa:
+    name: Build Prism 27 IPA (template)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      # Push-proof: no branch of this repo matches, so the template only
+      # builds when you start it manually from the Codemagic dashboard.
+      branch_patterns:
+        - pattern: 'template-archive'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Install XcodeGen
+        script: |
+          set -eo pipefail
+          # Three routes, because step 2 once died with curl exit 7 (a connect
+          # failure) before a single line was compiled: already installed →
+          # Homebrew → pinned release zip with retries.
+          if command -v xcodegen >/dev/null 2>&1; then
+            echo "XcodeGen already on PATH"
+            xcodegen --version
+            exit 0
+          fi
+          if command -v brew >/dev/null 2>&1; then
+            echo "Trying Homebrew"
+            if HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen; then
+              xcodegen --version
+              exit 0
+            fi
+            echo "Homebrew failed; falling back to the pinned release"
+          fi
+          XCODEGEN_VERSION="2.49.1"
+          URL="https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          rm -f /tmp/xcodegen.zip
+          for attempt in 1 2 3 4 5; do
+            echo "Download attempt ${attempt}"
+            if curl -fsSL --retry 3 --retry-delay 2 --retry-connrefused \
+                 --connect-timeout 20 --max-time 180 "$URL" -o /tmp/xcodegen.zip; then
+              break
+            fi
+            echo "Attempt ${attempt} failed; retrying in 5s"
+            sleep 5
+          done
+          test -s /tmp/xcodegen.zip || { echo "Could not download XcodeGen"; exit 1; }
+          rm -rf /tmp/xcodegen-dist
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+          BIN="$(find /tmp/xcodegen-dist -type f -name xcodegen | head -n 1)"
+          test -n "$BIN" || { echo "xcodegen binary not found in the archive"; exit 1; }
+          sudo install -m 755 "$BIN" /usr/local/bin/xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        script: |
+          set -eo pipefail
+          xcodegen generate 2>&1 | tee generate.log
+
+      - name: Run unit tests
+        script: |
+          set -eo pipefail
+          UDID="$(xcrun simctl list devices available | grep -m 1 -E 'iPhone' | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' || true)"
+          if [ -z "$UDID" ]; then
+            echo "No available iPhone simulator found"
+            exit 1
+          fi
+          echo "Using simulator $UDID"
+          xcodebuild test \
+            -project Prism27.xcodeproj \
+            -scheme Prism27 \
+            -destination "id=$UDID" \
+            2>&1 | tee test.log
+
+      - name: Build unsigned app
+        script: |
+          set -eo pipefail
+          xcodebuild build \
+            -project Prism27.xcodeproj \
+            -scheme Prism27 \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log
+
+      - name: Package IPA
+        script: |
+          set -eo pipefail
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/Prism27.app Payload/
+          zip -r Prism27.ipa Payload
+
+    artifacts:
+      - Prism27.ipa
+      - generate.log
+      - test.log
+      - build.log

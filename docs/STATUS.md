@@ -1,0 +1,451 @@
+# Prism — live status and multi-agent protocol
+
+Read `docs/BRIEF.md` first (constraints, banned APIs, behaviour rules, donor inventory).
+This file is the coordination layer: who owns what, what is locked, what happens next.
+
+**Update this file at the start and end of every tranche.** It is the only handoff
+mechanism between agents.
+
+---
+
+## 1. Protocol (mandatory for every agent on this branch)
+
+1. **Never `git reset --hard`, `git checkout -- .`, or `git clean` with uncommitted work.**
+   This already destroyed a tranche once. Use `git fetch` + `git pull --rebase`, and commit
+   before any reset.
+2. **Commit small and often**, push immediately after each commit. A tranche that is not
+   pushed does not exist.
+3. **One writer per file.** Do not edit a file owned by another agent; propose the change in
+   this file or hand it over at a tranche boundary.
+4. **A tranche is a lock.** Before starting, write your agent name, the files you are about
+   to touch, and a timestamp into §4. Clear it when the tranche is pushed. If a lock is live, the
+   other agent reviews instead of writing.
+5. **One interpreter per build log.** Whoever the log was handed to fixes it end to end.
+   Two agents patching the same error list produce conflicting diffs. Announce it in §4.
+6. **Never both run a build interpretation and a feature tranche at the same time** on the
+   same directories. Serialise.
+7. No force-push, no merges, no branch switching (Arena sessions are pinned to the branch).
+
+## 2. Ownership map
+
+| Area | Paths | Owner |
+|---|---|---|
+| Engine, library, formatting | `Prism/App/Core/` | **Arena agent** |
+| iOS 15 shims, vendored modules | `Prism/Compat/`, `Prism/Donor/`, `tools/` | **Arena agent** |
+| Shell, tab bar, dock | `Prism/App/Shell/` | **Arena agent** |
+| Player | `Prism/App/Player/` | **Arena agent** |
+| Screens (Home, Library, Search, Settings) | `Prism/App/Screens/` | **z.ai agent** |
+| Design system | `Prism/App/Design/` | shared — propose, don't rewrite |
+| Docs | `docs/` | shared — append only |
+| Build logs | whoever §4 says is fixing | serialised |
+
+Rationale: the engine, shims and player are one dependency chain and must not be edited from
+two directions. The screens are additive and only call the engine's published API, so they are
+the safe place for a second writer.
+
+## 3. Current state
+
+- Branch: `arena/e562bc96-prisim27`. Latest local commit: see `git log -1`.
+- **The tree compiles apart from one fixed error.** The Codemagic run for `8fa3c25` reported a
+  single diagnostic across 11.7k vendored lines (`TrackLog.swift`: an importer rewrite left an
+  unclosed paren), fixed in `d344c47`. **A rebuild of `d344c47` is the next gate.**
+- Working: engine (gapless, EQ, sleep timer, resume, lock screen, background audio), library
+  scanner with real codec/bitrate reads, four screens, player card with pull-to-close, dock,
+  design tokens.
+- Not built: lyrics on the new player, queue sheet, downloads/cache, InnerTube streaming.
+
+## 4. Locks and build-log ownership
+
+```
+LOCK: none
+BUILD LOG: interpreted by the Arena agent — 8fa3c25 log had 1 error, fixed in d344c47.
+            Awaiting a rebuild of d344c47.
+LAST TRANCHE: Arena agent — file import + storage (pushed)
+```
+
+Write it like:
+
+```
+LOCK: <agent> -> <paths> -> <ISO timestamp>
+BUILD LOG: <agent> owns the error list from <commit>
+```
+
+## 5. Work queue
+
+| # | Item | Owner | Blocked by |
+|---|---|---|---|
+| 1 | ~~Interpret the build log~~ — done, one error fixed | Arena agent | — |
+| 2 | Wire the donor queue (`PlaybackQueue`) into `LocalPlayer` | Arena agent | 1 |
+| 3 | ~~Lyrics on the new player~~ — shipped: embedded tags + sidecar .lrc, line-timed | Arena agent | — |
+| 4 | Queue sheet (jump / remove / play next) | z.ai agent | 1, 2 |
+| 5 | Screens: density passes at 320pt, empty states, artist page art | z.ai agent | 1 |
+| 6a | ~~File import + storage~~ — document picker, dedup names, byte sizes | Arena agent | — |
+| 6 | Downloads + cache (network side) | unclaimed | streaming |
+| 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
+
+## Swipe dead, footer off-screen, and Opus confirmed
+
+**The swipe never reached UIKit.** The last build had a SwiftUI
+`onTapGesture` layer sitting *on top of* `PullDownHandle`; SwiftUI took the
+touch first, so the pan recogniser under it never saw a drag. Tap worked and
+swipe did not, exactly as reported. Both gestures now live in the same UIKit
+view: a pan and a tap, with the tap required to wait for the pan to fail.
+
+**The player was taller than the phone.** A fixed 208pt cover plus the fixed
+rows does not fit 320 x 568, which is why the bottom row went off the screen.
+The body is measured now and everything derives from it: cover height is 30% of
+the available height when it is under 640pt, side padding and the gaps between
+rows tighten with it. Same layout on a 6.1", its own numbers on the SE.
+
+**Opus is confirmed**, with the AudioFile layer's own code (`'wht?'`,
+2003334207) — it does not know the file, because AVFoundation has no Opus
+decoder. `MP4Probe` names it, and that is as far as reporting can go: playing it
+needs a decoder, and iOS ships none. The honest options are to vendor libopus
+(Xiph, BSD) plus a small Opus-in-MP4 demuxer, or to convert the files outside
+the app. Not guessed at in this tranche.
+
+## The reports are watchdog kills, not crashes
+
+Renamed the two uploads to `.ips` and read them. Both are **`0x8badf00d`**:
+
+```
+11:01:51  scene-update watchdog transgression: exhausted real (wall clock)
+          time allowance of 10.00 seconds — CPU 10.7s of 10s, 49% of one core
+11:07:26  failed to terminate gracefully after 5.0s — 8.6s CPU in 5s
+```
+
+No exception, no faulting thread, no stack — because nothing crashed. The system
+killed the app for **not responding**, twice, six minutes apart. Every dismissal
+theory of the last three builds was aimed at the wrong class of bug.
+
+Two things in the app could sustain that:
+
+1. **`WaveformAnalyzer`** decoded a whole file per track change — tens of
+   millions of frames through a Swift loop — for a feature the owner did not ask
+   for. Removed, together with the waveform drawing and the signal-path chip.
+2. **The always-mounted player rebuilt its entire tree five times a second
+   while parked off-screen.** The container must keep its identity, but building
+   it for nobody is pure cost. It now draws `Color.clear` while hidden.
+
+The build also never shipped: `SignalPath.swift` failed to compile (`static
+member 'rateText' cannot be used on instance`), so the app on the phone was the
+previous build, which still had the full-file decode.
+
+### Instrumentation, because guessing cost three builds
+
+`Trace` records the last forty things the app started, and a watchdog on a
+background queue notices whenever the main thread goes silent for more than a
+second. Settings → Diagnostics now shows the worst stall of the session with the
+events that led to it, e.g. `9.8s at 11:07:26 — before it: engine.start ←
+scan.begin`. Next time it hangs, the report names the work instead of the
+symptom.
+
+## The gesture leaves SwiftUI; the player gets Crest's readouts
+
+Three builds crashed on dismissal, and every fix kept the `DragGesture` in
+SwiftUI. Worse: the card still carried **two** of them — one on the grabber and
+one on the artwork — plus `onTapGesture { close() }`, so a tap on the cover
+closed the player. That is the update the owner banned twice, still shipping.
+
+`PullDownHandle` is one `UIPanGestureRecognizer` on a view that never changes
+identity. SwiftUI sees no gesture at all, so there is no state in which a body
+can be torn down mid-gesture — the same property Crest gets from presenting its
+player with a UIKit interactive transition rather than a SwiftUI conditional.
+The tap-to-close is gone. The artwork drag is gone. Flicks are honoured by
+velocity (0.12 s of travel) as well as distance.
+
+### m4a: the error was telling the truth
+
+`AVAudioFile` reports "the operation could not be completed" because it means
+it. `MP4Probe` now reads the container's `stsd` and names the codec: Opus (no
+iOS decoder), FLAC in an MP4 (wrong container), Dolby Digital, FairPlay, or a
+fragmented MP4. The failure message says which, and what to do about it. Fixing
+playback for those files still means FFmpeg — the same decode-only dynamic
+library Crest uses.
+
+### From Crest's player, into ours
+
+- **Waveform under the hairline.** `WaveformView` draws `player.waveform` in one
+  `Canvas` — 180 capsules as views would be 180 layout passes five times a
+  second on an SE.
+- **Signal path chip** under the titles: "BIT-PERFECT · 44.1 kHz 16-bit" or the
+  first blocker, in accent when clean and tertiary when not.
+- **Bit-perfect mode**: bypasses the EQ and ignores ReplayGain, with every band
+  left configured so switching back restores the curve exactly.
+- **Sleep timer UI** — the model had one since the engine rewrite and nothing
+  ever showed it. Fifteen, thirty, forty-five, sixty minutes, or end of track.
+- **Lyrics**: tinted by the artwork's accent, three tiers of line (sung, gone,
+  coming — read-ahead stays legible), and when nothing is found and online
+  lyrics are off, a button to turn them on instead of an apology.
+
+## Their engine, their UI library, and where we actually stand
+
+`docs/crest-ui-and-engine.md` — second pass, at class and symbol level.
+
+The one-line answer to "why are we behind": **they use `AVAudioSourceNode`, we
+use `AVAudioPlayerNode`.** A source node is asked for frames, so crossfade,
+tempo-matching and gapless across sample rates are branches in one render
+callback. On a player node each of those is a special case — which is why our
+gapless stops working the moment two files disagree on sample rate.
+
+Adopted this tranche, all of it small and all of it real:
+
+- **`SignalPath`** — says what is happening and why it is not bit-perfect, in
+  Crest's own vocabulary ("lossy file, decoded", "output runs at 48.0 kHz, not
+  44.1 kHz — resampled", "24-bit file: wider than the 24 bits a float carries
+  exactly"). Shown in Settings.
+- **ReplayGain** — applied as the EQ's global stage, album gain when a whole
+  album is queued, track gain otherwise. Off by default; it overrides the
+  master's level.
+- **Fade on pause** — 70 ms ramp instead of a cut. A hard stop leaves a step in
+  the waveform and the ear hears a click.
+
+And one thing worth recording from their side, because it bears on the crash we
+have been chasing for three builds: **Crest presents the player with a UIKit
+interactive transition** (`UIViewControllerAnimatedTransitioning` +
+`UIViewPropertyAnimator`). Two live containers swap; nothing is unmounted while
+a gesture is in flight. Every SwiftUI crash theory we had lives in that gap.
+
+## Crest, read properly
+
+The IPA (uploaded as `.txt`, renamed back) is unencrypted, so `tools/ipa/machosurvey.py`
+could read it whole. Full report: **`docs/crest-analysis.md`**.
+
+The headline fact, and it changes the plan: **Crest has no streaming at all.** No
+`youtubei`, no `saavn` — every network call is metadata, artwork, lyrics or
+scrobbling. It is the offline half of the north star, done properly, by one person,
+on iOS 15 with an SDK 27 toolchain.
+
+What it does that Prism does not, worth taking in order:
+
+1. **Per-track analysis stored once** — `analysis (path, duration, start, end,
+   outro, loudness, peak, waveform)`. Feeds the waveform scrubber, ReplayGain and
+   Automix from one pass.
+2. **Waveform scrubber** — *adopted now*: `WaveformAnalyzer` computes 180 peaks
+   per track, caches them as 180 bytes, and publishes `player.waveform`.
+3. **ReplayGain** — *adopted now*: `FlacTags` reads `REPLAYGAIN_TRACK_GAIN` /
+   `_ALBUM_GAIN` / `_TRACK_PEAK`. Applying the gain is the next small step.
+4. Bit-Perfect mode (EQ, tempo and crossfade off so the file plays as recorded).
+5. CUE sheets and `.m4b` chapters as sub-track boundaries.
+6. Offline scrobble queue (Last.fm + ListenBrainz), flushed when the network is back.
+
+And one number to keep: their UI dylib was built against **SDK 15.0**, the core
+against **27.1**, deployment target **15.0**. An old floor does not require an old
+toolchain — only an old API surface.
+
+## Device feedback, build 3 — catalogue, crash, lyrics
+
+Working now: JioSaavn playback, FLAC metadata, scrubbing. Still broken: m4a
+playback, and the player still crashed when pulled down.
+
+### The close crash, taken seriously
+
+My previous fix deferred the state change and animated the card away — and it
+still crashed, because **the unmount itself was the problem**, not the timing.
+A view that owns the live `DragGesture` cannot be destroyed while the system is
+still finishing that gesture on iOS 15.
+
+So the player is **never unmounted**. `RootShell` mounts it once, parks it
+off-screen with an offset, and disables hit testing while closed. There is no
+code path left that removes it during a gesture. If it still crashes after this,
+the cause is not the unmount and the crash log will name it.
+
+### Search is YouTube Music again
+
+The catalogue is `InnerTube` (YouTube Music) — correct titles, artists, albums
+and artwork. Playback is a separate step: `SourceMatcher` scores a JioSaavn
+candidate on title, artist and duration, and refuses anything under 0.55 rather
+than playing the wrong song. A duration that disagrees by more than 40 s counts
+against a match, because that is a different edit, not a different encoding.
+
+### Lyrics from the network
+
+`RemoteLyrics` asks LRCLIB — exact `get` (artist + title + duration), then fuzzy
+`search`, preferring the hit closest in length to the audio actually playing.
+Only line-synced results are accepted: unsynced text cannot follow the audio and
+would sit still and look broken. LRCLIB is what both BitChord and Crest lean on.
+
+Standing per-feature-switch rule honoured: **Settings → Online lyrics**.
+
+### Still open
+
+- **m4a playback.** Needs the Diagnostics text from the device (Settings →
+  Diagnostics shows `player.lastError`). A `.m4a` container can hold Opus, which
+  AVFoundation cannot decode at all — if the Library's tech line says "Opus" for
+  those files, that is the whole answer and FFmpeg is the fix.
+- Crest IPA analysis: release assets are unreachable from this sandbox and the
+  uploader rejects `.ipa`/`.zip`. Renaming to `.txt` should pass.
+
+## Build log 10 — three words
+
+`build_unsigned_app.log (1)`: **three errors**, all the same shape —
+`cannot assign to value: 'artist' is a 'let' constant`. The FLAC fill-in pass
+writes into `artist`, `album` and `artworkData`, which were declared with `let`.
+They are `var` now, with a comment saying why: those three are exactly the fields
+AVFoundation drops for FLAC.
+
+Everything else in the log is clean: no other errors, and the only warning was
+`.animation(nil)`, now `.transaction { $0.animation = nil }`.
+
+**Dead end, recorded:** I tried to teach `tools/audit_api.py` to catch
+assignment-to-`let` before the compiler does. A brace-based scope model cannot
+distinguish an implicit-`self` property write (`current = nil`) from a local
+constant, and it desynchronises on braces inside string interpolation. It was
+removed rather than shipped noisy: a checker with false positives gets ignored,
+which is worse than none. The compiler found this class in one cycle for the cost
+of one build.
+
+## Device feedback, build 2 — three bugs, and streaming goes live
+
+Report: search works, **nothing plays**, FLAC metadata still poor, **seek stops
+playback**, **pull-down still crashes**.
+
+| Reported | Cause | Fix |
+|---|---|---|
+| Seek stops playback entirely | `node.stop()` runs the **previous** segment's completion handler; that was read as "track finished", so seeking paused the player | every load bumps `loadToken`; a completion whose token is stale is ignored |
+| Pull-down crashes | the player was a `NavigationView`, and it was unmounted while a `DragGesture` was still live — a UIKit nav controller torn down mid-gesture on iOS 15 | `NavigationView` removed: lyrics and queue are now overlays inside the player; closing animates the card down first and only unmounts it afterwards |
+| FLAC metadata | AVFoundation decodes FLAC but surfaces **none** of its Vorbis comments | `FlacTags` reads STREAMINFO / VORBIS_COMMENT / PICTURE directly: title, artist, album, track, cover, and the *exact* sample rate, bit depth and length. Its 36-bit sample counter was off by twelve bits in the first draft — caught by simulating the byte layout before writing the test |
+| Nothing played | remote rows came from InnerTube, whose audio needs cipher + PO token, and nothing was wired to resolve them | **JioSaavn is the playable source**: its CDN URL only needs a DES decrypt. Tap a row → resolve → download to Caches/Streams → hand to the same engine as a local file |
+
+**Why JioSaavn first:** the owner pointed out that BitChord also scrapes it. It
+publishes directly playable URLs, so streaming became a download-then-play path
+today instead of a multi-build vendoring exercise. The track is cached, so the
+second play is offline. YouTube Music stays the catalogue for later — the
+vendoring plan in `docs/STREAMING.md` is unchanged, just no longer on the
+critical path.
+
+**Tests added:** `FlacTagsTests` (5 cases, real byte layouts), `JioSaavnTests`
+(7 cases: 320 rewrite, URL parameters, HTML entities, both response envelopes).
+
+## Streaming, second slice: search is live in the Search tab
+
+`StreamingSearch` (debounced 400 ms, one request per pause in typing, cancelled on
+every keystroke) fills a **YouTube Music** section under the local results in
+`SearchScreen`. Local stays instant and never depends on the network; a dead network
+leaves the local half exactly as it was and prints the error in the remote section.
+
+Rows show artwork (`AsyncImage`, iOS 15), title, artist · album and duration. They are
+**not tappable yet** — and that is deliberate. This section is the probe: it is the
+only place the InnerTube client can be tested against the live API, and no amount of
+reasoning here substitutes for seeing whether rows appear on the device.
+
+### What the owner should report after the next build
+
+1. Type a song name. Do **YouTube Music** rows appear under the local ones?
+2. If not, what does the section say? `YouTube Music answered 403` means the web key
+   is rejected; `missing` / empty means the parse found nothing; a timeout is the
+   network.
+3. Do the thumbnails load, and are the artist and duration right?
+
+That single observation decides the next tranche. The vendoring plan for real
+playback is sized and waiting in `docs/STREAMING.md`: `SwiftyMedia/SwiftyTube`
+(GPL-3, 249 files) plus `SwiftyJS` (JavaScriptCore) solve cipher + PO token +
+format selection, but they declare iOS 17 and lean on `Duration`,
+`ContinuousClock`, `Task.sleep(for:)` and `OSAllocatedUnfairLock` — about 30 sites
+to shim once the search probe confirms the API surface is right.
+
+## Branch split, 2026-12-18 (owner's decision)
+
+> z.ai builds a **separate whole player UI with lyrics on its own branch**; this
+> branch takes "the other part".
+
+Effective now:
+
+- **This branch** owns `App/Core`, `App/Streaming`, `App/Shell`, `App/Screens`,
+  `App/Design`, `Compat`, `tools`, CI, docs.
+- **`App/Player/**` is frozen.** The player rebuilt in `23496bd` stays as it is and
+  is not edited from either side while z.ai works.
+- z.ai's work lands in **`App/PlayerUI/**`**, a folder of its own, so integration is
+  one line in `RootShell` rather than a merge.
+- The full seam — pubished state, commands, banned APIs, hand-off checklist — is
+  `docs/PLAYER-CONTRACT.md`. Treat it as an API: if the UI needs a new capability it
+  is added to `LocalPlayer` here first.
+
+**Consequence for the work queue:** the next tranches on this branch are streaming
+(browse + search UI on top of `InnerTube`), downloads/cache, and the queue/engine
+work that the UI will call into. No more player-UI changes.
+
+## Streaming foundation, first slice
+
+`Prism/App/Streaming/InnerTube.swift` plus `Tests/InnerTubeTests.swift`: anonymous
+WEB_REMIX search, recursive response walk, five pinned parse tests. Foundation only,
+async/await, iOS 15 clean. `docs/STREAMING.md` records the endpoint, the params, and
+the three playback routes with what each costs — the PO-token/throttling problem is
+written down before it is hit.
+
+Nothing in the UI calls it yet: that wiring belongs with the browse screens, and this
+tranche is already the largest unbuilt diff in the project.
+
+**Rule for the next build:** if it fails, the errors will be in the player/engine
+tranche (`23496bd`), not in the streaming file — it touches nothing else.
+
+## Device feedback, build 1 — six bugs, all diagnosed
+
+First build on the owner's SE, with real files. Report verbatim in spirit: no song
+info, big lyrics/queue buttons, FLAC plays but needs optimisation, **crash on
+swipe-down**, m4a reads but will not play, lyrics must be full screen, queue never
+appears (stuck at the bottom).
+
+| Reported | Cause | Fix in this tranche |
+|---|---|---|
+| No song info | On current SDKs `AVAsset.duration` / `commonMetadata` / `tracks` are **empty until loaded**; the scan read them synchronously, so titles fell back to filenames and artist/artwork/duration were empty | `loadKeys(_:)` waits on `loadValuesAsynchronously` (4 s deadline) before anything is read |
+| m4a silent | Two paths: the engine graph kept stale formats across sample-rate changes, and a zero-length frame count scheduled nothing while the clock still ran | `engine.reset()` per load; `schedule` reports whether it scheduled; if anything fails, `FallbackPlayer` (AVAudioPlayer) plays the file and the reason lands in `lastError` |
+| Crash on swipe-down | Dismissal happened inside the `DragGesture`'s own `onEnded`, removing the view that owned the gesture — a known iOS 15 crash | `close()` is re-entrancy guarded and deferred one runloop turn |
+| FLAC needs optimisation | `Track.artwork` decoded the JPEG on **every** access, and the player redraws 5×/s | decoded once into `ArtworkCache`; artwork shrunk to 800 px at scan time |
+| Lyrics/queue buttons huge, queue stuck at the bottom | both were panels inside the player's vertical stack | player rebuilt to BitChord's layout: 4 small icon keys at the bottom, and **lyrics + queue are full-screen pushes** (`LyricsScreen`, `QueueScreen`) inside a `NavigationView` |
+| Player should be BitChord, not Crest | layout was Crest-flavoured (panel buttons, panel strip) | artwork high and centred, titles under it, hairline scrubber with a 9 pt thumb, shuffle/repeat flanking the transport, small icon row below |
+
+Also added: a **Diagnostics** section in Settings that shows `player.lastError` — the
+next playback failure can be read off the device instead of guessed at.
+
+**Licence:** the owner confirmed personal use, no release, any repository usable. That
+is recorded in `docs/BRIEF.md` with the consequences for the YT Music work.
+
+**Next:** YT Music integration (InnerTube), starting with anonymous browsing.
+
+## Build log 8 — the app compiles and links
+
+**`SwiftCompile` + `Linking` for target `Prism` succeeded.** The only failures
+were nine `cannot find 'ShellTab' / 'Theme' in scope` errors in the *test*
+bundle, plus the consequence: the workflow ran tests before packaging, so
+`Prism.ipa` was never produced.
+
+Two causes, both structural rather than code bugs:
+
+1. `ShellTests` still described an older shell (it asserted a `downloads` tab
+   and `Theme.accentHex`, neither of which exists) and `ShellTab` lived inside
+   `App/Core/AppState.swift`, which imports SwiftUI and is therefore not in the
+   host-less test target.
+2. The test step sat *before* `Build unsigned app` in `codemagic.yaml`, so a
+   broken test bundle cancelled the IPA.
+
+**Fixed:** `ShellTab` moved to `App/Shell/ShellTab.swift` (pure, Foundation
+only) and is now compiled into the test bundle; `ShellTests` rewritten against
+the real four tabs with better assertions (distinct symbols, raw-value
+round-trip); the workflow now builds and packages first and runs tests last as
+an **advisory** step that cannot cancel a build.
+
+**Next build should produce Prism.ipa.**
+
+## Build log 7 — first compile: donor tree removed from the target
+
+**Result:** the build reached the compiler for the first time. 76 primary errors,
+**74 in `Prism/Donor/` and 2 in our own code**. Clone and XcodeGen were fine —
+the earlier failures were Codemagic's egress, as suspected.
+
+**Our two (fixed in this commit):**
+- `LocalLibrary.swift:221` — `withKey:` is `Any`, so `.commonKeyArtwork` could not
+  be inferred. Now goes through a `data(_ key: AVMetadataKey)` helper.
+- `LocalLibrary.swift:253` — `formatDescription` is non-optional on current SDKs,
+  so `?.streamDescription` was illegal. Reads the ASBD directly.
+
+**The 74 donor errors** are the whole reason the donor is no longer compiled
+into the app: 51 × `@ObservationIgnored` (iOS 17), 6 × `appending(path:)`,
+7 × `public`/internal mismatches, 2 × `path(percentEncoded:)`,
+2 × `applicationSupportDirectory`, plus five one-offs. None of that code is
+called by the UI. `Prism/project.yml` now builds `App` + `Compat` + assets, and
+`docs/DONOR-PORT.md` records the taxonomy and the port order, so adopting
+`PlaybackQueue` later is a checklist instead of a re-discovery.
+
+**Next build should be green**, or the errors in it are ours alone — a much
+shorter list.

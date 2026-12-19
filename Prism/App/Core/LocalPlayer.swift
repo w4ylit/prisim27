@@ -1,0 +1,783 @@
+import AVFoundation
+import MediaPlayer
+import SwiftUI
+
+/// The file player: `AVAudioEngine` → 10-band EQ → mixer, so FLAC/ALAC/WAV
+/// play at their own sample rate instead of being resampled by the system.
+///
+/// Gapless: the next file is scheduled on the same node while the current one
+/// plays, so an album runs continuously. Position is tracked on a wall clock
+/// (playback is real-time) rather than by node sample counts, which stay
+/// continuous across scheduled segments and would need a segment table to read.
+final class LocalPlayer: ObservableObject {
+    enum RepeatMode: String, CaseIterable {
+        case off, all, one
+
+        var symbol: String {
+            switch self {
+            case .off, .all: return "repeat"
+            case .one: return "repeat.1"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .off: return "Off"
+            case .all: return "All"
+            case .one: return "One"
+            }
+        }
+    }
+
+    @Published private(set) var current: Track?
+    @Published private(set) var isPlaying = false
+    @Published private(set) var currentTime: TimeInterval = 0
+    @Published private(set) var duration: TimeInterval = 0
+    @Published private(set) var queue: [Track] = []
+    @Published private(set) var queueIndex = 0
+    @Published private(set) var palette: [Color] = []
+    /// Lyrics for the current track: embedded tags first, then a sidecar .lrc.
+    @Published private(set) var lyrics: LyricsDocument?
+    /// ReplayGain: apply the gain written in the tags. Off by default, because
+    /// it changes the level the mastering engineer chose.
+    /// Bit-perfect: no EQ, no ReplayGain, nothing between the file and the
+    /// output. Crest models this as a mode with a list of blockers, because a
+    /// mode that silently leaves the EQ on is worse than no mode at all.
+    @Published var bitPerfectMode = false {
+        didSet {
+            defaults.set(bitPerfectMode, forKey: Keys.bitPerfect)
+            applyEqualizer()
+        }
+    }
+    /// Fade on pause rather than cutting the waveform. A hard stop leaves a
+    /// step in the signal, which the ear hears as a click.
+    @Published var fadeOnPause = true {
+        didSet { defaults.set(fadeOnPause, forKey: Keys.fadeOnPause) }
+    }
+    @Published var replayGainEnabled = false {
+        didSet {
+            defaults.set(replayGainEnabled, forKey: Keys.replayGain)
+            applyEqualizer()
+        }
+    }
+    @Published var shuffle = false {
+        didSet { if shuffle != oldValue { applyShuffle() } }
+    }
+    @Published var repeatMode: RepeatMode = .off
+    @Published var equalizerPresetID = "flat" { didSet { applyEqualizer() } }
+    /// Whether a track with no embedded or sidecar lyrics may ask LRCLIB.
+    @Published var onlineLyricsEnabled: Bool = true {
+        didSet {
+            defaults.set(onlineLyricsEnabled, forKey: Keys.onlineLyrics)
+            if onlineLyricsEnabled, lyrics == nil, let track = current {
+                loadLyrics(for: track)
+            }
+        }
+    }
+
+    /// Why the last load failed, if it did. Shown in the player and Settings:
+    /// a silent failure is the worst thing a player can do.
+    @Published private(set) var lastError: String?
+
+    /// Sleep timer: either a deadline or "stop at the end of this track".
+    @Published private(set) var sleepEndsAt: Date?
+    @Published private(set) var sleepAtEndOfTrack = false
+
+    private let engine = AVAudioEngine()
+    private let node = AVAudioPlayerNode()
+    private let equalizer = AVAudioUnitEQ(numberOfBands: 10)
+    private let defaults = UserDefaults.standard
+
+    private var audioFile: AVAudioFile?
+    private var lyricsRequestID: String?
+    private var timer: Timer?
+    private var lastTick: CFTimeInterval = 0
+    private var isAdvancing = false
+    /// Bumped on every load. `node.stop()` runs the previous segment's
+    /// completion handler, which used to be mistaken for "this track ended" —
+    /// so seeking past it paused the player, and skipping quickly ran the queue
+    /// twice.
+    private var loadToken = 0
+    private var sessionConfigured = false
+    /// AVAudioPlayer fallback: used when the engine cannot take a file (some
+    /// AAC/`.m4a` containers come back with a zero-length frame count).
+    private let fallback = FallbackPlayer()
+
+    private enum Keys {
+        static let lastTrack = "prism.player.lastTrackID"
+        static let lastTime = "prism.player.lastTime"
+        static let volumeNote = "prism.player.unused"
+        static let onlineLyrics = "prism.player.onlineLyrics"
+        static let replayGain = "prism.player.replayGain"
+        static let fadeOnPause = "prism.player.fadeOnPause"
+        static let bitPerfect = "prism.player.bitPerfect"
+    }
+
+    var progress: Double {
+        guard duration > 0 else { return 0 }
+        return min(max(currentTime / duration, 0), 1)
+    }
+
+    var upNext: [Track] {
+        guard queueIndex + 1 < queue.count else { return [] }
+        return Array(queue[(queueIndex + 1)...])
+    }
+
+    var sleepTimerActive: Bool { sleepEndsAt != nil || sleepAtEndOfTrack }
+
+    /// The line being sung. Untimed lyrics never produce an index, so nothing
+    /// highlights and nothing scrolls — by design.
+    var focusLineIndex: Int? {
+        guard let lyrics, lyrics.isSynced else { return nil }
+        return LyricParser.activeIndex(lyrics: lyrics.lines, time: currentTime)
+    }
+
+    init() {
+        onlineLyricsEnabled = defaults.object(forKey: Keys.onlineLyrics) as? Bool ?? true
+        replayGainEnabled = defaults.object(forKey: Keys.replayGain) as? Bool ?? false
+        fadeOnPause = defaults.object(forKey: Keys.fadeOnPause) as? Bool ?? true
+        bitPerfectMode = defaults.object(forKey: Keys.bitPerfect) as? Bool ?? false
+        fallback.onFinish = { [weak self] in
+            guard let self else { return }
+            self.segmentFinished(segmentIndex: self.queueIndex)
+        }
+        engine.attach(node)
+        engine.attach(equalizer)
+        configureEqualizerBands()
+        configureRemoteCommands()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleInterruption(_:)),
+            name: AVAudioSession.interruptionNotification,
+            object: nil
+        )
+    }
+
+    deinit {
+        timer?.invalidate()
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    // MARK: - Queue
+
+    func play(_ track: Track, in tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        if shuffle, let index = tracks.firstIndex(of: track) {
+            var rest = tracks
+            rest.remove(at: index)
+            rest.shuffle()
+            queue = [track] + rest
+            queueIndex = 0
+        } else {
+            queue = tracks
+            queueIndex = tracks.firstIndex(of: track) ?? 0
+        }
+        loadCurrent(from: 0, autoplay: true)
+    }
+
+    func playAll(_ tracks: [Track], shuffled: Bool = false) {
+        guard !tracks.isEmpty else { return }
+        if shuffled != shuffle { shuffle = shuffled }
+        queue = shuffled ? tracks.shuffled() : tracks
+        queueIndex = 0
+        loadCurrent(from: 0, autoplay: true)
+    }
+
+    func playNext(_ track: Track) {
+        guard queueIndex + 1 <= queue.count else { return }
+        queue.insert(track, at: queueIndex + 1)
+    }
+
+    func jump(to index: Int) {
+        guard queue.indices.contains(index) else { return }
+        queueIndex = index
+        loadCurrent(from: 0, autoplay: true)
+    }
+
+    /// Drops everything after the current track.
+    func clearUpNext() {
+        guard queue.indices.contains(queueIndex) else { return }
+        queue = [queue[queueIndex]]
+        queueIndex = 0
+    }
+
+    func removeFromQueue(at index: Int) {
+        guard queue.indices.contains(index), index != queueIndex else { return }
+        queue.remove(at: index)
+        if index < queueIndex { queueIndex -= 1 }
+    }
+
+    // MARK: - Transport
+
+    func togglePlayPause() {
+        if isPlaying { pause() } else { resume() }
+    }
+
+    func resume() {
+        if fallback.isLoaded {
+            activateSession()
+            fallback.play()
+            isPlaying = true
+            startClock()
+            updateNowPlaying()
+            return
+        }
+        guard audioFile != nil else { return }
+        activateSession()
+        do {
+            if !engine.isRunning { try engine.start() }
+            if fadeOnPause {
+                node.volume = 0
+                node.play()
+                rampVolume(to: 1, seconds: 0.07)
+            } else {
+                node.volume = 1
+                node.play()
+            }
+            isPlaying = true
+            startClock()
+            updateNowPlaying()
+        } catch {
+            isPlaying = false
+        }
+    }
+
+    func pause() {
+        fallback.pause()
+        if fadeOnPause, audioFile != nil, !fallback.isLoaded, node.isPlaying {
+            rampVolume(to: 0, seconds: 0.07) { [weak self] in
+                self?.node.pause()
+                self?.node.volume = 1
+            }
+        } else {
+            node.pause()
+        }
+        isPlaying = false
+        stopClock()
+        persistPosition()
+        updateNowPlaying()
+    }
+
+    /// Steps the player node's own volume over a few frames. A generation
+    /// counter makes a quick pause→play→pause cancel the earlier ramp, which a
+    /// plain animation would otherwise leave half-finished.
+    private var fadeGeneration = 0
+
+    private func rampVolume(to target: Float, seconds: Double, completion: (() -> Void)? = nil) {
+        fadeGeneration += 1
+        let generation = fadeGeneration
+        let steps = max(1, Int(seconds / 0.01))
+        let from = node.volume
+        for step in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds * Double(step) / Double(steps)) { [weak self] in
+                guard let self, self.fadeGeneration == generation else { return }
+                self.node.volume = from + (target - from) * Float(step) / Float(steps)
+                if step == steps { completion?() }
+            }
+        }
+    }
+
+    func next() {
+        advance(by: 1, userInitiated: true)
+    }
+
+    func previous() {
+        if currentTime > 3 {
+            seek(to: 0)
+        } else {
+            advance(by: -1, userInitiated: true)
+        }
+    }
+
+    func seek(to time: TimeInterval) {
+        guard current != nil else { return }
+        let clamped = min(max(0, time), max(0, duration - 0.15))
+        let wasPlaying = isPlaying
+        if fallback.isLoaded {
+            fallback.currentTime = clamped
+            currentTime = clamped
+            if wasPlaying { fallback.play() } else { fallback.pause() }
+            updateNowPlaying()
+            return
+        }
+        loadCurrent(from: clamped, autoplay: wasPlaying)
+    }
+
+    func stop() {
+        fallback.stop()
+        node.stop()
+        stopClock()
+        isPlaying = false
+        current = nil
+        audioFile = nil
+        queue = []
+        currentTime = 0
+        duration = 0
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    // MARK: - Sleep timer
+
+    func setSleep(minutes: Int) {
+        sleepAtEndOfTrack = false
+        sleepEndsAt = Date().addingTimeInterval(TimeInterval(minutes * 60))
+        startClock()
+    }
+
+    func setSleepEndOfTrack() {
+        sleepEndsAt = nil
+        sleepAtEndOfTrack = true
+    }
+
+    func clearSleepTimer() {
+        sleepEndsAt = nil
+        sleepAtEndOfTrack = false
+    }
+
+    var sleepRemainingMinutes: Int? {
+        guard let ends = sleepEndsAt else { return nil }
+        return max(0, Int(ends.timeIntervalSinceNow / 60))
+    }
+
+    // MARK: - Restore
+
+    /// Brings back the last track, paused, so the dock is not empty on launch.
+    func restoreLast(from tracks: [Track]) {
+        guard current == nil else { return }
+        guard let id = defaults.string(forKey: Keys.lastTrack),
+              let track = tracks.first(where: { $0.id == id })
+        else { return }
+        let position = defaults.double(forKey: Keys.lastTime)
+        queue = tracks
+        queueIndex = tracks.firstIndex(of: track) ?? 0
+        loadCurrent(from: min(position, max(0, track.duration - 1)), autoplay: false)
+    }
+
+    func persistPosition() {
+        guard let current else { return }
+        defaults.set(current.id, forKey: Keys.lastTrack)
+        defaults.set(currentTime, forKey: Keys.lastTime)
+    }
+
+    // MARK: - Loading
+
+    private func loadCurrent(from time: TimeInterval, autoplay: Bool) {
+        guard queue.indices.contains(queueIndex) else { return }
+        let track = queue[queueIndex]
+
+        activateSession()
+        loadToken &+= 1
+        let token = loadToken
+        current = track
+        duration = track.duration
+        currentTime = time
+        palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
+        loadLyrics(for: track)
+
+        node.stop()
+        Trace.mark("engine.stop")
+        engine.stop()
+        // Clear the render graph: a 96 kHz FLAC followed by a 44.1 kHz m4a
+        // leaves stale formats behind, and reconnecting then fails silently.
+        engine.reset()
+        fallback.stop()
+        audioFile = nil
+        lastError = nil
+
+        guard let file = try? AVAudioFile(forReading: track.url) else {
+            startFallback(track: track, at: time, autoplay: autoplay, reason: Self.openFailureReason(for: track.url))
+            return
+        }
+        audioFile = file
+
+        let format = file.processingFormat
+        engine.disconnectNodeOutput(node)
+        engine.disconnectNodeOutput(equalizer)
+        engine.connect(node, to: equalizer, format: format)
+        engine.connect(equalizer, to: engine.mainMixerNode, format: format)
+
+        let scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time, token: token)
+
+        guard scheduled else {
+            startFallback(track: track, at: time, autoplay: autoplay, reason: "nothing to schedule (zero-length audio)")
+            return
+        }
+
+        Trace.mark("engine.start")
+        do {
+            engine.prepare()
+            try engine.start()
+            if autoplay {
+                node.play()
+                isPlaying = true
+                startClock()
+            } else {
+                isPlaying = false
+                stopClock()
+            }
+            updateNowPlaying()
+            persistPosition()
+        } catch {
+            startFallback(track: track, at: time, autoplay: autoplay, reason: error.localizedDescription)
+        }
+    }
+
+    /// AVFoundation's own message is "the operation could not be completed".
+    /// The container names its codec, so ask it.
+    private static func openFailureReason(for url: URL) -> String {
+        guard let info = MP4Probe.read(contentsOf: url) else {
+            return "AVAudioFile could not open the file"
+        }
+        if let explanation = info.explanation {
+            return explanation
+        }
+        return "AVAudioFile could not open the file (\(info.codecLabel) audio)"
+    }
+
+    /// Last resort that always makes sound: hand the file to AVAudioPlayer.
+    /// No gapless and no EQ, but silence is not an option, and the reason is
+    /// kept in `lastError` so the failure can be diagnosed instead of guessed.
+    private func startFallback(track: Track, at time: TimeInterval, autoplay: Bool, reason: String) {
+        Trace.mark("fallback(\(reason.prefix(40)))")
+        engine.stop()
+        node.stop()
+        audioFile = nil
+        do {
+            try fallback.load(url: track.url, at: time)
+            isPlaying = autoplay
+            if autoplay { fallback.play() } else { fallback.pause() }
+            duration = fallback.duration > 0 ? fallback.duration : track.duration
+            currentTime = time
+            lastError = "Engine fallback: \(reason)"
+            if autoplay { startClock() } else { stopClock() }
+            updateNowPlaying()
+        } catch {
+            isPlaying = false
+            stopClock()
+            lastError = "\(reason) / \(error.localizedDescription)"
+        }
+    }
+
+    /// Schedules one file (from an optional offset) on the node, then the next
+    /// queue entry right behind it — that is what makes album playback gapless.
+    @discardableResult
+    private func schedule(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval, token: Int) -> Bool {
+        let format = file.processingFormat
+        let startFrame = AVAudioFramePosition(max(0, time) * format.sampleRate)
+        let remaining = AVAudioFrameCount(max(0, file.length - startFrame))
+        guard remaining > 0 else { return false }
+
+        isAdvancing = true
+        node.scheduleSegment(file, startingFrame: startFrame, frameCount: remaining, at: nil) { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                // A stale completion (the node was stopped by a seek, a skip or
+                // a new track) must not touch the current session at all.
+                guard token == self.loadToken, self.isAdvancing else { return }
+                self.isAdvancing = false
+                self.segmentFinished(segmentIndex: segmentIndex)
+            }
+        }
+
+        scheduleUpcoming(after: segmentIndex)
+        return true
+    }
+
+    /// Queues the following entries onto the same node (no gap). Only one extra
+    /// entry is kept scheduled: the rest is queued as each one starts.
+    private func scheduleUpcoming(after index: Int) {
+        let nextIndex = index + 1
+        guard queue.indices.contains(nextIndex) else { return }
+        guard let file = try? AVAudioFile(forReading: queue[nextIndex].url) else { return }
+        let format = file.processingFormat
+        guard format.sampleRate == audioFile?.processingFormat.sampleRate else { return }
+        node.scheduleFile(file, at: nil, completionHandler: nil)
+    }
+
+    private func segmentFinished(segmentIndex: Int) {
+        switch repeatMode {
+        case .one:
+            loadCurrent(from: 0, autoplay: true)
+            return
+        default:
+            break
+        }
+
+        if sleepAtEndOfTrack {
+            clearSleepTimer()
+            pause()
+            return
+        }
+
+        let nextIndex = segmentIndex + 1
+        if queue.indices.contains(nextIndex) {
+            queueIndex = nextIndex
+            if fallback.isLoaded {
+                // Fallback playback owns its own file: the next track must be
+                // loaded through the normal path rather than scheduled.
+                loadCurrent(from: 0, autoplay: true)
+                return
+            }
+            current = queue[nextIndex]
+            duration = queue[nextIndex].duration
+            currentTime = 0
+            palette = queue[nextIndex].artwork?.prismDominantColors() ?? Self.fallbackPalette
+            if let file = try? AVAudioFile(forReading: queue[nextIndex].url) {
+                audioFile = file
+            }
+            loadLyrics(for: queue[nextIndex])
+            scheduleUpcoming(after: nextIndex)
+            updateNowPlaying()
+            persistPosition()
+        } else if repeatMode == .all, !queue.isEmpty {
+            queueIndex = 0
+            loadCurrent(from: 0, autoplay: true)
+        } else {
+            pause()
+            currentTime = 0
+        }
+    }
+
+    private func advance(by delta: Int, userInitiated: Bool) {
+        guard !queue.isEmpty else { return }
+        var nextIndex = queueIndex + delta
+        if nextIndex >= queue.count {
+            nextIndex = (repeatMode == .all || userInitiated) ? 0 : queue.count - 1
+        }
+        if nextIndex < 0 { nextIndex = 0 }
+        queueIndex = nextIndex
+        loadCurrent(from: 0, autoplay: true)
+    }
+
+    /// Reorders what is left of the queue around the current track, so toggling
+    /// shuffle never interrupts playback.
+    private func applyShuffle() {
+        guard let current else { return }
+        var rest = queue
+        if let index = rest.firstIndex(of: current) {
+            rest.remove(at: index)
+            if shuffle { rest.shuffle() }
+            queue = [current] + rest
+            queueIndex = 0
+        }
+    }
+
+    // MARK: - Lyrics
+
+    private func loadLyrics(for track: Track) {
+        lyrics = nil
+        lyricsRequestID = track.id
+        let wantsRemote = onlineLyricsEnabled
+        Task.detached(priority: .utility) { [weak self] in
+            // Filesystem first: it is instant and it is the owner's own data.
+            var document = LyricsProvider.load(for: track)
+            if document == nil, wantsRemote {
+                document = await RemoteLyrics.fetch(
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    duration: track.duration
+                )
+            }
+            let resolved = document
+            await MainActor.run {
+                guard let self, self.lyricsRequestID == track.id else { return }
+                self.lyrics = resolved
+            }
+        }
+    }
+
+    // MARK: - Clock
+
+    private func startClock() {
+        stopClock()
+        lastTick = CACurrentMediaTime()
+        let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in
+            self?.tick()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func stopClock() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func tick() {
+        let now = CACurrentMediaTime()
+        let delta = now - lastTick
+        lastTick = now
+
+        if isPlaying {
+            if fallback.isLoaded {
+                // AVAudioPlayer owns the position; the wall clock would drift.
+                currentTime = min(duration, fallback.currentTime)
+            } else {
+                // Wall-clock advance: playback is real-time, and this survives
+                // the node's sample counter spanning several segments.
+                currentTime = min(duration, currentTime + delta)
+            }
+        }
+
+        if let ends = sleepEndsAt, Date() >= ends {
+            clearSleepTimer()
+            pause()
+        }
+    }
+
+    // MARK: - Equalizer
+
+    private func configureEqualizerBands() {
+        for (index, band) in equalizer.bands.enumerated() {
+            band.filterType = .parametric
+            band.frequency = Float(equalizerFrequencies[min(index, equalizerFrequencies.count - 1)])
+            band.bandwidth = 1.0
+            band.gain = 0
+            band.bypass = false
+        }
+        equalizer.globalGain = 0
+    }
+
+    private func applyEqualizer() {
+        let preset = EqualizerPresets.preset(id: equalizerPresetID)
+        for (index, band) in equalizer.bands.enumerated() {
+            let gain = index < preset.gains.count ? preset.gains[index] : 0
+            band.gain = Float(min(max(gain, equalizerMinGain), equalizerMaxGain))
+        }
+        equalizer.globalGain = Float(replayGainDB ?? 0)
+        // The bypass is the mode: every band stays configured, so turning it
+        // off restores exactly the curve that was there.
+        equalizer.bypass = bitPerfectMode
+    }
+
+    /// Track gain, album gain, or neither. Album gain wins when the whole album
+    /// is queued, because that is the point of it: consistent level between
+    /// tracks, not between songs from different records.
+    private var replayGainDB: Double? {
+        guard replayGainEnabled, !bitPerfectMode, let track = current else { return nil }
+        let wholeAlbum = queue.allSatisfy { $0.albumKey == track.albumKey }
+        if wholeAlbum, let album = track.replayGainAlbum { return album }
+        return track.replayGainTrack
+    }
+
+    // MARK: - Session, lock screen, interruptions
+
+    private func activateSession() {
+        let session = AVAudioSession.sharedInstance()
+        if !sessionConfigured {
+            do {
+                try session.setCategory(.playback, mode: .default, options: [])
+                sessionConfigured = true
+            } catch {
+                sessionConfigured = false
+            }
+        }
+        try? session.setActive(true)
+    }
+
+    private func updateNowPlaying() {
+        guard let track = current else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.title,
+            MPMediaItemPropertyArtist: track.artist,
+            MPMediaItemPropertyAlbumTitle: track.album,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1 : 0,
+        ]
+        if let artwork = track.artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func configureRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            self?.resume()
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            self?.pause()
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            self?.togglePlayPause()
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            self?.next()
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            self?.previous()
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let self,
+                  let position = event as? MPChangePlaybackPositionCommandEvent
+            else { return .commandFailed }
+            self.seek(to: position.positionTime)
+            return .success
+        }
+    }
+
+    @objc private func handleInterruption(_ note: Notification) {
+        guard let info = note.userInfo,
+              let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw)
+        else { return }
+        if type == .began {
+            isPlaying = false
+            node.pause()
+            stopClock()
+            persistPosition()
+        }
+    }
+
+    static let fallbackPalette: [Color] = [
+        Color(red: 0.15, green: 0.15, blue: 0.20),
+        Color(red: 0.05, green: 0.05, blue: 0.08),
+    ]
+}
+
+/// AVAudioPlayer in a box: the engine takes almost everything, but some AAC
+/// containers report a zero-length frame count and schedule nothing at all.
+/// This makes those play, at the cost of gapless and EQ.
+final class FallbackPlayer: NSObject, AVAudioPlayerDelegate {
+    var onFinish: (() -> Void)?
+
+    private var player: AVAudioPlayer?
+
+    var isLoaded: Bool { player != nil }
+    var duration: TimeInterval { player?.duration ?? 0 }
+
+    var currentTime: TimeInterval {
+        get { player?.currentTime ?? 0 }
+        set { player?.currentTime = max(0, newValue) }
+    }
+
+    func load(url: URL, at time: TimeInterval) throws {
+        let new = try AVAudioPlayer(contentsOf: url)
+        new.delegate = self
+        new.prepareToPlay()
+        new.currentTime = max(0, min(time, max(0, new.duration - 0.2)))
+        player = new
+    }
+
+    func play() { player?.play() }
+    func pause() { player?.pause() }
+
+    func stop() {
+        player?.stop()
+        player = nil
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        onFinish?()
+    }
+}

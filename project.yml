@@ -3,6 +3,26 @@ options:
   bundleIdPrefix: com.custom
   deploymentTarget:
     iOS: "15.0"
+settings:
+  # XcodeGen's SettingPresets (which normally supply PRODUCT_NAME etc.) are
+  # not found when it runs from the release-zip install, so the generated
+  # products come out named ".app"/".xctest" and xcodebuild fails. Pin the
+  # essential preset values explicitly so generation is self-contained.
+  base:
+    ALWAYS_SEARCH_USER_PATHS: "NO"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+  configs:
+    debug:
+      ENABLE_TESTABILITY: "YES"
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+      ONLY_ACTIVE_ARCH: "YES"
+    release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+      ENABLE_NS_ASSERTIONS: "NO"
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
 targets:
   Prism27:
     type: application
@@ -11,7 +31,7 @@ targets:
       - Sources
       - Assets.xcassets
     info:
-      path: Sources/Info.plist
+      path: Generated/Info.plist
       properties:
         CFBundleDisplayName: Prism 27
         UILaunchScreen: {}
@@ -20,9 +40,34 @@ targets:
           - arm64
     settings:
       base:
+        # Target context so $(TARGET_NAME) can never expand empty.
+        PRODUCT_NAME: $(TARGET_NAME)
         PRODUCT_BUNDLE_IDENTIFIER: com.custom.prism27
         IPHONEOS_DEPLOYMENT_TARGET: "15.0"
         SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets:
+        - Prism27Tests
+  Prism27Tests:
+    type: bundle.unit-test
+    platform: iOS
+    # Host-less logic tests: LyricParser.swift is compiled directly into the
+    # test bundle and the target has no dependency on the app, so no
+    # TEST_HOST is generated (Xcode 27's test-host resolution was failing
+    # the hosted arrangement during scheme planning).
+    sources:
+      - path: Tests
+      - path: Sources/LyricParser.swift
+    settings:
+      base:
+        PRODUCT_NAME: $(TARGET_NAME)
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"

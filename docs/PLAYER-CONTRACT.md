@@ -1,0 +1,69 @@
+# Player contract — two agents, two branches
+
+Agreed 2026-12-18: **z.ai builds a separate player UI (with lyrics) on its own
+branch.** This branch owns the engine, the library, streaming, the shell, the
+design system and CI. The two must meet without a merge war, so the seam is
+written down here and treated as an API.
+
+## Where the code lives
+
+| Path | Owner | Rule |
+|---|---|---|
+| `Prism/App/PlayerUI/**` | z.ai | New folder, whole player UI. Nothing else may live here |
+| `Prism/App/Player/**` | this branch | The current player (`NowPlayingView`, `LyricsScreen`, `QueueScreen`). Frozen while z.ai works — no edits from either side |
+| `Prism/App/Core/**` | this branch | Engine, library, state. **Read-only for the UI** |
+| `Prism/App/Design/**` | this branch | Tokens and components. Propose changes, do not fork them |
+| `Prism/App/Screens/**`, `Shell/**` | this branch | |
+| `Prism/App/Streaming/**` | this branch | |
+
+Putting the new UI in its own folder makes the hand-off a single line instead of a
+conflict resolution: `RootShell` renders `NowPlayingView()` today, and would render
+`PlayerUI.Host()` if that is the one that wins. Two players cannot both be mounted.
+
+## What the UI may rely on (this is the API)
+
+`LocalPlayer` (`@EnvironmentObject`), read-only published state:
+
+```
+current: Track?          isPlaying: Bool        currentTime: TimeInterval
+duration: TimeInterval   queue: [Track]         queueIndex: Int
+palette: [Color]         lyrics: LyricsDocument? lastError: String?
+sleepEndsAt: Date?       sleepAtEndOfTrack: Bool
+upNext: [Track]          progress: Double       focusLineIndex: Int?
+sleepTimerActive: Bool   sleepRemainingMinutes: Int?
+```
+
+Commands: `play(_:in:)`, `playAll(_:shuffled:)`, `togglePlayPause()`, `resume()`,
+`pause()`, `next()`, `previous()`, `seek(to:)`, `jump(to:)`, `playNext(_:)`,
+`removeFromQueue(at:)`, `clearUpNext()`, `setSleep(minutes:)`,
+`setSleepEndOfTrack()`, `clearSleepTimer()`.
+
+Settable: `shuffle`, `repeatMode`, `equalizerPresetID`.
+
+Frozen for the duration of z.ai's work. If a UI genuinely needs something else,
+it is added to `LocalPlayer` **here** first, then used there — never by reaching
+into `queue`/`audioFile`/the engine.
+
+## Rules the UI must respect
+
+- **iOS 15 APIs only.** No `NavigationStack`, no `.searchable`, no
+  `presentationDetents`, no `scrollIndicatorInsets`, no `.toolbarBackground`.
+- **320 pt wide.** The SE is the reference device, not a simulator default.
+- **Hairline scrubber, small thumb** — a big Slider thumb is a hard no.
+- **Everything pushes inside tabs**; sheets only for pickers. The player itself is
+  the exception: it covers the shell and is pulled down to close.
+- **No navigation hijack**: starting playback never navigates.
+- `Theme.*` for every colour, font and metric. No literal hex or point sizes.
+- Lyrics are **line-timed**. Never word-level, never a synthetic sweep.
+- `Track.artwork` is cached and already shrunk — call it freely, do not decode
+  `artworkData` yourself.
+
+## Hand-off checklist (either direction)
+
+1. The engine builds green on this branch **before** the UI branch rebases.
+2. The UI branch contains only `App/PlayerUI/**` plus, if unavoidable, an import
+   line in `RootShell`.
+3. `tools/audit_api.py` passes — it catches the one thing neither agent can see
+   without a compiler: a member that does not exist.
+4. No duplicate top-level type names across `App/`, `Donor/` and `Legacy/`.
+5. Whoever swaps the player posts the build log for the merged tree.

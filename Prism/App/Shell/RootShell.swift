@@ -1,0 +1,184 @@
+import SwiftUI
+
+/// The shell: custom tab bar (Crest's uppercase bar), the now-playing dock
+/// riding above it, and the player card that rises over everything.
+///
+/// No `TabView`: a custom bar keeps the 320pt width under control and lets the
+/// dock sit exactly where it does in the reference apps.
+struct RootShell: View {
+    @EnvironmentObject private var app: AppState
+    @EnvironmentObject private var library: LocalLibrary
+    @EnvironmentObject private var player: LocalPlayer
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Theme.background.ignoresSafeArea()
+
+            content
+                .safeAreaInset(edge: .bottom) {
+                    Color.clear.frame(height: Theme.dockHeight + Theme.tabBarHeight + 18)
+                }
+
+            VStack(spacing: 8) {
+                if player.current != nil && !app.showPlayer {
+                    MiniDock()
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                TabBar()
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 4)
+            .animation(.spring(response: 0.32, dampingFraction: 0.9), value: player.current?.id)
+
+            // The player is mounted once and never removed. Closing it used to
+            // unmount a view that owns the very DragGesture being used, which
+            // is a hard crash on iOS 15 — and no amount of deferring the state
+            // change fixed it, because the unmount itself was the problem.
+            // Instead it parks off-screen and stops taking touches.
+            GeometryReader { geo in
+                NowPlayingView()
+                    .offset(y: app.showPlayer ? 0 : geo.size.height)
+                    .allowsHitTesting(app.showPlayer)
+                    .accessibilityHidden(!app.showPlayer)
+            }
+            .zIndex(2)
+            .ignoresSafeArea()
+        }
+        .animation(.spring(response: 0.34, dampingFraction: 0.92), value: app.showPlayer)
+        .onChange(of: player.current?.id) { _ in
+            // A new track started: fold it into Home's numbers and history.
+            if let track = player.current {
+                app.recordPlay(track)
+            }
+        }
+        .onChange(of: library.tracks.count) { _ in
+            // The library just loaded (or grew): bring back the last track,
+            // paused, so the dock is never empty on launch.
+            player.restoreLast(from: library.tracks)
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase != .active { player.persistPosition() }
+        }
+        .onChange(of: player.isPlaying) { playing in
+            if !playing, let current = player.current {
+                app.recordListening(min(player.currentTime, current.duration))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch app.selectedTab {
+        case .home:
+            HomeScreen()
+        case .library:
+            LibraryScreen()
+        case .search:
+            SearchScreen()
+        case .settings:
+            SettingsScreen()
+        }
+    }
+}
+
+// MARK: - Tab bar
+
+/// Crest's bar: uppercase, letter-spaced labels under 18pt glyphs, the active
+/// one in the accent colour, sitting in a rounded panel.
+struct TabBar: View {
+    @EnvironmentObject private var app: AppState
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(ShellTab.allCases) { tab in
+                let selected = app.selectedTab == tab
+                Button(action: {
+                    if selected { return }
+                    app.selectedTab = tab
+                }) {
+                    VStack(spacing: 4) {
+                        Image(systemName: selected ? tab.symbol : tab.inactiveSymbol)
+                            .font(.system(size: 18, weight: .medium))
+                        Text(tab.title.uppercased())
+                            .font(Theme.micro(9))
+                            .tracking(1.2)
+                    }
+                    .foregroundColor(selected ? Theme.accent : Theme.textTertiary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PressShrinkStyle())
+                .accessibilityLabel(tab.title)
+                .accessibilityAddTraits(selected ? [.isSelected] : [])
+            }
+        }
+        .padding(.horizontal, 4)
+        .panel(radius: 20, fill: Theme.panel)
+    }
+}
+
+// MARK: - Dock
+
+/// The now-playing dock: artwork, title in the accent colour, the real format
+/// readout, transport keys, and a hairline progress line — the reference
+/// layout, sized for 320pt.
+struct MiniDock: View {
+    @EnvironmentObject private var app: AppState
+    @EnvironmentObject private var player: LocalPlayer
+
+    var body: some View {
+        if let track = player.current {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    ArtworkView(image: track.artwork, size: 40, radius: 8)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title)
+                            .font(Theme.title(14))
+                            .foregroundColor(Theme.accent)
+                            .lineLimit(1)
+                        Text(track.techLine)
+                            .font(Theme.mono(10))
+                            .foregroundColor(Theme.textSecondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    KeyButton(
+                        systemImage: player.isPlaying ? "pause.fill" : "play.fill",
+                        size: 36
+                    ) {
+                        player.togglePlayPause()
+                    }
+                    .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+
+                    KeyButton(systemImage: "forward.fill", size: 36) {
+                        player.next()
+                    }
+                    .accessibilityLabel("Next")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Theme.hairline
+                        Theme.accent
+                            .frame(width: max(0, geo.size.width * player.progress))
+                    }
+                }
+                .frame(height: 2)
+                .clipShape(Capsule())
+                .padding(.horizontal, 8)
+                .padding(.bottom, 6)
+            }
+            .panel(radius: 16, fill: Theme.panel)
+            .contentShape(Rectangle())
+            .onTapGesture { app.showPlayer = true }
+            .accessibilityHint("Opens the player")
+        }
+    }
+}

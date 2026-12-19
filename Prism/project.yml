@@ -1,0 +1,91 @@
+name: Prism
+options:
+  bundleIdPrefix: com.custom
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  # Same self-contained presets as the Prism27 template (see root
+  # project.yml for why these are pinned explicitly).
+  base:
+    ALWAYS_SEARCH_USER_PATHS: "NO"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+  configs:
+    debug:
+      ENABLE_TESTABILITY: "YES"
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+      ONLY_ACTIVE_ARCH: "YES"
+    release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+      ENABLE_NS_ASSERTIONS: "NO"
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+targets:
+  Prism:
+    type: application
+    platform: iOS
+    sources:
+      # The new app: shell, design system, local-file engine, player.
+      - App
+      - Compat
+      # Prism/Donor/ is vendored BitChord code (tools/donor_import.py) and is
+      # written for iOS 17 (Observation, Regex, `appending(path:)`). It is NOT
+      # compiled: nothing in App/ references it yet, and compiling it at an
+      # iOS 15 floor produced 149 of the 152 errors in the first green-ish
+      # build. Port it one module at a time and add the file here as each is
+      # adopted — see docs/DONOR-PORT.md for what each module needs first.
+      # - Donor
+      - Assets.xcassets
+      # Prism/Legacy/ is the previous UI, kept for reference only and
+      # deliberately excluded from the build.
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: Prism
+        UILaunchScreen: {}
+        # Local-file player: the app's Documents folder is the library, visible
+        # in the Files app, and audio keeps playing when the screen locks.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIBackgroundModes:
+          - audio
+        UIRequiredDeviceCapabilities:
+          - arm64
+    settings:
+      base:
+        PRODUCT_NAME: $(TARGET_NAME)
+        PRODUCT_BUNDLE_IDENTIFIER: com.custom.prism
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets:
+        - PrismTests
+  PrismTests:
+    type: bundle.unit-test
+    platform: iOS
+    # Host-less logic tests (same arrangement as the template): the pure
+    # shell types compile straight into the test bundle, no TEST_HOST.
+    sources:
+      - path: Tests
+      # Pure logic only: no UIKit, no AVFoundation, so the bundle stays host-less.
+      - path: App/Shell/ShellTab.swift
+      - path: App/Streaming/InnerTube.swift
+      - path: App/Core/FlacTags.swift
+      - path: App/Streaming/JioSaavn.swift
+      - path: App/Core/Formatting.swift
+      - path: App/Core/EqualizerPresets.swift
+      - path: App/Lyrics/LyricParser.swift
+    settings:
+      base:
+        PRODUCT_NAME: $(TARGET_NAME)
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: "YES"
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"

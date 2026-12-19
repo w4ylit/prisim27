@@ -3,41 +3,60 @@ name: Build Prism 27 IPA
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  XCODEGEN_VERSION: "2.49.1"
+
+# NOTE: tests and the IPA build intentionally share ONE job. Every job must
+# independently acquire a scarce hosted macOS runner (and GitHub has had
+# repeated macOS capacity incidents where jobs queue ~15 minutes and are
+# cancelled with "The job was not acquired by Runner of type hosted").
+# A single job halves the runner acquisitions per push while still gating
+# the IPA on tests passing.
 jobs:
   build:
+    name: Test & Build IPA
     runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Custom App Icon
-        run: |
-          mkdir -p Assets.xcassets/AppIcon.appiconset
-          cp icon.png Assets.xcassets/AppIcon.appiconset/icon.png
-          cat << 'EOF' > Assets.xcassets/AppIcon.appiconset/Contents.json
-          {
-            "images" : [
-              {
-                "filename" : "icon.png",
-                "idiom" : "universal",
-                "platform" : "ios",
-                "size" : "1024x1024"
-              }
-            ],
-            "info" : {
-              "author" : "xcode",
-              "version" : 1
-            }
-          }
-          EOF
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          curl -sL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o /tmp/xcodegen.zip
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-dist
+          BIN="$(find /tmp/xcodegen-dist -type f -name xcodegen | head -n 1)"
+          sudo install -m 755 "$BIN" /usr/local/bin/xcodegen
+          xcodegen --version
 
       - name: Generate Xcode Project
         run: xcodegen generate
+
+      - name: Run Unit Tests
+        run: |
+          set -o pipefail
+          UDID="$(xcrun simctl list devices available | grep -m 1 -E 'iPhone' | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}')"
+          if [ -z "$UDID" ]; then
+            echo "No available iPhone simulator found"
+            exit 1
+          fi
+          echo "Using simulator $UDID"
+          xcodebuild test \
+            -project Prism27.xcodeproj \
+            -scheme Prism27 \
+            -destination "id=$UDID" \
+            2>&1 | tee test.log
 
       - name: Build Unsigned App
         run: |
@@ -50,7 +69,8 @@ jobs:
             -derivedDataPath build \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO | grep -E "error:|BUILD"
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log
 
       - name: Package IPA
         run: |
@@ -63,3 +83,13 @@ jobs:
         with:
           name: Prism27-IPA
           path: Prism27.ipa
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-logs
+          path: |
+            test.log
+            build.log
+          if-no-files-found: ignore

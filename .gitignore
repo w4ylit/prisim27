@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# XcodeGen output (regenerate with `xcodegen generate`)
+Prism27.xcodeproj/
+Prism.xcodeproj/
+Generated/
+
+# Build products
+build/
+DerivedData/
+Payload/
+*.ipa
+*.log
+
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+
+# Swift Package Manager
+.build/
+.swiftpm/

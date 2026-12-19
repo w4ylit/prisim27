@@ -1,0 +1,255 @@
+import SwiftUI
+
+/// Search over the local library **and** YouTube Music, in that order: local
+/// results appear instantly, remote ones fill in underneath once typing pauses.
+/// Nothing here blocks the library — a dead network leaves the local half intact.
+struct SearchScreen: View {
+    enum Scope: String, CaseIterable, Identifiable {
+        case all, songs, albums, artists
+
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+    }
+
+    @EnvironmentObject private var library: LocalLibrary
+    @EnvironmentObject private var player: LocalPlayer
+    @State private var query = ""
+    @State private var scope: Scope = .all
+    @StateObject private var streaming = StreamingSearch()
+    @StateObject private var cache = StreamCache.shared
+
+    private var trimmed: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var songs: [Track] {
+        guard !trimmed.isEmpty else { return [] }
+        return library.tracks.filter {
+            $0.title.localizedCaseInsensitiveContains(trimmed)
+                || $0.artistKey.localizedCaseInsensitiveContains(trimmed)
+                || $0.albumKey.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    private var albums: [TrackGroup] {
+        guard !trimmed.isEmpty else { return [] }
+        return library.albums.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    private var artists: [TrackGroup] {
+        guard !trimmed.isEmpty else { return [] }
+        return library.artists.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    private var showsNothingAtAll: Bool {
+        isEmptyResult && streaming.results.isEmpty && streaming.state != .loading
+    }
+
+    private var isEmptyResult: Bool {
+        switch scope {
+        case .all: return songs.isEmpty && albums.isEmpty && artists.isEmpty
+        case .songs: return songs.isEmpty
+        case .albums: return albums.isEmpty
+        case .artists: return artists.isEmpty
+        }
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Search")
+                    .font(Theme.display(30))
+                    .foregroundColor(Theme.textPrimary)
+
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(Theme.textTertiary)
+                    TextField("Songs, albums, artists", text: $query)
+                        .font(Theme.body(15))
+                        .foregroundColor(Theme.textPrimary)
+                        .accentColor(Theme.accent)
+                        .disableAutocorrection(true)
+                    if !query.isEmpty {
+                        Button(action: { query = "" }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(Theme.textTertiary)
+                        }
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .panel(radius: 12, fill: Theme.panel)
+
+                if !trimmed.isEmpty {
+                    scopePills
+                }
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if trimmed.isEmpty {
+                            EmptyNote(
+                                icon: "magnifyingglass",
+                                title: "Search your music",
+                                message: "Titles, artists and albums in the local library."
+                            )
+                        } else if showsNothingAtAll {
+                            EmptyNote(
+                                icon: "music.note",
+                                title: "No Results",
+                                message: "Nothing matches \u{201C}\(trimmed)\u{201D}."
+                            )
+                        } else {
+                            if (scope == .all || scope == .songs) && !songs.isEmpty {
+                                SectionLabel(text: "Songs")
+                                ForEach(songs) { track in
+                                    Button(action: { player.play(track, in: songs) }) {
+                                        TrackRow(track: track, isCurrent: player.current?.id == track.id)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            if (scope == .all || scope == .albums) && !albums.isEmpty {
+                                SectionLabel(text: "Albums")
+                                ForEach(albums) { album in
+                                    NavigationLink(destination: AlbumDetailScreen(group: album)) {
+                                        groupRow(album, symbol: "square.stack")
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            if (scope == .all || scope == .artists) && !artists.isEmpty {
+                                SectionLabel(text: "Artists")
+                                ForEach(artists) { artist in
+                                    NavigationLink(destination: AlbumDetailScreen(group: artist)) {
+                                        groupRow(artist, symbol: "person")
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        // YouTube Music, always searched: a local library is
+                        // never the whole answer to a query.
+                        if !trimmed.isEmpty {
+                            remoteSection
+                        }
+                    }
+                    .padding(.bottom, 12)
+                }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 4)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationBarHidden(true)
+            .onChange(of: query) { value in
+                streaming.update(query: value)
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    /// The remote half. Tapping a row downloads it (once) and hands it to the
+    /// same engine as a local file, so streaming and offline are one path.
+    @ViewBuilder
+    private var remoteSection: some View {
+        switch streaming.state {
+        case .failed(let message):
+            SectionLabel(text: "YouTube Music")
+            Text(message)
+                .font(Theme.body(12))
+                .foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
+        default:
+            if !streaming.results.isEmpty {
+                HStack(spacing: 6) {
+                    SectionLabel(text: "YouTube Music")
+                    Text(Fmt.count(streaming.results.count, "track"))
+                        .font(Theme.micro(9))
+                        .foregroundColor(Theme.textTertiary)
+                }
+                ForEach(streaming.results) { remote in
+                    Button {
+                        play(remote)
+                    } label: {
+                        RemoteTrackRow(track: remote, isBusy: cache.isBusy(remote.id))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(cache.isBusy(remote.id))
+                    .opacity(cache.isBusy(remote.id) ? 0.6 : 1)
+                }
+                if let error = cache.lastError {
+                    Text(error)
+                        .font(Theme.mono(9))
+                        .foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Catalogue from YouTube Music · audio matched and downloaded on first play")
+                    .font(Theme.mono(9))
+                    .foregroundColor(Theme.textTertiary)
+                    .padding(.top, 2)
+            } else if streaming.state == .loading {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.7)
+                    Text("Searching YouTube Music…")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textTertiary)
+                }
+                .padding(.top, 10)
+            }
+        }
+    }
+
+    private func play(_ remote: RemoteTrack) {
+        Task {
+            guard let track = await cache.track(for: remote) else { return }
+            player.play(track, in: [track])
+        }
+    }
+
+    private var scopePills: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Scope.allCases) { entry in
+                    let selected = entry == scope
+                    Button(action: { scope = entry }) {
+                        Text(entry.title.uppercased())
+                            .font(Theme.micro(10))
+                            .tracking(1.1)
+                            .foregroundColor(selected ? Theme.background : Theme.textSecondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(selected ? Theme.textPrimary : Theme.panel)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func groupRow(_ group: TrackGroup, symbol: String) -> some View {
+        HStack(spacing: 12) {
+            ArtworkView(image: group.artwork, size: 44, radius: symbol == "person" ? 22 : 8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(group.title)
+                    .font(Theme.title(15))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(group.subtitle)
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.textTertiary)
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+    }
+}
