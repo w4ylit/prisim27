@@ -35,10 +35,23 @@ final class LyricLabDocument: ObservableObject {
     @Published private(set) var title: String
     @Published private(set) var artist: String
 
+    /// The display shape, an index-aligned pair. `displayLines` is what the
+    /// follow panel renders (timed sorted by stamp, untimed after);
+    /// `displayRows` is the same lines in the same order carrying the editable
+    /// identity. Both are stored, not computed: the transport ticks five
+    /// times a second, and computing on read would mint fresh UUIDs per tick
+    /// and churn ForEach row identity constantly. One sort, rebuilt on
+    /// mutation only, so the two arrays can never disagree about order.
+    @Published private(set) var displayLines: [LyricLine]
+    @Published private(set) var displayRows: [EditableLine]
+
     init(lines: [EditableLine] = [], title: String = "", artist: String = "") {
         self.lines = lines
         self.title = title
         self.artist = artist
+        let shape = LyricLabDocument.displayShape(lines)
+        displayLines = shape.lines
+        displayRows = shape.rows
     }
 
     // MARK: - Import
@@ -70,6 +83,23 @@ final class LyricLabDocument: ObservableObject {
         fromText(LabFixtures.sampleLyrics)
     }
 
+    /// Replaces the content in place. The document is owned by the lab screen
+    /// and observed by several pushed views — swapping the object itself
+    /// would split the observation, so imports and the sample reset go
+    /// through here instead of constructing a new document.
+    func load(_ raw: String) {
+        title = headerValue(raw, key: "ti") ?? ""
+        artist = headerValue(raw, key: "ar") ?? ""
+
+        let timed = LyricParser.parseLRC(raw)
+        if !timed.isEmpty {
+            lines = timed.map { EditableLine(text: $0.text, stamp: $0.time) }
+        } else {
+            lines = LyricParser.plainLines(raw).map { EditableLine(text: $0.text, stamp: nil) }
+        }
+        rebuildDisplay()
+    }
+
     /// `[ti:Value]` → Value (case-insensitive key, closing bracket required).
     private static func headerValue(_ raw: String, key: String) -> String? {
         for line in raw.components(separatedBy: .newlines) {
@@ -91,20 +121,29 @@ final class LyricLabDocument: ObservableObject {
     var isSynced: Bool { stampedCount > 0 }
     var isEmpty: Bool { lines.isEmpty }
 
-    /// The lines the display renders: timed lines sorted by time, untimed
-    /// lines kept after them — the same shape `LyricsProvider` produces, so
-    /// the lab's display view is interchangeable with the real panel's input.
-    var displayLines: [LyricLine] {
-        let timed = lines.compactMap { line -> LyricLine? in
+    /// Timed lines sorted by stamp with untimed lines after them — the shape
+    /// `LyricsProvider` produces for the real player, from one sort so the
+    /// lyric view and the editor render the same order.
+    private static func displayShape(_ lines: [EditableLine]) -> (lines: [LyricLine], rows: [EditableLine]) {
+        let timed = lines.compactMap { line -> (TimeInterval, EditableLine)? in
             guard let stamp = line.stamp else { return nil }
-            return LyricLine(time: stamp, text: line.text, isTimed: true)
+            return (stamp, line)
         }
-        .sorted { $0.time < $1.time }
+        .sorted { $0.0 < $1.0 }
 
         let untimed = lines.filter { $0.stamp == nil }
-            .map { LyricLine(time: 0, text: $0.text, isTimed: false) }
 
-        return timed + untimed
+        let lyricLines = timed.map { pair -> LyricLine in
+            LyricLine(time: pair.0, text: pair.1.text, isTimed: true)
+        } + untimed.map { LyricLine(time: 0, text: $0.text, isTimed: false) }
+
+        return (lyricLines, timed.map { $0.1 } + untimed)
+    }
+
+    private func rebuildDisplay() {
+        let shape = LyricLabDocument.displayShape(lines)
+        displayLines = shape.lines
+        displayRows = shape.rows
     }
 
     // MARK: - Editing
@@ -113,37 +152,42 @@ final class LyricLabDocument: ObservableObject {
     func stamp(lineID: UUID, at time: TimeInterval) {
         guard let index = lines.firstIndex(where: { $0.id == lineID }) else { return }
         lines[index].stamp = roundToCentiseconds(max(0, time))
+        rebuildDisplay()
     }
 
     func clearStamp(lineID: UUID) {
         guard let index = lines.firstIndex(where: { $0.id == lineID }) else { return }
         lines[index].stamp = nil
+        rebuildDisplay()
     }
 
     func clearAllStamps() {
         for index in lines.indices {
             lines[index].stamp = nil
         }
+        rebuildDisplay()
     }
 
     /// Interpolates stamps for unstamped lines that sit between two stamped
-    /// anchors. Lines before the first anchor or after the last are left
+    /// anchors, in display order — the order the editor shows and the player
+    /// will sing. Lines before the first anchor or after the last are left
     /// alone: guessing those would move the error somewhere hidden.
     @discardableResult
     func evenFill() -> Int {
-        let anchors = lines.indices.filter { lines[$0].stamp != nil }
+        let ordered = displayRows
+        let anchors = ordered.indices.filter { ordered[$0].stamp != nil }
         guard anchors.count >= 2 else { return 0 }
         var filled = 0
         for (a, b) in zip(anchors, anchors.dropFirst()) {
             let count = b - a - 1
             guard count > 0,
-                  let start = lines[a].stamp,
-                  let end = lines[b].stamp,
+                  let start = ordered[a].stamp,
+                  let end = ordered[b].stamp,
                   end > start
             else { continue }
             for step in 1...count {
                 let fraction = Double(step) / Double(count + 1)
-                lines[a + step].stamp = roundToCentiseconds(start + (end - start) * fraction)
+                stamp(lineID: ordered[a + step].id, at: start + (end - start) * fraction)
             }
             filled += count
         }
