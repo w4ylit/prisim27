@@ -263,9 +263,11 @@ final class LocalLibrary: ObservableObject {
         }
 
         var title: String? = value(.commonKeyTitle)
-        let artist = value(.commonKeyArtist) ?? value(.commonKeyAuthor) ?? ""
-        let album = value(.commonKeyAlbumName) ?? ""
-        let artworkData = data(.commonKeyArtwork).flatMap(Self.shrinkArtwork)
+        // Mutable because the FLAC pass below fills in whatever AVFoundation
+        // could not read: these three are exactly the fields it drops for FLAC.
+        var artist = value(.commonKeyArtist) ?? value(.commonKeyAuthor) ?? ""
+        var album = value(.commonKeyAlbumName) ?? ""
+        var artworkData = data(.commonKeyArtwork).flatMap(Self.shrinkArtwork)
 
         var sampleRate: Double = 0
         var bitDepth = 0

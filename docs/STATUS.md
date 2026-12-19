@@ -83,6 +83,25 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Build log 10 — three words
+
+`build_unsigned_app.log (1)`: **three errors**, all the same shape —
+`cannot assign to value: 'artist' is a 'let' constant`. The FLAC fill-in pass
+writes into `artist`, `album` and `artworkData`, which were declared with `let`.
+They are `var` now, with a comment saying why: those three are exactly the fields
+AVFoundation drops for FLAC.
+
+Everything else in the log is clean: no other errors, and the only warning was
+`.animation(nil)`, now `.transaction { $0.animation = nil }`.
+
+**Dead end, recorded:** I tried to teach `tools/audit_api.py` to catch
+assignment-to-`let` before the compiler does. A brace-based scope model cannot
+distinguish an implicit-`self` property write (`current = nil`) from a local
+constant, and it desynchronises on braces inside string interpolation. It was
+removed rather than shipped noisy: a checker with false positives gets ignored,
+which is worse than none. The compiler found this class in one cycle for the cost
+of one build.
+
 ## Device feedback, build 2 — three bugs, and streaming goes live
 
 Report: search works, **nothing plays**, FLAC metadata still poor, **seek stops

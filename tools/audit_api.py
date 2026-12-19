@@ -131,6 +131,13 @@ def main() -> None:
                     f"{path.relative_to(ROOT)}:{line}: {type_name}.{member} — not declared on {type_name}"
                 )
 
+    # NOTE: assignments to a `let` were attempted here and removed. A brace-based
+    # scope model cannot tell an implicit-`self` property write (`current = nil`)
+    # from an assignment to a local constant, and it desynchronises on braces
+    # inside string interpolation. A checker that reports false positives gets
+    # ignored, which is worse than no checker. The compiler catches this class in
+    # one cycle; this file sticks to what it can prove.
+
     # Duplicate top-level declarations across the app tree.
     duplicates = {name: files_ for name, files_ in type_to_files.items() if len(files_) > 1}
 

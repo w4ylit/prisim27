@@ -258,7 +258,7 @@ private struct PlayerBody: View {
                 .padding(.top, 1)
         }
         .frame(maxWidth: .infinity)
-        .animation(nil)
+        .transaction { $0.animation = nil }
     }
 
     /// Hairline scrubber with a small thumb, exactly as specified.
