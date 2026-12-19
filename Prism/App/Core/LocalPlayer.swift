@@ -38,11 +38,42 @@ final class LocalPlayer: ObservableObject {
     @Published private(set) var palette: [Color] = []
     /// Lyrics for the current track: embedded tags first, then a sidecar .lrc.
     @Published private(set) var lyrics: LyricsDocument?
+    /// ReplayGain: apply the gain written in the tags. Off by default, because
+    /// it changes the level the mastering engineer chose.
+    /// Bit-perfect: no EQ, no ReplayGain, nothing between the file and the
+    /// output. Crest models this as a mode with a list of blockers, because a
+    /// mode that silently leaves the EQ on is worse than no mode at all.
+    @Published var bitPerfectMode = false {
+        didSet {
+            defaults.set(bitPerfectMode, forKey: Keys.bitPerfect)
+            applyEqualizer()
+        }
+    }
+    /// Fade on pause rather than cutting the waveform. A hard stop leaves a
+    /// step in the signal, which the ear hears as a click.
+    @Published var fadeOnPause = true {
+        didSet { defaults.set(fadeOnPause, forKey: Keys.fadeOnPause) }
+    }
+    @Published var replayGainEnabled = false {
+        didSet {
+            defaults.set(replayGainEnabled, forKey: Keys.replayGain)
+            applyEqualizer()
+        }
+    }
     @Published var shuffle = false {
         didSet { if shuffle != oldValue { applyShuffle() } }
     }
     @Published var repeatMode: RepeatMode = .off
     @Published var equalizerPresetID = "flat" { didSet { applyEqualizer() } }
+    /// Whether a track with no embedded or sidecar lyrics may ask LRCLIB.
+    @Published var onlineLyricsEnabled: Bool = true {
+        didSet {
+            defaults.set(onlineLyricsEnabled, forKey: Keys.onlineLyrics)
+            if onlineLyricsEnabled, lyrics == nil, let track = current {
+                loadLyrics(for: track)
+            }
+        }
+    }
 
     /// Why the last load failed, if it did. Shown in the player and Settings:
     /// a silent failure is the worst thing a player can do.
@@ -62,6 +93,11 @@ final class LocalPlayer: ObservableObject {
     private var timer: Timer?
     private var lastTick: CFTimeInterval = 0
     private var isAdvancing = false
+    /// Bumped on every load. `node.stop()` runs the previous segment's
+    /// completion handler, which used to be mistaken for "this track ended" —
+    /// so seeking past it paused the player, and skipping quickly ran the queue
+    /// twice.
+    private var loadToken = 0
     private var sessionConfigured = false
     /// AVAudioPlayer fallback: used when the engine cannot take a file (some
     /// AAC/`.m4a` containers come back with a zero-length frame count).
@@ -71,6 +107,10 @@ final class LocalPlayer: ObservableObject {
         static let lastTrack = "prism.player.lastTrackID"
         static let lastTime = "prism.player.lastTime"
         static let volumeNote = "prism.player.unused"
+        static let onlineLyrics = "prism.player.onlineLyrics"
+        static let replayGain = "prism.player.replayGain"
+        static let fadeOnPause = "prism.player.fadeOnPause"
+        static let bitPerfect = "prism.player.bitPerfect"
     }
 
     var progress: Double {
@@ -93,6 +133,10 @@ final class LocalPlayer: ObservableObject {
     }
 
     init() {
+        onlineLyricsEnabled = defaults.object(forKey: Keys.onlineLyrics) as? Bool ?? true
+        replayGainEnabled = defaults.object(forKey: Keys.replayGain) as? Bool ?? false
+        fadeOnPause = defaults.object(forKey: Keys.fadeOnPause) as? Bool ?? true
+        bitPerfectMode = defaults.object(forKey: Keys.bitPerfect) as? Bool ?? false
         fallback.onFinish = { [weak self] in
             guard let self else { return }
             self.segmentFinished(segmentIndex: self.queueIndex)
@@ -182,7 +226,14 @@ final class LocalPlayer: ObservableObject {
         activateSession()
         do {
             if !engine.isRunning { try engine.start() }
-            node.play()
+            if fadeOnPause {
+                node.volume = 0
+                node.play()
+                rampVolume(to: 1, seconds: 0.07)
+            } else {
+                node.volume = 1
+                node.play()
+            }
             isPlaying = true
             startClock()
             updateNowPlaying()
@@ -193,11 +244,37 @@ final class LocalPlayer: ObservableObject {
 
     func pause() {
         fallback.pause()
-        node.pause()
+        if fadeOnPause, audioFile != nil, !fallback.isLoaded, node.isPlaying {
+            rampVolume(to: 0, seconds: 0.07) { [weak self] in
+                self?.node.pause()
+                self?.node.volume = 1
+            }
+        } else {
+            node.pause()
+        }
         isPlaying = false
         stopClock()
         persistPosition()
         updateNowPlaying()
+    }
+
+    /// Steps the player node's own volume over a few frames. A generation
+    /// counter makes a quick pause→play→pause cancel the earlier ramp, which a
+    /// plain animation would otherwise leave half-finished.
+    private var fadeGeneration = 0
+
+    private func rampVolume(to target: Float, seconds: Double, completion: (() -> Void)? = nil) {
+        fadeGeneration += 1
+        let generation = fadeGeneration
+        let steps = max(1, Int(seconds / 0.01))
+        let from = node.volume
+        for step in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds * Double(step) / Double(steps)) { [weak self] in
+                guard let self, self.fadeGeneration == generation else { return }
+                self.node.volume = from + (target - from) * Float(step) / Float(steps)
+                if step == steps { completion?() }
+            }
+        }
     }
 
     func next() {
@@ -289,6 +366,8 @@ final class LocalPlayer: ObservableObject {
         let track = queue[queueIndex]
 
         activateSession()
+        loadToken &+= 1
+        let token = loadToken
         current = track
         duration = track.duration
         currentTime = time
@@ -296,6 +375,7 @@ final class LocalPlayer: ObservableObject {
         loadLyrics(for: track)
 
         node.stop()
+        Trace.mark("engine.stop")
         engine.stop()
         // Clear the render graph: a 96 kHz FLAC followed by a 44.1 kHz m4a
         // leaves stale formats behind, and reconnecting then fails silently.
@@ -305,7 +385,7 @@ final class LocalPlayer: ObservableObject {
         lastError = nil
 
         guard let file = try? AVAudioFile(forReading: track.url) else {
-            startFallback(track: track, at: time, autoplay: autoplay, reason: "AVAudioFile could not open the file")
+            startFallback(track: track, at: time, autoplay: autoplay, reason: Self.openFailureReason(for: track.url))
             return
         }
         audioFile = file
@@ -316,13 +396,14 @@ final class LocalPlayer: ObservableObject {
         engine.connect(node, to: equalizer, format: format)
         engine.connect(equalizer, to: engine.mainMixerNode, format: format)
 
-        let scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time)
+        let scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time, token: token)
 
         guard scheduled else {
             startFallback(track: track, at: time, autoplay: autoplay, reason: "nothing to schedule (zero-length audio)")
             return
         }
 
+        Trace.mark("engine.start")
         do {
             engine.prepare()
             try engine.start()
@@ -341,10 +422,23 @@ final class LocalPlayer: ObservableObject {
         }
     }
 
+    /// AVFoundation's own message is "the operation could not be completed".
+    /// The container names its codec, so ask it.
+    private static func openFailureReason(for url: URL) -> String {
+        guard let info = MP4Probe.read(contentsOf: url) else {
+            return "AVAudioFile could not open the file"
+        }
+        if let explanation = info.explanation {
+            return explanation
+        }
+        return "AVAudioFile could not open the file (\(info.codecLabel) audio)"
+    }
+
     /// Last resort that always makes sound: hand the file to AVAudioPlayer.
     /// No gapless and no EQ, but silence is not an option, and the reason is
     /// kept in `lastError` so the failure can be diagnosed instead of guessed.
     private func startFallback(track: Track, at time: TimeInterval, autoplay: Bool, reason: String) {
+        Trace.mark("fallback(\(reason.prefix(40)))")
         engine.stop()
         node.stop()
         audioFile = nil
@@ -367,7 +461,7 @@ final class LocalPlayer: ObservableObject {
     /// Schedules one file (from an optional offset) on the node, then the next
     /// queue entry right behind it — that is what makes album playback gapless.
     @discardableResult
-    private func schedule(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval) -> Bool {
+    private func schedule(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval, token: Int) -> Bool {
         let format = file.processingFormat
         let startFrame = AVAudioFramePosition(max(0, time) * format.sampleRate)
         let remaining = AVAudioFrameCount(max(0, file.length - startFrame))
@@ -376,7 +470,10 @@ final class LocalPlayer: ObservableObject {
         isAdvancing = true
         node.scheduleSegment(file, startingFrame: startFrame, frameCount: remaining, at: nil) { [weak self] in
             DispatchQueue.main.async {
-                guard let self, self.isAdvancing else { return }
+                guard let self else { return }
+                // A stale completion (the node was stopped by a seek, a skip or
+                // a new track) must not touch the current session at all.
+                guard token == self.loadToken, self.isAdvancing else { return }
                 self.isAdvancing = false
                 self.segmentFinished(segmentIndex: segmentIndex)
             }
@@ -470,13 +567,32 @@ final class LocalPlayer: ObservableObject {
     private func loadLyrics(for track: Track) {
         lyrics = nil
         lyricsRequestID = track.id
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let document = LyricsProvider.load(for: track)
-            DispatchQueue.main.async {
+        let wantsRemote = onlineLyricsEnabled
+        Task.detached(priority: .utility) { [weak self] in
+            // Filesystem first: it is instant and it is the owner's own data.
+            var document = LyricsProvider.load(for: track)
+            if document == nil, wantsRemote {
+                document = await RemoteLyrics.fetch(
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    duration: track.duration
+                )
+            }
+            let resolved = document
+            await MainActor.run {
                 guard let self, self.lyricsRequestID == track.id else { return }
-                self.lyrics = document
+                self.lyrics = resolved
             }
         }
+    }
+
+    /// Lab hook: re-read lyrics for the current track — the stamp editor has
+    /// just written (or replaced) a sidecar .lrc beside the audio, and the
+    /// player should show it without waiting for a track change.
+    func reloadLyrics() {
+        guard let track = current else { return }
+        loadLyrics(for: track)
     }
 
     // MARK: - Clock
@@ -537,6 +653,20 @@ final class LocalPlayer: ObservableObject {
             let gain = index < preset.gains.count ? preset.gains[index] : 0
             band.gain = Float(min(max(gain, equalizerMinGain), equalizerMaxGain))
         }
+        equalizer.globalGain = Float(replayGainDB ?? 0)
+        // The bypass is the mode: every band stays configured, so turning it
+        // off restores exactly the curve that was there.
+        equalizer.bypass = bitPerfectMode
+    }
+
+    /// Track gain, album gain, or neither. Album gain wins when the whole album
+    /// is queued, because that is the point of it: consistent level between
+    /// tracks, not between songs from different records.
+    private var replayGainDB: Double? {
+        guard replayGainEnabled, !bitPerfectMode, let track = current else { return nil }
+        let wholeAlbum = queue.allSatisfy { $0.albumKey == track.albumKey }
+        if wholeAlbum, let album = track.replayGainAlbum { return album }
+        return track.replayGainTrack
     }
 
     // MARK: - Session, lock screen, interruptions
