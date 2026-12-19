@@ -21,6 +21,12 @@ settings:
       SWIFT_OPTIMIZATION_LEVEL: "-O"
       ENABLE_NS_ASSERTIONS: "NO"
       DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+packages:
+  # Xiph Opus, vendored source (see Packages/Opus/README.md). iOS ships no Opus
+  # decoder, and the owner's .m4a files are Opus in an MP4 container.
+  Opus:
+    path: ../Packages/Opus
+
 targets:
   Prism:
     type: application
@@ -39,6 +45,9 @@ targets:
       - Assets.xcassets
       # Prism/Legacy/ is the previous UI, kept for reference only and
       # deliberately excluded from the build.
+      # - Legacy
+    dependencies:
+      - package: Opus
     info:
       path: Generated/Info.plist
       properties:

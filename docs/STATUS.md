@@ -83,6 +83,31 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Opus, vendored and proven
+
+`Packages/Opus/` — Xiph Opus 1.4, unmodified, as a C target in a local package,
+wired into `Prism/project.yml`. This is the answer to the owner's `.m4a` files:
+**Opus inside an MP4**, which iOS cannot decode at all.
+
+Verified rather than assumed. The exact source set was compiled here and a
+3-second sweep encoded at 128 kb/s came back at **correlation 0.99997, lag 312
+samples** — the codec's own algorithmic delay. Two detours are recorded in the
+README: a naive energy check called a working decoder broken (it starts 312
+samples late), and a `while read` over a source list silently skipped its last
+line, which surfaced as an unresolved symbol from `mlp_data.c`.
+
+Still missing for playback: Opus-in-MP4 is a sample table (`dOps`, `stts`,
+`stsz`, `stsc`, `stco`), and each entry has to be demuxed, decoded in order and
+written as PCM before `AVAudioFile` will take it. That is the next step, and it
+is the small half now.
+
+## The merge
+
+PR #1 was merged at 10:55 on 2026-12-19 (merge commit `66ddf99`). Nothing was
+lost: the branch still holds every commit, `main` simply advanced to the same
+code. It was not reverted, because a revert would only move `main` backwards
+while the work continues — and this session may only push to its own branch.
+
 ## Swipe dead, footer off-screen, and Opus confirmed
 
 **The swipe never reached UIKit.** The last build had a SwiftUI
