@@ -168,6 +168,28 @@ final class LyricLabDocument: ObservableObject {
         rebuildDisplay()
     }
 
+    /// Live text editing from the editor's row fields.
+    func setText(lineID: UUID, to text: String) {
+        guard let index = lines.firstIndex(where: { $0.id == lineID }) else { return }
+        guard lines[index].text != text else { return }
+        lines[index].text = text
+        rebuildDisplay()
+    }
+
+    /// Removes a line outright (the editor's context-menu delete).
+    func removeLine(lineID: UUID) {
+        lines.removeAll { $0.id == lineID }
+        rebuildDisplay()
+    }
+
+    /// The editor's per-row field binding: the text of one line, live.
+    func textBinding(for lineID: UUID) -> Binding<String> {
+        Binding(
+            get: { self.lines.first(where: { $0.id == lineID })?.text ?? "" },
+            set: { self.setText(lineID: lineID, to: $0) }
+        )
+    }
+
     /// Interpolates stamps for unstamped lines that sit between two stamped
     /// anchors, in display order — the order the editor shows and the player
     /// will sing. Lines before the first anchor or after the last are left
