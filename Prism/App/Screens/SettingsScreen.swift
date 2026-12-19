@@ -246,6 +246,24 @@ struct SettingsScreen: View {
                     }
                     .panel(radius: Theme.corner)
 
+                    SectionLabel(text: "Appearance")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle(isOn: $app.glassEnabled) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Translucent surfaces")
+                                    .font(Theme.body(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text("Panels let the artwork and the cover behind them show through. Turn off for flat, cheaper panels.")
+                                    .font(Theme.micro(9))
+                                    .foregroundColor(Theme.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                    }
+                    .padding(12)
+                    .panel(radius: Theme.corner)
+
                     SectionLabel(text: "Importing")
                     Text("Copy audio into the app's folder in the Files app (On My iPhone → Prism), then tap Rescan. FLAC, ALAC, WAV, AIFF, CAF, MP3 and AAC are decoded natively at their own sample rate.")
                         .font(Theme.body(13))

@@ -129,6 +129,45 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The player fits an SE, and the sheet comes from the bottom
+
+**The cropping was arithmetic.** The cover was given a *share* of the screen (44%)
+and the panel took whatever height it needed, so on a 320×568 device the two added up
+to more than the screen and the bottom was simply gone. The cover now gets **what is
+left**: usable height, minus the grab band, the footer, and a floor for the panel,
+which is the only number derived from what the panel actually contains. A minimum of
+88pt stops it vanishing on any device.
+
+**Lyrics: same size, one line forward.** BitChord keeps a flat sheet and moves weight;
+Mornye fades by distance. Both now: every line is 23pt, the current one is bold, full
+white, scaled 1.03 with a glow from the artwork's colour, and the rest step back by
+distance — 0.55, 0.38, 0.24 — under one 0.3s curve so the column moves together.
+
+**The sheet rises, it does not push.** Lyrics and the queue used to slide in from the
+right like a pushed page, which read as leaving the player even though the record was
+still playing. They now come up from the bottom over the cover, stop at 74% height,
+dismiss by dragging down 90pt (or flicking), and dismiss on a tap outside. Same spring
+in both directions.
+
+**Liquid surfaces.** `PanelBackground` — the modifier every panel in the app already
+uses — now draws `ultraThinMaterial` with a wash of its tint and a hairline that
+catches light at the top. One change, every surface: cards, rows, the tab bar, sheets.
+Settings → Appearance → *Translucent surfaces* turns it off for solid panels, because
+material costs a little every frame and this app is performance first.
+
+**The route pill is a volume slider too.** `MPVolumeView` is the only way to move
+output volume, so one lives in the tree at 1×1 and drives the visible slider; the
+hardware buttons, the system HUD and this control all agree. Both sliders — position
+and volume — are one component: 4pt hairline at rest, 9pt and full white under the
+finger with a glow, the times going 10pt → 13pt with the same spring.
+
+**Not used, and why:** the Liquid Glass repos need iOS 26 to be more than a material by
+another name, and this app's floor is iOS 15. The emulation is materials, tint and a
+light-catching edge, which is what those repos fall back to as well on anything older.
+
+**No IPA needed** — I can read your screenshots and the GIF, and a signed binary would
+not tell me anything a screen recording does not.
+
 ## The player, rebuilt around the record
 
 The reference is Doppi's shape, and most of what changed is proportion.

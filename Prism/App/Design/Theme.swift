@@ -65,12 +65,19 @@ struct PanelBackground: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(fill)
+            .background {
+                if Glass.enabled {
+                    GlassSurface(radius: radius, tint: fill, strength: 0.34)
+                } else {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(fill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                                .strokeBorder(Theme.edge, lineWidth: 1)
+                        )
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Theme.edge, lineWidth: 1)
-            )
     }
 }
 

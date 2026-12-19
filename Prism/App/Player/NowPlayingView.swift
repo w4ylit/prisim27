@@ -27,10 +27,12 @@ private struct PlayerBody: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
+    @ObservedObject private var volume = SystemVolume.shared
 
     private enum Route { case lyrics, queue }
 
     @State private var route: Route?
+    @State private var sheetDrag: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
 
@@ -54,24 +56,33 @@ private struct PlayerBody: View {
             let insets = ScreenMetrics.safeAreaInsets
             let usable = max(0, geo.size.height - insets.top - insets.bottom)
             let compact = usable < 640
-            let side = compact ? 16.0 : 20.0
-            let artSize = min(geo.size.width - side * 2, usable * (compact ? 0.42 : 0.44))
+            let side = compact ? 14.0 : 20.0
+
+            // The cover gets what is left, not a share of the screen. An SE 1st
+            // generation is 568 tall and the status bar takes 20 of it, so a
+            // percentage was always going to be a coin toss — and a coin toss is
+            // what cropped the panel off the bottom.
+            let grabHeight: CGFloat = compact ? 16 : 22
+            let footerHeight: CGFloat = compact ? 38 : 46
+            let panelFloor: CGFloat = compact ? 214 : 252
+            let spare = usable - grabHeight - footerHeight - panelFloor - (compact ? 8 : 16)
+            let artSize = max(88, min(geo.size.width - side * 2, spare))
 
             ZStack {
                 background
                 if let track = player.current {
                     VStack(spacing: 0) {
-                        grabBand
-                        Spacer(minLength: compact ? 2 : 8)
+                        grabBand(height: grabHeight)
                         artwork(track, size: artSize)
-                        Spacer(minLength: compact ? 10 : 16)
+                            .frame(maxHeight: artSize)
+                        Spacer(minLength: compact ? 6 : 14)
                         panel(track, compact: compact)
-                        Spacer(minLength: 0)
-                        footer
+                        footer(compact: compact)
                     }
                     .padding(.horizontal, side)
                     .padding(.top, insets.top)
-                    .padding(.bottom, max(6, insets.bottom * 0.4))
+                    .padding(.bottom, max(4, insets.bottom * 0.3))
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                 } else {
                     VStack(spacing: 10) {
                         Text("Nothing Playing")
@@ -84,8 +95,8 @@ private struct PlayerBody: View {
                 }
 
                 if let route {
-                    routeView(route)
-                        .transition(.move(edge: .trailing))
+                    sheet(route, height: geo.size.height)
+                        .transition(.move(edge: .bottom))
                         .zIndex(3)
                 }
             }
@@ -135,17 +146,17 @@ private struct PlayerBody: View {
     // MARK: - Panel
 
     private func panel(_ track: Track, compact: Bool) -> some View {
-        VStack(spacing: compact ? 10 : 12) {
+        VStack(spacing: compact ? 8 : 12) {
             scrubber
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
-                    .font(.system(size: compact ? 22 : 25, weight: .bold))
+                    .font(.system(size: compact ? 19 : 25, weight: .bold))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 Text(subtitle(track))
-                    .font(.system(size: compact ? 14 : 15, weight: .regular))
+                    .font(.system(size: compact ? 12.5 : 15, weight: .regular))
                     .foregroundColor(Theme.textSecondary)
                     .lineLimit(1)
             }
@@ -153,18 +164,13 @@ private struct PlayerBody: View {
             .transaction { $0.animation = nil }
 
             transport(compact: compact)
-            lowerKeys(track)
+            lowerKeys(track, compact: compact)
         }
-        .padding(.horizontal, compact ? 14 : 16)
-        .padding(.vertical, compact ? 12 : 14)
+        .padding(.horizontal, compact ? 12 : 16)
+        .padding(.vertical, compact ? 10 : 14)
         .frame(maxWidth: .infinity)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Theme.panel.opacity(0.92))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(Color.white.opacity(0.06), lineWidth: 1)
-                )
+            GlassSurface(radius: 22, tint: Theme.panel, strength: Glass.enabled ? 0.26 : 0.94)
         )
     }
 
@@ -176,76 +182,56 @@ private struct PlayerBody: View {
     /// right, a hairline between them and no knob to grab. A knob that small was
     /// never hittable anyway; the whole line is the target.
     private var scrubber: some View {
-        VStack(spacing: 6) {
-            GeometryReader { geo in
-                let width = max(geo.size.width, 1)
-                let fraction = scrubFraction ?? player.progress
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.22)).frame(height: 4)
-                    Capsule().fill(Theme.textPrimary).frame(width: max(0, width * fraction), height: 4)
-                }
-                .frame(height: 18)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            scrubFraction = min(max(0, Double(value.location.x / width)), 1)
-                        }
-                        .onEnded { _ in
-                            if let fraction = scrubFraction {
-                                player.seek(to: fraction * player.duration)
-                            }
-                            scrubFraction = nil
-                        }
-                )
-            }
-            .frame(height: 18)
+        let position = scrubFraction ?? player.progress
+        return LiquidScrubber(
+            value: position,
+            onChange: { fraction in
+                scrubFraction = fraction
+                // Live seek: the track follows the finger, which is what makes the
+                // growing bar feel like a control rather than a preview.
+                player.seek(to: fraction * player.duration)
+            },
+            leftLabel: Fmt.time(position * player.duration),
+            rightLabel: "-" + Fmt.time(max(0, player.duration - position * player.duration))
+        )
 
-            HStack {
-                Text(Fmt.time(scrubFraction.map { $0 * player.duration } ?? player.currentTime))
-                Spacer()
-                Text("-" + Fmt.time(max(0, player.duration - (scrubFraction.map { $0 * player.duration } ?? player.currentTime))))
-            }
-            .font(Theme.mono(10))
-            .foregroundColor(Theme.textTertiary)
-        }
     }
 
     /// Transport on the left of the row, modes on the right — the reference's
     /// arrangement, and the one that keeps the play key where the thumb rests.
     private func transport(compact: Bool) -> some View {
         HStack(spacing: 0) {
-            KeyButton(systemImage: "backward.fill", size: compact ? 26 : 28) { player.previous() }
+            KeyButton(systemImage: "backward.fill", size: compact ? 24 : 28) { player.previous() }
                 .frame(maxWidth: .infinity)
 
             if player.isPreparing {
                 ProgressView()
                     .scaleEffect(1.1)
-                    .frame(width: compact ? 56 : 60, height: compact ? 56 : 60)
+                    .frame(width: compact ? 46 : 60, height: compact ? 46 : 60)
                     .frame(maxWidth: .infinity)
             } else {
                 KeyButton(
                     systemImage: player.isPlaying ? "pause.fill" : "play.fill",
-                    size: compact ? 56 : 60,
+                    size: compact ? 46 : 60,
                     filled: true
                 ) { player.togglePlayPause() }
                 .frame(maxWidth: .infinity)
             }
 
-            KeyButton(systemImage: "forward.fill", size: compact ? 26 : 28) { player.next() }
+            KeyButton(systemImage: "forward.fill", size: compact ? 24 : 28) { player.next() }
                 .frame(maxWidth: .infinity)
 
             HStack(spacing: 8) {
                 modeKey(
                     symbol: "shuffle",
                     active: player.shuffle,
-                    size: compact ? 42 : 46
+                    size: compact ? 36 : 46
                 ) { player.shuffle.toggle() }
 
                 modeKey(
                     symbol: player.repeatMode.symbol,
                     active: player.repeatMode != .off,
-                    size: compact ? 42 : 46
+                    size: compact ? 36 : 46
                 ) {
                     switch player.repeatMode {
                     case .off: player.repeatMode = .all
@@ -261,16 +247,24 @@ private struct PlayerBody: View {
 
     /// The row under the transport: where the sound is going, whether this track
     /// is kept offline, and the menu that holds everything quieter.
-    private func lowerKeys(_ track: Track) -> some View {
-        HStack(spacing: 10) {
-            AudioRouteButton()
-                .frame(height: 38)
-                .background(
-                    Capsule().fill(Color.white.opacity(0.08))
-                        .overlay(Capsule().stroke(Color.white.opacity(0.06), lineWidth: 1))
+    private func lowerKeys(_ track: Track, compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 10) {
+            HStack(spacing: 6) {
+                AudioRouteButton()
+                    .frame(width: compact ? 30 : 34, height: compact ? 30 : 34)
+                LiquidScrubber(
+                    value: volume.level,
+                    onChange: { volume.set($0) }
                 )
-                .clipShape(Capsule())
-                .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                Capsule()
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+            )
+            .frame(maxWidth: .infinity)
 
             Button {
                 if downloads.isDownloaded(track) {
@@ -282,7 +276,7 @@ private struct PlayerBody: View {
                 Image(systemName: downloads.isDownloaded(track) ? "arrow.down.circle.fill" : "arrow.down.circle")
                     .font(.system(size: 21, weight: .regular))
                     .foregroundColor(downloads.isDownloaded(track) ? Theme.accent : Theme.textSecondary)
-                    .frame(width: 44, height: 38)
+                    .frame(width: compact ? 36 : 44, height: compact ? 32 : 38)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -316,18 +310,19 @@ private struct PlayerBody: View {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 21, weight: .regular))
                     .foregroundColor(Theme.textSecondary)
-                    .frame(width: 44, height: 38)
+                    .frame(width: compact ? 36 : 44, height: compact ? 32 : 38)
                     .contentShape(Rectangle())
             }
         }
+        .background(SystemVolumeAnchor())
     }
 
     /// The footer in the reference's shape: queue, close, lyrics — the three
     /// things a thumb reaches for while the screen is already busy.
-    private var footer: some View {
+    private func footer(compact: Bool) -> some View {
         HStack(spacing: 0) {
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { route = .queue }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { route = .queue }
             } label: {
                 footerKey("list.bullet", active: !player.upNext.isEmpty)
             }
@@ -345,15 +340,15 @@ private struct PlayerBody: View {
             .frame(maxWidth: .infinity)
 
             Button {
-                withAnimation(.easeInOut(duration: 0.2)) { route = .lyrics }
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { route = .lyrics }
             } label: {
                 footerKey("quote.bubble", active: player.lyrics != nil)
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity)
         }
-        .frame(height: 46)
-        .padding(.top, 2)
+        .frame(height: compact ? 38 : 46)
+        .padding(.top, 0)
     }
 
     private func footerKey(_ symbol: String, active: Bool) -> some View {
@@ -380,45 +375,76 @@ private struct PlayerBody: View {
 
     // MARK: - Routes
 
+    /// Lyrics and the queue rise from the bottom and leave the same way.
+    ///
+    /// They used to slide in from the right like a pushed page, which read as
+    /// leaving the player even though the player was still playing underneath.
+    /// A sheet that comes up over the record and goes back down keeps the record
+    /// on screen and the gesture obvious.
     @ViewBuilder
-    private func routeView(_ route: Route) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { self.route = nil }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(route == .lyrics ? "Lyrics" : "Queue")
-                            .font(Theme.micro(11))
-                            .tracking(1)
+    private func sheet(_ route: Route, height: CGFloat) -> some View {
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(0.22)
+                .ignoresSafeArea()
+                .onTapGesture { dismissSheet() }
+
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(Color.white.opacity(0.35))
+                    .frame(width: 36, height: 4)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+
+                HStack(spacing: 8) {
+                    Text(route == .lyrics ? "Lyrics" : "Queue")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(Theme.textPrimary)
+                    Spacer()
+                    if route == .queue, !player.upNext.isEmpty {
+                        Button("Clear") { player.clearUpNext() }
+                            .font(Theme.micro(10))
+                            .foregroundColor(Theme.accent)
                     }
-                    .foregroundColor(Theme.textSecondary)
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
 
-                Spacer()
-
-                if route == .queue, !player.upNext.isEmpty {
-                    Button("Clear") { player.clearUpNext() }
-                        .font(Theme.micro(10))
-                        .foregroundColor(Theme.accent)
+                if route == .lyrics {
+                    lyricsPage
+                } else {
+                    queuePage
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12 + ScreenMetrics.topInset)
-
-            if route == .lyrics {
-                lyricsPage
-            } else {
-                queuePage
-            }
+            .frame(height: max(240, height * 0.74))
+            .frame(maxWidth: .infinity)
+            .background(GlassSurface(radius: 26, tint: Theme.panel, strength: Glass.enabled ? 0.30 : 0.96))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .offset(y: sheetDrag)
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        sheetDrag = max(0, value.translation.height)
+                    }
+                    .onEnded { value in
+                        if value.translation.height > 90 || value.predictedEndTranslation.height > 150 {
+                            dismissSheet()
+                        } else {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { sheetDrag = 0 }
+                        }
+                    }
+            )
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(background.ignoresSafeArea())
+        .ignoresSafeArea()
+    }
+
+    private func dismissSheet() {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+            sheetDrag = 900
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            route = nil
+            sheetDrag = 0
+        }
     }
 
     @ViewBuilder
@@ -432,6 +458,7 @@ private struct PlayerBody: View {
             )
             .padding(.horizontal, 22)
             .padding(.bottom, 10)
+            .frame(maxHeight: .infinity, alignment: .top)
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "quote.bubble")
@@ -523,7 +550,7 @@ private struct PlayerBody: View {
 
     // MARK: - Grab
 
-    private var grabBand: some View {
+    private func grabBand(height: CGFloat) -> some View {
         ZStack(alignment: .top) {
             // The card does **not** follow the finger, and that is the fix.
             // It used to offset itself by the reported translation — but the
@@ -547,7 +574,7 @@ private struct PlayerBody: View {
                 .padding(.top, 6)
                 .allowsHitTesting(false)
         }
-        .frame(height: 22)
+        .frame(height: height)
     }
 
     // MARK: - Close

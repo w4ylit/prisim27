@@ -5,6 +5,15 @@ import SwiftUI
 final class AppState: ObservableObject {
     @Published var selectedTab: ShellTab = .home
     @Published var showPlayer = false
+    /// Translucent surfaces everywhere, or solid panels. Mirrored into `Glass`
+    /// so `panel()` — applied by most views in the app — can read it without an
+    /// environment lookup.
+    @Published var glassEnabled: Bool = true {
+        didSet {
+            Glass.enabled = glassEnabled
+            defaults.set(glassEnabled, forKey: Keys.glass)
+        }
+    }
 
     @Published private(set) var listeningSeconds: Double
     @Published private(set) var playCount: Int
@@ -20,6 +29,7 @@ final class AppState: ObservableObject {
         static let plays = "prism.playCount"
         static let recent = "prism.recentTrackIDs"
         static let pinned = "prism.pinnedAlbumKey"
+        static let glass = "prism.glassEnabled"
     }
 
     init() {
@@ -27,6 +37,10 @@ final class AppState: ObservableObject {
         playCount = defaults.integer(forKey: Keys.plays)
         recentTrackIDs = defaults.stringArray(forKey: Keys.recent) ?? []
         pinnedAlbumKey = defaults.string(forKey: Keys.pinned)
+        if defaults.object(forKey: Keys.glass) != nil {
+            glassEnabled = defaults.bool(forKey: Keys.glass)
+        }
+        Glass.enabled = glassEnabled
     }
 
     /// Called when the player starts a track: counts a play and pushes it onto

@@ -34,6 +34,9 @@ struct LyricsPanelView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 2)
+                // One curve for the whole column: lines rise and fade together
+                // instead of each one animating on its own beat.
+                .animation(.easeOut(duration: 0.3), value: focusIndex)
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6)
@@ -68,30 +71,32 @@ struct LyricsPanelView: View {
         }
     }
 
-    /// Three weights, and only three: the line being sung, the lines already sung
-    /// (dimmer, so the eye is not pulled back), and the ones coming (readable —
-    /// a sheet you cannot read ahead in is one you stop opening).
+    /// Every line the same size, and only one of them brought forward.
     ///
-    /// A word-timed document gets the karaoke fill: the current line lights up
-    /// from left to right as it is sung.
+    /// BitChord keeps a flat sheet and moves weight, never size; Mornye fades by
+    /// distance so the eye has somewhere to rest either side of the line being
+    /// sung. Both together, which is the honest version of "the same, except the
+    /// current one": identical type, and the current line lifted by light, a
+    /// touch of scale and a soft glow from the artwork's own colour.
     private func row(line: LyricLine, index: Int) -> some View {
         let active = index == focusIndex
-        let past = (focusIndex ?? -1) > index
-        let size: CGFloat = active ? 26 : 23
+        let distance = abs(index - (focusIndex ?? 0))
+        let opacity: Double = active ? 1 : (distance == 1 ? 0.55 : (distance == 2 ? 0.38 : 0.24))
 
         return Text(line.text)
-            .font(.system(size: size, weight: active ? .bold : .semibold))
-            .foregroundColor(active
-                             ? Theme.textPrimary
-                             : (past ? Theme.textTertiary.opacity(0.75) : Theme.textSecondary.opacity(0.85)))
+            .font(.system(size: 23, weight: active ? .bold : .semibold))
+            .foregroundColor(active ? Theme.textPrimary : Theme.textSecondary)
+            .opacity(opacity)
+            .shadow(color: active ? tint.opacity(0.35) : .clear, radius: 14)
+            .scaleEffect(active ? 1 : 0.972, anchor: .leading)
             .lineSpacing(2)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard line.isTimed else { return }
-            onSeek(line.time)
-        }
-        .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard line.isTimed else { return }
+                onSeek(line.time)
+            }
+            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
     }
 
     private func scrollToFocus(_ proxy: ScrollViewProxy, animated: Bool) {
