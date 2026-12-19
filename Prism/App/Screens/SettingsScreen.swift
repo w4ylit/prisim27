@@ -7,6 +7,7 @@ struct SettingsScreen: View {
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @State private var showImporter = false
+    @EnvironmentObject private var downloads: DownloadStore
     @State private var showSignIn = false
     @State private var showDeviceSignIn = false
     @ObservedObject private var session = YouTubeSession.shared
@@ -231,6 +232,15 @@ struct SettingsScreen: View {
                         }
                         Divider().background(Theme.edge)
                         row(title: "Total time", detail: Fmt.listening(library.totalDuration)) {
+                            EmptyView()
+                        }
+                        Divider().background(Theme.edge)
+                        row(
+                            title: "Downloads",
+                            detail: downloads.tracks.isEmpty
+                                ? "None"
+                                : "\(Fmt.count(downloads.tracks.count, "song")) · \(Fmt.bytes(downloads.bytesOnDisk))"
+                        ) {
                             EmptyView()
                         }
                     }

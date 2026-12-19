@@ -8,6 +8,7 @@ struct HomeScreen: View {
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var network: NetworkStatus
     @ObservedObject private var feed = HomeFeed.shared
+    @EnvironmentObject private var session: YouTubeSession
 
     private var pinned: TrackGroup? {
         guard let key = app.pinnedAlbumKey else { return nil }
@@ -85,6 +86,12 @@ struct HomeScreen: View {
         }
         .onChange(of: network.isOnline) { online in
             if online { feed.loadIfNeeded() }
+        }
+        .onChange(of: session.isSignedIn) { signedIn in
+            // The feed was fetched as somebody else. Asking again is the whole
+            // point of signing in, and a personalised Home is the visible proof.
+            Trace.mark("home: session \(signedIn ? "in" : "out"), refetching")
+            feed.refresh()
         }
     }
 

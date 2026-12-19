@@ -129,6 +129,60 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Three session bugs, and why the resolver is not in this build
+
+All three reports had one cause: the app was not being a session, it was being a
+stranger who happened to hold a cookie's hash.
+
+**Login: `Google answered 400`.** The device endpoints were the Cloud-configured
+ones (`oauth2.googleapis.com/device/code`) with a single scope. A device flow only
+exists for limited-input clients, and this client id is registered for the TV scope
+set, so the endpoint answered 400 to a well-formed request. The TV client's own pair
+(`www.youtube.com/o/oauth2/device/code` and `/token`) and its full scope list are now
+used, and **the refusal text is carried into the message** — `400` alone cannot be
+acted on, which is why the last report took a round trip to diagnose.
+
+**Account pages: empty for all five tabs.** Two separate defects, both now handled:
+
+1. `SAPISIDHASH` proves who is asking; the cookie line says *which session* is
+   asking. The session kept only the hash source and dropped the rest of the cookie
+   jar. `Stored` now keeps the whole `Cookie:` line, and every request sends it.
+2. An unauthenticated library request does not fail — it returns a page with a sign-in
+   prompt on it, which parses to zero items. `YouTubeAccount.isSignInWall` looks for
+   exactly that, so the screen can say *"this session is not signed in"* instead of
+   *"nothing here"*. `Trace` writes `account.<page> <count>` for every tab.
+
+`VisitorData` is captured from any browse answer (`responseContext.visitorData`) and
+sent back on browse and player requests. A player request without it looks like a
+different machine from the one browsing, which is one of the ways a signed-in player
+call still gets refused.
+
+**Home did not personalise.** It was fetched anonymously and then cached for ten
+minutes, so signing in changed nothing visible. `HomeScreen` now refetches when
+`session.isSignedIn` flips — the feed was fetched as somebody else, and asking again
+is the entire point.
+
+**Storage.** Downloads now report what they cost, measured from the files
+(`DownloadStore.bytesOnDisk`) rather than a stored number, which a restore or a
+cleanup cannot leave lying. It shows in Settings next to the library totals.
+
+### Why the PO token resolver is still not here
+
+It was going to share this build. It should not, and the reason is not scheduling:
+
+The resolver means running YouTube's bot-guard JavaScript inside the app and trading
+its answer for an integrity token — `att/get`, a `JavaScriptCore` bridge, then two
+`jnn-pa.googleapis.com` calls whose argument shapes differ per generation of that
+protocol. Every part of that is discovered by **watching real responses**, and this
+sandbox cannot reach `music.youtube.com`. Writing it blind would produce code that
+compiles, logs `po.token none`, and tells nobody anything — and it would have shared
+a build with three fixes that are certain. That trade is bad in both directions: the
+certain fixes risk a compile error from unverifiable code, and the uncertain code gets
+no real feedback.
+
+The right shape is one build, with the trace lines already in place to say where it
+stopped: `visitor captured`, `att/get <status>`, `bg exposed: <names>`, `waa <status>`.
+
 ## The account, now that signing in means something
 
 Sign-in was doing nothing visible, which is indistinguishable from not working. The

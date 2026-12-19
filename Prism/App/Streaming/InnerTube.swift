@@ -15,6 +15,34 @@ struct RemoteTrack: Identifiable, Hashable {
 /// No credentials, no account, no sign-in — which is also why it cannot touch
 /// the user's library yet. Everything here is `async` and Foundation-only, so
 /// it compiles at the iOS 15 floor and can be unit-tested without a network.
+/// The visitor id YouTube issues on first contact.
+///
+/// Every browse response carries one in `responseContext`. Sending it back with
+/// later requests — especially `player` — is what keeps the session looking like
+/// one machine instead of a new stranger per request.
+enum VisitorData {
+    private static let lock = NSLock()
+    private static var stored: String?
+
+    static var current: String? {
+        lock.lock(); defer { lock.unlock() }
+        return stored
+    }
+
+    /// Pulled out of any answer that carries it, quietly.
+    static func remember(from json: [String: Any]) {
+        guard let context = json["responseContext"] as? [String: Any],
+              let value = context["visitorData"] as? String,
+              !value.isEmpty
+        else { return }
+        lock.lock()
+        let changed = stored != value
+        stored = value
+        lock.unlock()
+        if changed { Trace.mark("visitor captured") }
+    }
+}
+
 enum InnerTube {
     /// The public web key that the music.youtube.com bundle ships. Not a
     /// secret: it is embedded in the site. It can and does get rotated, which

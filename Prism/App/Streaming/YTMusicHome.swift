@@ -79,7 +79,7 @@ enum YTMusicHome {
                     "clientVersion": InnerTube.clientVersion,
                     "hl": "en",
                     "gl": "US",
-                ],
+                ].merging(VisitorData.current.flatMap { ["visitorData": $0] } ?? [:]) { given, _ in given },
             ],
             "browseId": browseID,
         ]
@@ -92,6 +92,7 @@ enum YTMusicHome {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw InnerTubeError.malformed
         }
+        VisitorData.remember(from: json)
         return json
     }
 

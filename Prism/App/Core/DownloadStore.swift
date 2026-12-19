@@ -110,6 +110,17 @@ final class DownloadStore: ObservableObject {
         rebuild()
     }
 
+    /// What the downloads occupy on disk, summed from the files themselves.
+    /// Asking the filesystem rather than storing a number means a restore or a
+    /// cleanup cannot leave the readout lying.
+    var bytesOnDisk: Int64 {
+        archive.entries.reduce(Int64(0)) { total, entry in
+            let url = folder.appendingPathComponent(entry.fileName)
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+            return total + size
+        }
+    }
+
     /// Re-creates the playable list. A file that has gone missing (a restore, a
     /// cleanup) drops out rather than staying as an entry that cannot play.
     private func rebuild() {

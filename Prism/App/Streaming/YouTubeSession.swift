@@ -23,6 +23,10 @@ final class YouTubeSession: ObservableObject {
 
     private struct Stored: Codable {
         var sapisid: String
+        /// The whole `Cookie:` line, because the library pages check it. A
+        /// SAPISIDHASH on its own proves who is asking; the cookie says which
+        /// session is doing the asking, and YouTube Music wants both.
+        var cookies: String?
         var label: String?
     }
 
@@ -33,7 +37,7 @@ final class YouTubeSession: ObservableObject {
         stored = Self.readKeychain()
         isSignedIn = stored != nil
         accountLabel = stored?.label
-        YouTubeSessionHeaders.set(stored?.sapisid)
+        YouTubeSessionHeaders.set(sapisid: stored?.sapisid, cookies: stored?.cookies)
     }
 
     /// Called by the sign-in web view once the cookies are there.
@@ -42,9 +46,9 @@ final class YouTubeSession: ObservableObject {
             Trace.mark("signin: no SAPISID in cookies")
             return
         }
-        let record = Stored(sapisid: sapisid, label: label)
+        let record = Stored(sapisid: sapisid, cookies: Self.normalised(cookieHeader), label: label)
         stored = record
-        YouTubeSessionHeaders.set(sapisid)
+        YouTubeSessionHeaders.set(sapisid: sapisid, cookies: record.cookies)
         isSignedIn = true
         accountLabel = label
         Self.writeKeychain(record)
@@ -53,7 +57,7 @@ final class YouTubeSession: ObservableObject {
 
     func signOut() {
         stored = nil
-        YouTubeSessionHeaders.set(nil)
+        YouTubeSessionHeaders.set(sapisid: nil, cookies: nil)
         isSignedIn = false
         accountLabel = nil
         Self.deleteKeychain()
@@ -75,6 +79,15 @@ final class YouTubeSession: ObservableObject {
     }
 
     // MARK: - Bits
+
+    /// `document.cookie` arrives as one line; WebKit hands over `name=value`
+    /// pairs. Both are valid `Cookie:` values once trimmed of stray newlines.
+    private static func normalised(_ header: String) -> String? {
+        let value = header
+            .replacingOccurrences(of: "\n", with: "; ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
 
     private static func sapisid(from header: String) -> String? {
         for pair in header.split(separator: ";") {
@@ -155,16 +168,19 @@ enum SignInCookies {
 enum YouTubeSessionHeaders {
     private static let lock = NSLock()
     private static var sapisid: String?
+    private static var cookieHeader: String?
 
-    static func set(_ value: String?) {
+    static func set(sapisid value: String?, cookies: String? = nil) {
         lock.lock()
         sapisid = value
+        cookieHeader = cookies
         lock.unlock()
     }
 
     static func current() -> [String: String] {
         lock.lock()
         let secret = sapisid
+        let cookies = cookieHeader
         lock.unlock()
         guard let secret else { return [:] }
 
@@ -172,10 +188,12 @@ enum YouTubeSessionHeaders {
         let timestamp = String(Int(Date().timeIntervalSince1970))
         let digest = Insecure.SHA1.hash(data: Data("\(timestamp) \(secret) \(origin)".utf8))
         let hash = digest.map { String(format: "%02x", $0) }.joined()
-        return [
+        var headers = [
             "Authorization": "SAPISIDHASH \(timestamp)_\(hash)",
             "X-Origin": origin,
             "X-Goog-AuthUser": "0",
         ]
+        if let cookies, !cookies.isEmpty { headers["Cookie"] = cookies }
+        return headers
     }
 }

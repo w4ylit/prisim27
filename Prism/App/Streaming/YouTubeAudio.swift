@@ -98,6 +98,9 @@ enum YouTubeAudio {
             "hl": "en",
             "gl": "US",
         ]
+        // The visitor id, if one has been issued: the player treats a request
+        // without it as a different machine from the one browsing.
+        if let visitor = VisitorData.current { clientFields["visitorData"] = visitor }
         for (key, value) in client.extra { clientFields[key] = value }
 
         let body: [String: Any] = [
@@ -115,6 +118,7 @@ enum YouTubeAudio {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw YouTubeAudioError.malformed
         }
+        VisitorData.remember(from: json)
         if let status = playability(in: json), status != "OK" {
             let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? status
             throw YouTubeAudioError.unplayable(reason)

@@ -14,6 +14,14 @@ struct AccountCollection: Identifiable, Hashable {
 /// These are the same browse endpoint Home uses — only the ids differ, and every
 /// one of them answers anonymously with an empty page, which is why this whole
 /// file is gated on being signed in.
+enum AccountError: LocalizedError {
+    case signedOut
+
+    var errorDescription: String? {
+        "YouTube Music answered with a sign-in prompt, so this session is not signed in. Sign out and back in from Settings."
+    }
+}
+
 enum YouTubeAccount {
     enum Page: String, CaseIterable, Identifiable {
         case songs, albums, playlists, artists, history
@@ -53,6 +61,8 @@ enum YouTubeAccount {
         if let cached = AccountStore.shared.tracks(page.rawValue) { return cached }
         let json = try await browse(page.browseID)
         let found = InnerTube.parseTrackRenders(in: json)
+        Trace.mark("account.\(page.rawValue) \(found.count)")
+        if found.isEmpty, isSignInWall(json) { throw AccountError.signedOut }
         if !found.isEmpty { AccountStore.shared.remember(found, for: page.rawValue) }
         return found
     }
@@ -61,7 +71,31 @@ enum YouTubeAccount {
         if let cached = AccountStore.shared.collections(page.rawValue) { return cached }
         let json = try await browse(page.browseID)
         let found = AccountStore.parseCollections(in: json)
+        Trace.mark("account.\(page.rawValue) \(found.count)")
+        if found.isEmpty, isSignInWall(json) { throw AccountError.signedOut }
         if !found.isEmpty { AccountStore.shared.remember(found, for: page.rawValue) }
+        return found
+    }
+
+    /// YouTube Music answers an unauthenticated library request with a page that
+    /// offers to sign you in rather than with an error. That difference is the
+    /// whole diagnosis, so it is looked for explicitly.
+    static func isSignInWall(_ json: [String: Any]) -> Bool {
+        var found = false
+        func walk(_ node: Any) {
+            guard !found else { return }
+            if let dictionary = node as? [String: Any] {
+                if dictionary["signinEndpoint"] != nil || dictionary["musicLoginButtonRenderer"] != nil {
+                    found = true
+                    return
+                }
+                for value in dictionary.values { walk(value) }
+                if found { return }
+            } else if let array = node as? [Any] {
+                for value in array { walk(value) }
+            }
+        }
+        walk(json)
         return found
     }
 
@@ -84,7 +118,7 @@ enum YouTubeAccount {
                     "clientVersion": InnerTube.clientVersion,
                     "hl": "en",
                     "gl": "US",
-                ],
+                ].merging(VisitorData.current.flatMap { ["visitorData": $0] } ?? [:]) { given, _ in given },
             ],
             "browseId": browseID,
         ]
@@ -96,6 +130,7 @@ enum YouTubeAccount {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw InnerTubeError.malformed
         }
+        VisitorData.remember(from: json)
         return json
     }
 }

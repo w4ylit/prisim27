@@ -21,7 +21,17 @@ enum YouTubeAuth {
     /// secret — it names the kind of app — and the listener authorises it against
     /// their own account, which is the part that matters.
     static let clientID = "861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com"
-    static let scope = "https://www.googleapis.com/auth/youtube"
+    /// The TV client's own scopes. A device flow only exists for limited-input
+    /// clients, and this is the scope set such a client is registered for —
+    /// `oauth2.googleapis.com/device/code` answers 400 for anything else, which
+    /// is exactly what "Google answered 400" was.
+    static let scope = "http://gdata.youtube.com https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
+
+    /// The endpoints that answer for this client id. The modern-looking
+    /// `oauth2.googleapis.com` pair belongs to Cloud-configured limited-input
+    /// clients, not to this one.
+    private static let codeEndpoint = "https://www.youtube.com/o/oauth2/device/code"
+    private static let tokenEndpoint = "https://www.youtube.com/o/oauth2/token"
 
     struct Code {
         let deviceCode: String
@@ -32,13 +42,17 @@ enum YouTubeAuth {
     }
 
     enum Failure: LocalizedError {
-        case http(Int)
+        case http(Int, String)
         case refused(String)
         case expired
 
         var errorDescription: String? {
             switch self {
-            case .http(let code): return "Google answered \(code)"
+            case .http(let code, let body):
+                // Google's refusal text is the only thing that makes a 400
+                // actionable, so it is never thrown away.
+                let detail = body.isEmpty ? "" : ": \(body.prefix(120))"
+                return "Google answered \(code)\(detail)"
             case .refused(let reason): return reason
             case .expired: return "The code expired before it was authorised"
             }
@@ -48,7 +62,7 @@ enum YouTubeAuth {
     // MARK: - Device flow
 
     static func requestCode() async throws -> Code {
-        var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/device/code")!)
+        var request = URLRequest(url: URL(string: codeEndpoint)!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 20
@@ -81,7 +95,7 @@ enum YouTubeAuth {
         while Date() < code.expiresAt {
             try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
 
-            var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+            var request = URLRequest(url: URL(string: tokenEndpoint)!)
             request.httpMethod = "POST"
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.timeoutInterval = 20
@@ -166,7 +180,7 @@ enum YouTubeAuth {
         // Expired: ask for another one. A failure here is silent — the request
         // falls back to anonymous rather than failing outright.
         do {
-            var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
+            var request = URLRequest(url: URL(string: tokenEndpoint)!)
             request.httpMethod = "POST"
             request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
             request.timeoutInterval = 20
@@ -210,8 +224,10 @@ enum YouTubeAuth {
 
     private static func send(_ request: URLRequest) async throws -> [String: Any] {
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw Failure.http(-1) }
-        guard (200..<300).contains(http.statusCode) else { throw Failure.http(http.statusCode) }
+        guard let http = response as? HTTPURLResponse else { throw Failure.http(-1, "") }
+        guard (200..<300).contains(http.statusCode) else {
+            throw Failure.http(http.statusCode, String(decoding: data, as: UTF8.self))
+        }
         guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw Failure.refused("Google sent something unreadable")
         }
