@@ -33,6 +33,7 @@ private struct PlayerBody: View {
 
     @State private var route: Route?
     @State private var sheetDrag: CGFloat = 0
+    @State private var dragOffset: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
 
@@ -92,6 +93,9 @@ private struct PlayerBody: View {
                     .padding(.top, insets.top)
                     .padding(.bottom, max(4, insets.bottom * 0.3))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    // The same motion as the sheets: follow the finger, and leave
+                    // the way it came if the finger gets far enough.
+                    .offset(y: dragOffset)
                 } else {
                     VStack(spacing: 10) {
                         Text("Nothing Playing")
@@ -175,14 +179,24 @@ private struct PlayerBody: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
-                    .font(.system(size: compact ? 19 : 25, weight: .bold))
+                    .font(.system(size: compact ? 22 : 28, weight: .bold))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
-                Text(subtitle(track))
-                    .font(.system(size: compact ? 12.5 : 15, weight: .regular))
-                    .foregroundColor(Theme.textSecondary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(track.artistKey)
+                        .font(.system(size: compact ? 12.5 : 15, weight: .bold))
+                        .foregroundColor(Theme.textSecondary)
+                    if !track.album.isEmpty {
+                        Text("—")
+                            .font(.system(size: compact ? 12.5 : 15, weight: .bold))
+                            .foregroundColor(Theme.textTertiary)
+                        Text(track.album)
+                            .font(.system(size: compact ? 12.5 : 15, weight: .bold))
+                            .foregroundColor(Theme.textTertiary)
+                    }
+                }
+                .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .transaction { $0.animation = nil }
@@ -426,6 +440,9 @@ private struct PlayerBody: View {
                     .frame(width: 36, height: 4)
                     .padding(.top, 8)
                     .padding(.bottom, 6)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { dismissSheet() }
 
                 HStack(spacing: 8) {
                     Text(route == .lyrics ? "Lyrics" : "Queue")
@@ -607,6 +624,26 @@ private struct PlayerBody: View {
                 .allowsHitTesting(false)
         }
         .frame(height: height)
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture()
+                .onChanged { value in
+                    if value.translation.height > 0 { dragOffset = value.translation.height }
+                }
+                .onEnded { value in
+                    if value.translation.height > 80 || value.predictedEndTranslation.height > 180 {
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) {
+                            dragOffset = 1200
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                            dragOffset = 0
+                            close()
+                        }
+                    } else {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dragOffset = 0 }
+                    }
+                }
+        )
     }
 
     // MARK: - Close

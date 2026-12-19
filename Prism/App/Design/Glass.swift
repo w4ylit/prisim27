@@ -66,7 +66,7 @@ struct LiquidScrubber: View {
     private var fraction: Double { min(max(dragFraction ?? value, 0), 1) }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 1) {
             GeometryReader { geo in
                 let width = max(geo.size.width, 1)
                 ZStack(alignment: .leading) {
@@ -77,7 +77,7 @@ struct LiquidScrubber: View {
                         .fill(dragging ? Color.white : accent)
                         .frame(width: max(0, width * fraction), height: dragging ? 9 : 4)
                 }
-                .frame(width: width, height: 22, alignment: .leading)
+                .frame(width: width, height: 20, alignment: .leading)
                 // A single interpolating spring for thickness and colour: the GIF's
                 // growth is one motion, not three that happen to start together.
                 .animation(.interpolatingSpring(stiffness: 260, damping: 26), value: dragging)
@@ -98,7 +98,7 @@ struct LiquidScrubber: View {
                         }
                 )
             }
-            .frame(height: 22)
+            .frame(height: 20)
 
             if leftLabel != nil || rightLabel != nil {
                 HStack {
@@ -108,7 +108,7 @@ struct LiquidScrubber: View {
                 }
                 // Rounded digits, bigger at rest than they were, and bigger again
                 // under the finger.
-                .font(.system(size: dragging ? 15 : 12, weight: .semibold, design: .rounded))
+                .font(.system(size: dragging ? 13 : 11, weight: .semibold, design: .rounded))
                 .foregroundColor(dragging ? Theme.textPrimary : Theme.textTertiary)
                 .animation(.interpolatingSpring(stiffness: 260, damping: 26), value: dragging)
             }
