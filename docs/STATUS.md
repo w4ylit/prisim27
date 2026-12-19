@@ -129,6 +129,33 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The cover is the component, and the lag was the blur
+
+**Cover, fourth attempt, and this one stops the bleeding:** it is `ArtworkView` — the
+same view the dock and every library row already draw — instead of a hand-rolled image
+with its own framing. Three attempts at bespoke cover layout produced three different
+bugs; the component that renders 40-point thumbnails correctly also renders a 186-point
+square correctly, because it is one `frame(width:height:)` in one place.
+
+**The stutter was not the slider.** The player redraws five times a second — that is
+the elapsed clock — and the backdrop was a **live 48-point blur of the cover**,
+recomputed on the main thread on every one of those redraws, for a picture that never
+changes. `BlurredArt` now renders it once per track: downscale to 220pt, one Core Image
+gaussian, cached by track id. The redraw now composites a static image.
+
+**The seek was the second cost.** The scrubber called `player.seek` on every drag
+tick — a decoder flush per frame, and invisible to the eye because the bar was already
+following the touch. The bar tracks the finger and the seek happens once, on release
+(`LiquidScrubber.onCommit`).
+
+**Still architectural, and named as such:** `LocalPlayer` publishes `currentTime` at
+5Hz, and `@Published` invalidates every view observing the *object*, not the property.
+So the whole player body still re-evaluates five times a second; the fixes above make
+each evaluation cheap rather than removing it. The real fix is a separate
+`PlaybackClock` object so the clock invalidates only the two views that show time. That
+is a refactor of the player's published surface, not a patch, and it deserves its own
+build rather than a fifth attempt at the same screen.
+
 ## The cover, third attempt — and it was my fault twice
 
 Flexible children in a stack that already fills its parent is not a fix, it is a

@@ -118,13 +118,12 @@ private struct PlayerBody: View {
     /// flat gradient.
     private var background: some View {
         let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+        let blurred = BlurredArt.image(for: player.current?.artworkData, key: player.current?.id ?? "")
         return ZStack {
-            if let image = player.current?.artwork {
-                Image(uiImage: image)
+            if let blurred {
+                Image(uiImage: blurred)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .blur(radius: 48)
-                    .scaleEffect(1.35)
                     .opacity(0.55)
             }
             LinearGradient(
@@ -145,22 +144,12 @@ private struct PlayerBody: View {
 
     /// The cover, as a flexible square. A fixed-size view plus a fixed-size screen
     /// is two decisions that can disagree; this is one that cannot.
+    /// `ArtworkView` — the component the dock and every library row already use,
+    /// so the cover cannot be laid out differently from the thumbnails that work.
+    /// Hand-rolling it three times produced three different bugs.
     private func cover(_ track: Track, side: CGFloat) -> some View {
-        Group {
-            if let image = track.artwork {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } else {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Theme.panelLift)
-            }
-        }
-        .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.32), radius: 18, y: 10)
-        .scaleEffect(player.isPlaying ? 1 : 0.97)
-        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: player.isPlaying)
+        ArtworkView(image: track.artwork, size: side, radius: 16)
+            .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
     }
 
     /// Everything on this screen that is coloured comes from the cover — unless
@@ -212,16 +201,21 @@ private struct PlayerBody: View {
         return LiquidScrubber(
             value: position,
             onChange: { fraction in
+                // Follows the finger, seeks nothing: one seek per frame was a
+                // decoder flush per frame, and it bought nothing visible because
+                // the bar was already under the touch.
                 scrubFraction = fraction
-                // Live seek: the track follows the finger, which is what makes the
-                // growing bar feel like a control rather than a preview.
+            },
+            onCommit: { fraction in
                 player.seek(to: fraction * player.duration)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    scrubFraction = nil
+                }
             },
             leftLabel: Fmt.time(position * player.duration),
             rightLabel: "-" + Fmt.time(max(0, player.duration - position * player.duration)),
             accent: accent
         )
-
     }
 
     /// Transport on the left of the row, modes on the right — the reference's

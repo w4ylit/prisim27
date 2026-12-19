@@ -50,8 +50,10 @@ struct GlassSurface: View {
 struct LiquidScrubber: View {
     /// 0...1, live value.
     var value: Double
-    /// Called continuously while dragging.
+    /// Called continuously while dragging. Must stay cheap: no seeking here.
     var onChange: (Double) -> Void
+    /// Called once, when the finger lifts. Seeking belongs here.
+    var onCommit: ((Double) -> Void)? = nil
     /// Nil for a slider without end labels (the volume one).
     var leftLabel: String?
     var rightLabel: String?
@@ -89,8 +91,10 @@ struct LiquidScrubber: View {
                             onChange(next)
                         }
                         .onEnded { _ in
+                            let released = dragFraction ?? value
                             dragging = false
                             dragFraction = nil
+                            onCommit?(released)
                         }
                 )
             }
