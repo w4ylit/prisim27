@@ -47,6 +47,10 @@ upNext: [Track]          progress: Double       focusLineIndex: Int?
 sleepTimerActive: Bool   sleepRemainingMinutes: Int?
 ```
 
+New since the freeze lifted: `isPreparing: Bool`, `prepare(_:)`, `abortPreparation(_:)`,
+`enqueue(_:)`, and `resolvePending` — the seam that lets the queue hold names whose
+audio does not exist yet (`LocalPlayer.isPending(_:)`).
+
 Commands: `play(_:in:)`, `playAll(_:shuffled:)`, `togglePlayPause()`, `resume()`,
 `pause()`, `next()`, `previous()`, `seek(to:)`, `jump(to:)`, `playNext(_:)`,
 `removeFromQueue(at:)`, `clearUpNext()`, `setSleep(minutes:)`,

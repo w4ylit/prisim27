@@ -84,6 +84,16 @@ final class LocalPlayer: ObservableObject {
     /// known, rather than staying invisible until the first sound.
     @Published private(set) var isPreparing = false
 
+    /// Installed by the streaming layer. Turns a *name* the queue is holding into
+    /// a file the engine can play. This is what lets the queue contain what
+    /// YouTube Music chose before its audio exists.
+    var resolvePending: ((Track, @escaping (Track?) -> Void) -> Void)?
+
+    /// A queue entry that is a name and not a file yet.
+    static func isPending(_ track: Track) -> Bool {
+        track.url.scheme == "prism-pending"
+    }
+
     /// Sleep timer: either a deadline or "stop at the end of this track".
     @Published private(set) var sleepEndsAt: Date?
     @Published private(set) var sleepAtEndOfTrack = false
@@ -222,6 +232,14 @@ final class LocalPlayer: ObservableObject {
         queue = shuffled ? tracks.shuffled() : tracks
         queueIndex = 0
         loadCurrent(from: 0, autoplay: true)
+    }
+
+    /// Appends entries that are still only names. Ordinary queue entries from
+    /// here on: the queue screen lists them, `upNext` counts them, and the engine
+    /// resolves each one as it reaches it.
+    func enqueue(_ tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        queue.append(contentsOf: tracks)
     }
 
     func playNext(_ track: Track) {
@@ -408,6 +426,50 @@ final class LocalPlayer: ObservableObject {
     private func loadCurrent(from time: TimeInterval, autoplay: Bool) {
         guard queue.indices.contains(queueIndex) else { return }
         let track = queue[queueIndex]
+
+        // A pending entry has a title and no audio: YouTube Music put it here and
+        // the streaming layer is fetching the file. Ask, swap the real file in
+        // where the name is, and come back through this method.
+        if Self.isPending(track) {
+            current = track
+            duration = track.duration
+            currentTime = 0
+            palette = Self.fallbackPalette
+            lastError = nil
+            isPlaying = false
+            isPreparing = true
+            guard let resolve = resolvePending else {
+                isPreparing = false
+                lastError = "Nothing can resolve \(track.title)."
+                return
+            }
+            let index = queueIndex
+            let requested = track
+            loadToken &+= 1
+            let token = loadToken
+            Trace.mark("pending.resolve \(track.title.prefix(20))")
+            resolve(requested) { [weak self] resolved in
+                DispatchQueue.main.async {
+                    guard let self, token == self.loadToken else { return }
+                    self.isPreparing = false
+                    guard let resolved else {
+                        self.lastError = "Could not load \(requested.title)."
+                        return
+                    }
+                    if self.queue.indices.contains(index), self.queue[index].id == requested.id {
+                        self.queue[index] = resolved
+                        self.queueIndex = index
+                        self.loadCurrent(from: 0, autoplay: autoplay)
+                    } else if let spot = self.queue.firstIndex(where: { $0.id == requested.id }) {
+                        // The listener moved on while this resolved: keep the
+                        // audio for when it comes round again, but do not hijack
+                        // what is playing now.
+                        self.queue[spot] = resolved
+                    }
+                }
+            }
+            return
+        }
 
         activateSession()
         let loadBegan = CACurrentMediaTime()
@@ -650,6 +712,7 @@ final class LocalPlayer: ObservableObject {
     private func scheduleUpcoming(after index: Int) {
         let nextIndex = index + 1
         guard queue.indices.contains(nextIndex) else { return }
+        guard !Self.isPending(queue[nextIndex]) else { return }
         guard let file = try? AVAudioFile(forReading: OpusMP4.playableURL(for: queue[nextIndex].url)) else { return }
         let format = file.processingFormat
         // Only preload what can be scheduled on the current graph: a different
@@ -676,6 +739,12 @@ final class LocalPlayer: ObservableObject {
         let nextIndex = segmentIndex + 1
         if queue.indices.contains(nextIndex) {
             queueIndex = nextIndex
+            if Self.isPending(queue[nextIndex]) {
+                // Nothing was preloaded for this one — it had no file when the
+                // previous track was scheduled. Resolving it starts playback.
+                loadCurrent(from: 0, autoplay: true)
+                return
+            }
             if fallback.isLoaded {
                 // Fallback playback owns its own file: the next track must be
                 // loaded through the normal path rather than scheduled.

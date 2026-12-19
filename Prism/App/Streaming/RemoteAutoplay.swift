@@ -4,94 +4,149 @@ import QuartzCore
 /// What plays after the track you picked: YouTube Music decides, JioSaavn plays.
 ///
 /// This is the split BitChord uses. The audio comes from a scraper, but the
-/// **order** does not — it is YouTube Music's own radio queue, so the next track
-/// is the one the service would have played rather than a guess of ours. The two
-/// halves are joined here: `InnerTube` names the queue, `StreamCache` resolves
-/// each name into a file the engine already knows how to play.
+/// **order** is not invented — it is YouTube Music's own radio queue, so the next
+/// track is the one the service would have played rather than a guess of ours.
 ///
-/// One track is resolved ahead of playback. Resolution is a source match plus a
-/// download, so it happens *while* the current track plays — which is the whole
-/// difference between "next" being instant and "next" being a spinner.
+/// The queue holds YouTube Music's names as `prism-pending` entries and the engine
+/// resolves each one as it reaches it (see `LocalPlayer.resolvePending`). That is
+/// what makes the queue screen worth looking at: it lists the service's actual
+/// up-next, not one track we happened to fetch.
+///
+/// One fetch is kept ahead of playback, so the moment a track ends its successor
+/// is usually already on disk and the boundary costs nothing.
 @MainActor
 final class RemoteAutoplay: ObservableObject {
     static let shared = RemoteAutoplay()
 
-    /// YouTube Music's queue for the last seed, in order, not yet resolved.
-    private var upNext: [RemoteTrack] = []
-    /// Which remote track each resolved file came from. The engine only knows
-    /// file paths, so this is how a started track is traced back to the service.
+    /// The YouTube Music entry behind each placeholder id.
+    private var named: [String: RemoteTrack] = [:]
+    /// Which remote entry a resolved file came from — the chain's way back.
     private var origin: [String: RemoteTrack] = [:]
-    /// Every video id this chain has already handled, so a radio that repeats
-    /// itself cannot loop forever.
-    private var tried: Set<String> = []
-    private var busy = false
+    /// Audio already fetched, by video id.
+    private var audio: [String: Track] = [:]
+    /// Callers waiting on a fetch that is already in flight.
+    private var waiters: [String: [(Track?) -> Void]] = [:]
+    private var fetching: Set<String> = []
+    /// Every video id already queued, so a radio that repeats cannot loop.
+    private var seen: Set<String> = []
+
+    /// How many names to add at a time, and how few may remain before topping up.
+    private let runway = 6
+    private let refillBelow = 3
 
     private init() {}
 
-    /// Plays a remote track, then primes the one after it.
+    /// Plays a remote track and fills the queue with what YouTube Music says is next.
     func begin(_ remote: RemoteTrack, player: LocalPlayer) async {
-        upNext = []
-        tried = [remote.id]
+        seen = [remote.id]
+        named = [:]
         let began = CACurrentMediaTime()
+
+        // The engine is not main-actor isolated and this class is, so the hop is
+        // explicit rather than implied. Resolution is asynchronous anyway — the
+        // engine answers by dispatching back to main.
+        player.resolvePending = { placeholder, completion in
+            Task { @MainActor in
+                RemoteAutoplay.shared.resolve(placeholder, completion: completion)
+            }
+        }
 
         guard let track = await StreamCache.shared.track(for: remote) else {
             player.abortPreparation(StreamCache.shared.lastError ?? "Could not load \(remote.title).")
             return
         }
         origin[track.id] = remote
+        audio[remote.id] = track
         Trace.mark(String(format: "remote.ready %.0f ms", (CACurrentMediaTime() - began) * 1000))
         player.play(track, in: [track])
-
-        await prime(after: remote, player: player)
+        await topUp(after: remote, player: player)
     }
 
-    /// Called whenever a track starts. If it came from this chain, the following
-    /// one is resolved now, so a queue never runs dry at a track boundary.
+    /// Called whenever a track starts: keep the runway full.
     func trackStarted(_ track: Track, player: LocalPlayer) {
         guard let remote = origin[track.id] else { return }
-        Task { await self.prime(after: remote, player: player) }
+        Task {
+            await self.topUp(after: remote, player: player)
+            self.prefetch(player: player)
+        }
     }
 
-    @discardableResult
-    private func prime(after remote: RemoteTrack, player: LocalPlayer) async -> Bool {
-        guard !busy else { return false }
-        busy = true
-        defer { busy = false }
+    // MARK: - Resolving a name into audio
 
-        if upNext.isEmpty {
-            do {
-                upNext = try await InnerTube.nextUp(videoID: remote.id, limit: 20)
-                Trace.mark("upnext \(upNext.count) for \(remote.title.prefix(18))")
-            } catch {
-                Trace.mark("upnext failed: \(error.localizedDescription.prefix(30))")
-                return false
-            }
+    /// Called by the engine for the entry it has just reached.
+    func resolve(_ placeholder: Track, completion: @escaping (Track?) -> Void) {
+        guard let remote = named[placeholder.id] ?? origin[placeholder.id] else {
+            completion(nil)
+            return
+        }
+        if let ready = audio[remote.id] {
+            completion(ready)
+            return
         }
 
-        // A name can fail to resolve — no JioSaavn match, a dead stream, a
-        // download that 404s. Try the next name rather than stopping the music.
-        while !upNext.isEmpty {
-            let candidate = upNext.removeFirst()
-            guard !tried.contains(candidate.id) else { continue }
-            tried.insert(candidate.id)
+        waiters[remote.id, default: []].append(completion)
+        guard !fetching.contains(remote.id) else { return }
+        fetching.insert(remote.id)
 
-            if let track = await StreamCache.shared.track(for: candidate) {
-                origin[track.id] = candidate
-                keepOriginSmall()
-                player.playNext(track)
-                Trace.mark("upnext ready: \(candidate.title.prefix(22))")
-                return true
-            }
-            Trace.mark("upnext skipped: \(candidate.title.prefix(22))")
+        Task {
+            let track = await StreamCache.shared.track(for: remote)
+            self.finish(remote: remote, track: track)
         }
-        return false
     }
 
-    /// The map only needs to hold the current track and its successor; without
-    /// this it would grow by one entry per song for the life of the app.
-    private func keepOriginSmall() {
-        guard origin.count > 40 else { return }
-        let newest = origin.suffix(10)
-        origin = Dictionary(uniqueKeysWithValues: newest.map { ($0.key, $0.value) })
+    private func finish(remote: RemoteTrack, track: Track?) {
+        fetching.remove(remote.id)
+        if let track {
+            audio[remote.id] = track
+            origin[track.id] = remote
+        }
+        let waiting = waiters.removeValue(forKey: remote.id) ?? []
+        Trace.mark(track == nil
+            ? "pending failed: \(remote.title.prefix(20))"
+            : "pending ready: \(remote.title.prefix(20))")
+        for completion in waiting { completion(track) }
+        trimMemory()
+    }
+
+    /// Fetch the entry the queue will reach next, while the current one plays.
+    private func prefetch(player: LocalPlayer) {
+        guard let next = player.upNext.first(where: { LocalPlayer.isPending($0) }) else { return }
+        resolve(next) { _ in }
+    }
+
+    // MARK: - Filling the queue
+
+    private func topUp(after remote: RemoteTrack, player: LocalPlayer) async {
+        let remaining = player.upNext.filter { LocalPlayer.isPending($0) }.count
+        guard remaining < refillBelow else {
+            prefetch(player: player)
+            return
+        }
+
+        do {
+            let list = try await InnerTube.nextUp(videoID: remote.id, limit: 20)
+            Trace.mark("upnext \(list.count) for \(remote.title.prefix(18))")
+            var added = 0
+            for candidate in list where !seen.contains(candidate.id) {
+                seen.insert(candidate.id)
+                let placeholder = StreamCache.shared.placeholder(for: candidate)
+                named[placeholder.id] = candidate
+                origin[placeholder.id] = candidate
+                player.enqueue([placeholder])
+                added += 1
+                if added >= runway { break }
+            }
+            if added == 0 { Trace.mark("upnext empty for \(remote.title.prefix(18))") }
+        } catch {
+            Trace.mark("upnext failed: \(error.localizedDescription.prefix(28))")
+        }
+        prefetch(player: player)
+    }
+
+    /// Fetched audio and name maps only need the tracks near the playhead.
+    private func trimMemory() {
+        if audio.count > 30 { audio.removeAll() }
+        if named.count > 60 { named.removeAll() }
+        if origin.count > 120 { origin.removeAll() }
     }
 }

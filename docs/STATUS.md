@@ -129,6 +129,40 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The queue holds names, not just files
+
+The engine could only queue files. YouTube Music hands us **names** — a video id and
+some metadata — and the audio for them is a JioSaavn match plus a download that
+takes seconds. So the queue gained one idea: an entry may be a name.
+
+- A placeholder is an ordinary `Track` whose URL scheme is `prism-pending`; its path
+  carries the video id. Nothing about the queue type changed, so the queue screen,
+  `upNext`, `jump(to:)` and `removeFromQueue(at:)` all work untouched.
+- `LocalPlayer.resolvePending` is the seam: when `loadCurrent` reaches a pending
+  entry it asks the streaming layer for the file, swaps it into the same queue slot,
+  and comes back through `loadCurrent`. If the listener has skipped on by the time
+  the file arrives, it is still stored in place so it plays properly next time
+  round — the resolution never hijacks what is playing.
+- `segmentFinished` sends a boundary onto a pending entry through `loadCurrent`,
+  because nothing was preloaded for it. That is the one boundary that can wait, and
+  it usually does not: `RemoteAutoplay` prefetches the next name while the current
+  track plays.
+- `scheduleUpcoming` refuses to hand a pending URL to the file preloader.
+
+The reason to do this rather than fake it: **the queue screen now shows YouTube
+Music's actual up-next**, six deep, with real titles and durations. That is what the
+screen was for, and it cost no UI work — the placeholders are Tracks.
+
+Failure behaviour: a name that will not resolve leaves its title in the player with
+`Could not load <title>` and does not stop the queue from being walked; an empty
+`upnext` reports itself in `Trace` rather than looking like a stuck app.
+
+**Honest risk note:** this touches the playback path, which is the one place a
+mistake is silent rather than visible. The three failure signatures to look for in
+Diagnostics are `pending.resolve` with no `pending ready` after it (fetch hung),
+`pending failed` (no source found), and `Could not load` in the player (resolved but
+the file did not open).
+
 ## Next up comes from YouTube Music
 
 The audio comes from JioSaavn. The **order** now comes from YouTube Music, which is
