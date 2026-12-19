@@ -53,6 +53,7 @@ final class DownloadStore: ObservableObject {
         indexURL = support.appendingPathComponent("downloads.json")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         load()
+        recoverOrphans()
     }
 
     // MARK: - Reading
@@ -87,6 +88,9 @@ final class DownloadStore: ObservableObject {
                 busyIDs.insert(track.id)
                 if let entry = await keep(track) {
                     archive.entries.append(entry)
+                    // The words travel with the file, so an offline track is
+                    // offline in every sense, not just audible.
+                    await attachLyrics(for: track, storedAs: entry.fileName)
                     if let art = track.artworkData, archive.artwork[entry.album] == nil {
                         archive.artwork[entry.album] = art
                     }
@@ -102,10 +106,95 @@ final class DownloadStore: ObservableObject {
         }
     }
 
+    /// Files left behind by an earlier installation, adopted rather than stranded.
+    ///
+    /// A reinstall can keep the container and lose the archive that described it —
+    /// the audio is all there and nothing knows it. Anything in the folder that no
+    /// entry claims is adopted with what the filesystem can tell us: name, format,
+    /// size. Duration and bitrate come back when it plays.
+    func recoverOrphans() {
+        let known = Set(archive.entries.map { $0.fileName })
+        guard let contents = try? FileManager.default.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        var added = 0
+        for url in contents where !known.contains(url.lastPathComponent) {
+            let ext = url.pathExtension.lowercased()
+            guard !ext.isEmpty, ext != "lrc" else { continue }
+            let size = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            guard size > 0 else { continue }
+            let title = url.deletingPathExtension().lastPathComponent
+                .replacingOccurrences(of: "_", with: " ")
+            archive.entries.append(
+                Entry(
+                    id: url.path,
+                    fileName: url.lastPathComponent,
+                    title: title,
+                    artist: "",
+                    album: "",
+                    duration: 0,
+                    bitrateKbps: 0,
+                    format: ext.uppercased(),
+                    sizeBytes: size
+                )
+            )
+            added += 1
+        }
+
+        if added > 0 {
+            persist()
+            rebuild()
+            Trace.mark("download.recovered \(added)")
+        }
+    }
+
+    /// Writes the lyrics next to the kept file, and next to the original when it is
+    /// not already there, so the library reads the same sheet the download carries.
+    private func attachLyrics(for track: Track, storedAs fileName: String) async {
+        guard LyricsProvider.load(for: track) == nil else { return }
+        guard let document = await RemoteLyrics.fetch(
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+            duration: track.duration
+        ), !document.lines.isEmpty else { return }
+
+        let text = Self.lrcText(from: document)
+        let sidecar = folder
+            .appendingPathComponent((fileName as NSString).deletingPathExtension)
+            .appendingPathExtension("lrc")
+        try? text.write(to: sidecar, atomically: true, encoding: .utf8)
+
+        let beside = track.url.deletingPathExtension().appendingPathExtension("lrc")
+        if !FileManager.default.fileExists(atPath: beside.path) {
+            try? text.write(to: beside, atomically: true, encoding: .utf8)
+        }
+        Trace.mark("lyrics.saved \(fileName.prefix(18))")
+    }
+
+    /// Back to LRC, which is the one lyric format every other player reads.
+    static func lrcText(from document: LyricsDocument) -> String {
+        document.lines.map { line in
+            guard line.isTimed else { return line.text }
+            let minutes = Int(line.time) / 60
+            let seconds = line.time - Double(minutes * 60)
+            return String(format: "[%02d:%05.2f]%@", minutes, seconds, line.text)
+        }
+        .joined(separator: "\n")
+    }
+
     func remove(_ track: Track) {
         archive.entries.removeAll { $0.id == track.id }
         let file = folder.appendingPathComponent(track.url.lastPathComponent)
         try? FileManager.default.removeItem(at: file)
+        // The lyrics went with the file; they leave with it.
+        let sidecar = folder
+            .appendingPathComponent((track.url.lastPathComponent as NSString).deletingPathExtension)
+            .appendingPathExtension("lrc")
+        try? FileManager.default.removeItem(at: sidecar)
         persist()
         rebuild()
     }

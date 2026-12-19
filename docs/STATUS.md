@@ -129,6 +129,26 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Downloads that survive a reinstall, and lyrics that travel with a file
+
+**Orphans are adopted.** A reinstall can keep the container and lose the archive that
+described it: the audio is all there and nothing knows it. `DownloadStore.recoverOrphans`
+runs at launch, compares the folder against the archive's file names, and adopts
+anything unclaimed with what the filesystem can honestly say — name, extension, size,
+presence. Duration and bitrate fill in on first play, because they come from the decoder
+rather than the index.
+
+**Lyrics are written with the file.** When a track is kept, `attachLyrics` asks
+`RemoteLyrics` (only if there are no embedded or sidecar lyrics already) and writes the
+sheet twice: as `.lrc` beside the kept copy, and beside the original if the library does
+not already have one there. `lrcText(from:)` converts the document back to LRC, which is
+the format every player reads, including this one — so the download is offline in every
+sense, not just audible. Removing a download removes its lyrics too.
+
+Not done, because it needs a writer this app does not have: **embedding** the lyrics
+into the audio container's tags. Sidecars are the honest version until there is a tag
+writer, and they are what `LyricsProvider` already reads first.
+
 ## The player is opaque, and its backdrop is a choice
 
 **Nothing shows through any more.** The player was a translucent card over whichever
