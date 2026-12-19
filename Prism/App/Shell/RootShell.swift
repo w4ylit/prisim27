@@ -50,6 +50,9 @@ struct RootShell: View {
             // A new track started: fold it into Home's numbers and history.
             if let track = player.current {
                 app.recordPlay(track)
+                // If this track came from YouTube Music's queue, resolve the one
+                // after it now, while this one plays.
+                RemoteAutoplay.shared.trackStarted(track, player: player)
             }
         }
         .onChange(of: library.tracks.count) { _ in

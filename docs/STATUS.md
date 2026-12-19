@@ -112,6 +112,42 @@ Observable in Diagnostics: `convert.start 96000→44100` when a file needs
 converting, `track.ready N ms` for the cost, and no `graph.connect` after the
 first track.
 
+## Next up comes from YouTube Music
+
+The audio comes from JioSaavn. The **order** now comes from YouTube Music, which is
+the split BitChord uses and the reason its autoplay feels like the service rather
+than like a recommender: we do not guess what follows, we ask.
+
+- `InnerTube.nextUp(videoID:)` → `youtubei/v1/next` with `playlistId: "RDAMVM<id>"`.
+- Walked for `playlistPanelVideoRenderer`, same recursive approach as search, which
+  also picks up the wrapper renderer that holds the primary one.
+- `RemoteAutoplay` joins the halves: resolve the picked track, play it, then resolve
+  **one track ahead** while it plays. `player.playNext` inserts the resolved file,
+  so the engine's existing queue and gapless path do the rest — no new playback
+  machinery.
+- `RootShell` already watched `player.current` for history; it now also asks the
+  chain to prime the successor. That is the entire hook.
+
+Failure is designed to be quiet and local: a name that will not resolve is skipped
+and the next one tried, a radio that repeats itself is refused by video id, and the
+`origin` map is capped so a long session cannot grow it forever. `Trace` records
+`upnext N for <title>`, `upnext ready: <title>`, and `upnext skipped: <title>`.
+
+### What this does not do yet
+
+The queue screen shows the **one** resolved next track, not YouTube Music's list.
+Showing the real list means the queue has to accept entries that are not files yet
+— a `pending` case the engine understands — and that is a change to the queue
+model, not to this chain. Worth doing as the first piece of UI work, because it is
+what the queue screen is *for*.
+
+### Honest status of the endpoint
+
+The request shape is written from the web client's behaviour, not from a captured
+answer: this sandbox cannot reach `music.youtube.com`. If the first run reports
+`upnext 0 for <title>`, the body needs adjusting (most likely the `playlistId` or an
+`isAudioOnly` variant) before anything else is suspected.
+
 ## Swipe-down, diagnosed
 
 The gesture was never broken. The **measurement** was.

@@ -212,15 +212,9 @@ struct SearchScreen: View {
     private func play(_ remote: RemoteTrack) {
         player.prepare(cache.placeholder(for: remote))
         app.showPlayer = true
-        let began = CACurrentMediaTime()
-        Task {
-            guard let track = await cache.track(for: remote) else {
-                player.abortPreparation(cache.lastError ?? "Could not load \(remote.title).")
-                return
-            }
-            Trace.mark(String(format: "remote.ready %.0f ms", (CACurrentMediaTime() - began) * 1000))
-            player.play(track, in: [track])
-        }
+        // `RemoteAutoplay` resolves the audio and then primes what follows from
+        // YouTube Music's own queue.
+        Task { await RemoteAutoplay.shared.begin(remote, player: player) }
     }
 
     private var scopePills: some View {

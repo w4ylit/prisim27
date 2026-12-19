@@ -124,6 +124,112 @@ enum InnerTube {
         )
     }
 
+
+    // MARK: - Up next (YouTube Music's own queue)
+
+    /// The radio queue YouTube Music would play after this track.
+    ///
+    /// This is the half BitChord borrows: the audio comes from a scraper, but the
+    /// **order** is not invented — it is the service's own "up next", so what
+    /// follows is the track the listener would have got there, not a similar
+    /// title picked by us.
+    static func nextUp(videoID: String, limit: Int = 25) async throws -> [RemoteTrack] {
+        guard !videoID.isEmpty else { return [] }
+
+        var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/next?key=\(apiKey)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        request.timeoutInterval = 15
+
+        let body: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": clientVersion,
+                    "hl": "en",
+                    "gl": "US",
+                ],
+            ],
+            "videoId": videoID,
+            // The radio the web client builds for a single song. Without a
+            // playlist id the answer is the watch-next panel only, which carries
+            // far fewer entries.
+            "playlistId": "RDAMVM" + videoID,
+            "isAudioOnly": true,
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw InnerTubeError.http((response as? HTTPURLResponse)?.statusCode ?? -1)
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw InnerTubeError.malformed
+        }
+        let items = parsePanelRenders(in: json).filter { $0.id != videoID }
+        return Array(items.prefix(limit))
+    }
+
+    /// Walks for `playlistPanelVideoRenderer`, for the same reason the search
+    /// parser walks: the path to it differs between answers and changes without
+    /// notice. A wrapper renderer holds the primary one, which the walk reaches.
+    static func parsePanelRenders(in json: [String: Any]) -> [RemoteTrack] {
+        var found: [RemoteTrack] = []
+        var seen = Set<String>()
+        func walk(_ node: Any) {
+            if let dictionary = node as? [String: Any] {
+                if let render = dictionary["playlistPanelVideoRenderer"] as? [String: Any],
+                   let track = panelTrack(from: render),
+                   !seen.contains(track.id) {
+                    seen.insert(track.id)
+                    found.append(track)
+                }
+                for value in dictionary.values { walk(value) }
+            } else if let array = node as? [Any] {
+                for value in array { walk(value) }
+            }
+        }
+        walk(json)
+        return found
+    }
+
+    static func panelTrack(from render: [String: Any]) -> RemoteTrack? {
+        guard let id = render["videoId"] as? String, !id.isEmpty else { return nil }
+        guard let title = text(of: render["title"]), !title.isEmpty else { return nil }
+
+        // Byline runs read "Artist • Topic" or "Artist • Album" with the
+        // separators as their own runs; the first name is the one worth keeping.
+        let byline = text(of: render["longBylineText"]) ?? ""
+        let artist = byline
+            .split(separator: "•")
+            .first
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+        let duration = text(of: render["lengthText"]).flatMap { seconds(from: $0) } ?? 0
+
+        return RemoteTrack(
+            id: id,
+            title: title,
+            artist: artist,
+            album: "",
+            duration: duration,
+            artworkURL: largestThumbnail(in: render)
+        )
+    }
+
+    /// A text node is either `{simpleText}` or `{runs:[{text}]}`, and which one
+    /// it is has changed between answers.
+    private static func text(of node: Any?) -> String? {
+        guard let dictionary = node as? [String: Any] else { return nil }
+        if let simple = dictionary["simpleText"] as? String, !simple.isEmpty { return simple }
+        if let runs = dictionary["runs"] as? [[String: Any]] {
+            let joined = runs.compactMap { $0["text"] as? String }.joined()
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return joined.isEmpty ? nil : joined
+        }
+        return nil
+    }
+
     private static let kindLabels: Set<String> = ["Song", "Video", "Album", "Playlist", "Single", "EP", "Artist"]
 
     private static func flexColumns(in render: [String: Any]) -> [[Run]] {

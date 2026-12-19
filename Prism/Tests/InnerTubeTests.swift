@@ -100,4 +100,96 @@ final class InnerTubeTests: XCTestCase {
         XCTAssertNil(InnerTube.seconds(from: "4:5x"))
         XCTAssertNil(InnerTube.seconds(from: "-1:00"))
     }
+
+    // MARK: - Up next
+
+    /// The panel is the half that decides what plays next, so its shape is worth
+    /// pinning: a wrapper renderer, a title as `simpleText` rather than runs, a
+    /// byline with a separator run, and a repeat that must not appear twice.
+    private let panelFixture = """
+    {
+      "contents": {
+        "singleColumnMusicWatchNextResultsRenderer": {
+          "tabbedRenderer": {
+            "watchNextTabbedResultsRenderer": {
+              "tabs": [ { "tabRenderer": { "content": {
+                "musicQueueRenderer": {
+                  "content": { "playlistPanelRenderer": { "contents": [
+                    { "playlistPanelVideoRenderer": {
+                        "videoId": "SEED0000001",
+                        "selected": true,
+                        "title": { "runs": [ { "text": "Cherub Rock" } ] },
+                        "longBylineText": { "runs": [ { "text": "The Smashing Pumpkins" } ] },
+                        "lengthText": { "simpleText": "4:58" }
+                    } },
+                    { "playlistPanelVideoWrapperRenderer": {
+                        "primaryRenderer": { "playlistPanelVideoRenderer": {
+                            "videoId": "NEXT0000001",
+                            "title": { "runs": [ { "text": "Quiet" } ] },
+                            "longBylineText": { "runs": [
+                              { "text": "The Smashing Pumpkins" },
+                              { "text": " • " },
+                              { "text": "Topic" }
+                            ] },
+                            "lengthText": { "simpleText": "3:41" },
+                            "thumbnail": { "thumbnails": [
+                              { "url": "https://lh3.googleusercontent.com/a=w60", "width": 60, "height": 60 },
+                              { "url": "https://lh3.googleusercontent.com/a=w544", "width": 544, "height": 544 }
+                            ] }
+                        } }
+                    } },
+                    { "playlistPanelVideoRenderer": {
+                        "videoId": "NEXT0000002",
+                        "title": { "simpleText": "Today" },
+                        "longBylineText": { "runs": [ { "text": "The Smashing Pumpkins" } ] },
+                        "lengthText": { "simpleText": "3:22" }
+                    } },
+                    { "playlistPanelVideoRenderer": {
+                        "videoId": "NEXT0000001",
+                        "title": { "runs": [ { "text": "Quiet (again)" } ] }
+                    } }
+                  ] } }
+                }
+              } } } ]
+            }
+          }
+        }
+      }
+    }
+    """
+
+    func testPanelParsingKeepsOrderAndDropsRepeats() throws {
+        let json = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: Data(panelFixture.utf8)) as? [String: Any]
+        )
+        let items = InnerTube.parsePanelRenders(in: json)
+
+        XCTAssertEqual(items.map(\.id), ["SEED0000001", "NEXT0000001", "NEXT0000002"])
+        // The seed is in the panel; callers drop it, the parser does not guess.
+        XCTAssertEqual(items.first?.title, "Cherub Rock")
+    }
+
+    func testPanelParsingReadsBylineAndDuration() throws {
+        let json = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: Data(panelFixture.utf8)) as? [String: Any]
+        )
+        let items = InnerTube.parsePanelRenders(in: json)
+        let quiet = try XCTUnwrap(items.first { $0.id == "NEXT0000001" })
+
+        // "Artist • Topic" is one byline split into runs: keep the artist.
+        XCTAssertEqual(quiet.artist, "The Smashing Pumpkins")
+        XCTAssertEqual(quiet.duration, 221, accuracy: 0.5)
+        XCTAssertEqual(quiet.artworkURL?.absoluteString, "https://lh3.googleusercontent.com/a=w544")
+    }
+
+    /// A title can arrive as `simpleText` instead of runs. It used to be dropped.
+    func testPanelParsingAcceptsSimpleTextTitles() throws {
+        let json = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: Data(panelFixture.utf8)) as? [String: Any]
+        )
+        let items = InnerTube.parsePanelRenders(in: json)
+        let today = try XCTUnwrap(items.first { $0.id == "NEXT0000002" })
+        XCTAssertEqual(today.title, "Today")
+        XCTAssertEqual(today.duration, 202, accuracy: 0.5)
+    }
 }
