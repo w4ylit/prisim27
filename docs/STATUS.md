@@ -129,6 +129,44 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Device flow: stopped, and what it cost
+
+The code appears, so the endpoint and client are real. The **token exchange** answers
+400. What that means, exactly: Google issues device codes to this client id and then
+refuses the grant, which is the signature of a client whose *app identity* is not
+enrolled for device authorisation. There is no string I can change in the app to fix
+that — it is decided on Google's side for clients that are their own.
+
+Four builds went into this path in various forms. That is the honest accounting, and
+the lesson is not "try another endpoint": a login flow I cannot test end-to-end needs
+to be the *last* thing built, not the first, because every iteration costs a build and
+teaches nothing that persists.
+
+**What is kept:** the device sheet stays, because it works up to the token exchange and
+the failure now points at the web-view route in the same breath. Nothing else is spent
+on it.
+
+**What is not the problem:** cookies are sent on every request now, the account pages
+name a sign-in wall when they see one, and `VisitorData` is carried. If the account
+tabs are still empty through the web-view path, the trace already in that build says
+which of the three failed — `signin: adopted`, `account.<page> <n>`, `visitor captured`.
+
+## The offline page, because downloads had no face
+
+`DownloadStore` could keep an album and report a count, and there was no page anywhere
+that showed what that cost. Same failure as a hidden button: the storage is spent and
+nothing appears for it.
+
+Library now carries an **Offline** row when anything is kept, opening `DownloadsScreen`:
+total bytes, the kept songs with their real format and size, Play and Shuffle over
+exactly those, per-row removal, and Remove All behind a confirmation that names the
+space it frees. Long-pressing a song in Library now offers *Keep offline* or *Remove
+download*, so keeping one track no longer requires finding its album.
+
+The real gap is untouched and worth naming: keeping a **streamed** song offline needs
+the stream to resolve, which is the same wall the resolver tranche is about. Keeping
+local files is what can work today, so that is what this page manages.
+
 ## The 400 was `invalid_scope`, and it never names the scope
 
 Google's device flow accepts only a subset of scopes, and its refusal is

@@ -18,6 +18,7 @@ struct LibraryScreen: View {
     @State private var showImporter = false
     @State private var importNote: String?
     @EnvironmentObject private var session: YouTubeSession
+    @EnvironmentObject private var downloads: DownloadStore
 
     var body: some View {
         NavigationView {
@@ -72,6 +73,31 @@ struct LibraryScreen: View {
                     }
 
                     libraryBlocks
+
+                    if !downloads.tracks.isEmpty {
+                        NavigationLink(destination: DownloadsScreen()) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "arrow.down.circle")
+                                    .font(.system(size: 15))
+                                    .foregroundColor(Theme.accent)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Offline")
+                                        .font(Theme.body(13))
+                                        .foregroundColor(Theme.textPrimary)
+                                    Text("\(Fmt.count(downloads.tracks.count, "song")) · \(Fmt.bytes(downloads.tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }))")
+                                        .font(Theme.micro(9))
+                                        .foregroundColor(Theme.textTertiary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(Theme.textTertiary)
+                            }
+                            .padding(12)
+                            .panel(radius: Theme.corner)
+                        }
+                        .buttonStyle(.plain)
+                    }
 
                     segmented
 
@@ -214,6 +240,21 @@ struct LibraryScreen: View {
                         TrackRow(track: track, isCurrent: player.current?.id == track.id)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        if downloads.isDownloaded(track) {
+                            Button {
+                                downloads.remove(track)
+                            } label: {
+                                Label("Remove download", systemImage: "trash")
+                            }
+                        } else {
+                            Button {
+                                downloads.download([track])
+                            } label: {
+                                Label("Keep offline", systemImage: "arrow.down.circle")
+                            }
+                        }
+                    }
                     Divider().background(Theme.edge).padding(.leading, 58)
                 }
             }

@@ -58,6 +58,14 @@ struct DeviceSignInView: View {
                         Button("Try again") { start() }
                             .font(Theme.detail(13))
                             .foregroundColor(Theme.accent)
+
+                        // If Google will not do a device flow for this client, the
+                        // web-view route is the one that works today, and saying so
+                        // here saves the trip back to Settings.
+                        Text("If this keeps failing, close this and use “Or sign in in a web view” — Google decides which clients may use a code, not the app.")
+                            .font(Theme.micro(9))
+                            .foregroundColor(Theme.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
