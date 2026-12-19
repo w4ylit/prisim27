@@ -83,6 +83,43 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## The status bar, and what it was doing to the layout
+
+The player draws under the status bar on purpose — the artwork gradient wants
+the whole screen — so it had `.ignoresSafeArea()`, and inside a view that opts
+out, `GeometryProxy.safeAreaInsets` reports **zero**. Every measurement was
+therefore 20 points too tall on an SE, the grab handle sat at y = 0 behind the
+clock, and the bottom row was pushed off the screen. The compact layout I added
+last tranche was fighting a number that was wrong to begin with.
+
+`ScreenMetrics` reads the key window's real insets, which is the one measurement
+that stays true whether or not the view above has opted out. The player now
+subtracts them: the body is padded by the top inset, the lyrics and queue headers
+clear it, and the height the layout measures is the height it actually has.
+
+## Next phase: the scan stops being the launch
+
+Every launch walked Documents and re-parsed every file — `AVURLAsset` loads,
+`AVAudioFile` opens, FLAC tag walks, artwork decode. On an SE with a real library
+that is seconds before the first row exists, and it is the same shape as the
+stall that got the app watchdog-killed twice.
+
+`LibraryIndex` keeps a snapshot keyed on **path + size + modification date**:
+
+- unchanged files are reused without being opened; changed or re-tagged ones are
+  re-read; vanished ones drop out
+- the library renders from the snapshot **before the scan starts**, so the first
+  frame is never empty
+- artwork is stored **once per album**, not once per track — a thousand tracks
+  across a hundred albums is a hundred covers
+
+Measured by `Trace`: `scan.end (412 tracks, 409 cached, 3 read)`.
+
+Crest keeps a SQLite table for this; a property list is the right size for a
+folder of files. When smart playlists and listening statistics arrive, the store
+becomes the thing that owns them, and that is the point at which SQLite earns its
+keep.
+
 ## `duplicate symbol '_main'` — the demo that hid in celt/
 
 The Opus build failed at link, not at compile: every Swift file had already
