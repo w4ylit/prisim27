@@ -83,6 +83,33 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Opus plays
+
+The decoder was half the job; this is the other half.
+
+**`OpusMP4`** reads the sample table — `stsd` (and the `dOps` header inside the
+`Opus` sample entry), `stsz`, `stsc`, `stco`/`co64` — and turns it into a list of
+`(offset, size)` packets. Two details that would have failed on real files:
+
+- An audio sample entry carries **28 bytes of fixed fields before any child
+  box**, so scanning for `dOps` from the start reads four zero bytes as a box
+  length of zero and gives up.
+- The library scanner dropped these tracks entirely, because `AVURLAsset`
+  reports them as neither playable nor readable. They are now kept, labelled
+  `Opus`, and the player converts them on first play.
+
+**Conversion** decodes every packet in order through the vendored decoder,
+drops the `preSkip` samples the encoder wrote, and writes 48 kHz float PCM into
+a CAF under `Caches/Converted/`, keyed on path + size + mtime. Cached, because
+the decode is seconds per track and nobody should pay it twice. The player opens
+`OpusMP4.playableURL(for:)` everywhere it used to open the track directly, so the
+converted file is transparent to seeking, the queue and gapless scheduling.
+
+**Verified**: the same fixture the Swift tests build was parsed by a Python
+mirror of the algorithm, line for line — offsets `[1000, 1100, 1350]` from sizes
+`[100, 250, 80]`, and the constant-sample-size path `[500, 740, 980]`. The
+decoder itself was already proven at correlation 0.99997.
+
 ## Opus, vendored and proven
 
 `Packages/Opus/` — Xiph Opus 1.4, unmodified, as a C target in a local package,

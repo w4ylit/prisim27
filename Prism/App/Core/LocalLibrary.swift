@@ -254,7 +254,13 @@ final class LocalLibrary: ObservableObject {
         // artwork and no duration. This runs on the scan queue, never on main.
         loadKeys(asset)
 
-        guard asset.isPlayable || asset.isReadable else { return nil }
+        // Opus in an MP4 is readable by nothing in AVFoundation — but it is a
+        // file Prism can decode, so it belongs in the library rather than being
+        // silently dropped during the scan.
+        let opusOnly = (asset.isPlayable || asset.isReadable)
+            ? false
+            : (MP4Probe.read(contentsOf: url)?.codecs.contains("Opus") ?? false)
+        guard asset.isPlayable || asset.isReadable || opusOnly else { return nil }
 
         let metadata = asset.commonMetadata
         func value(_ key: AVMetadataKey) -> String? {
@@ -277,7 +283,7 @@ final class LocalLibrary: ObservableObject {
 
         var sampleRate: Double = 0
         var bitDepth = 0
-        var format = url.pathExtension.uppercased()
+        var format = opusOnly ? "Opus" : url.pathExtension.uppercased()
         var duration = CMTimeGetSeconds(asset.duration)
 
         if let file = try? AVAudioFile(forReading: url) {
