@@ -107,6 +107,33 @@ struct SettingsScreen: View {
                         .foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
+                    SectionLabel(text: "Lab")
+                    VStack(spacing: 0) {
+                        NavigationLink(destination: LyricLabHome()) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(Theme.accent)
+                                    .frame(width: 20)
+                                Text("Lyric Lab")
+                                    .font(Theme.body(15))
+                                    .foregroundColor(Theme.textPrimary)
+                                Spacer(minLength: 8)
+                                Text("LRC stamps · player UI")
+                                    .font(Theme.body(12))
+                                    .foregroundColor(Theme.textSecondary)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(Theme.textTertiary)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 11)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .panel(radius: Theme.corner)
+
                     SectionLabel(text: "About")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Prism")
