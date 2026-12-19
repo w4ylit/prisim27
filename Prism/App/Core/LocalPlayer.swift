@@ -89,6 +89,10 @@ final class LocalPlayer: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private var audioFile: AVAudioFile?
+    /// The format the node → EQ → mixer chain is currently connected with.
+    /// Reconnecting is what costs a track change its first moment; if the next
+    /// file matches, the graph is left completely alone.
+    private var graphFormat: AVAudioFormat?
     private var lyricsRequestID: String?
     private var timer: Timer?
     private var lastTick: CFTimeInterval = 0
@@ -366,6 +370,7 @@ final class LocalPlayer: ObservableObject {
         let track = queue[queueIndex]
 
         activateSession()
+        let loadBegan = CACurrentMediaTime()
         loadToken &+= 1
         let token = loadToken
         current = track
@@ -374,12 +379,12 @@ final class LocalPlayer: ObservableObject {
         palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
         loadLyrics(for: track)
 
+        // The node is stopped — it must be, to drop what it was scheduling —
+        // but the engine is not. Stopping and resetting the engine here was the
+        // reason a track change was not instant: it tears down the render graph,
+        // and rebuilding it costs a start-up. Crest never stops its engine
+        // between songs; it changes what feeds it.
         node.stop()
-        Trace.mark("engine.stop")
-        engine.stop()
-        // Clear the render graph: a 96 kHz FLAC followed by a 44.1 kHz m4a
-        // leaves stale formats behind, and reconnecting then fails silently.
-        engine.reset()
         fallback.stop()
         audioFile = nil
         lastError = nil
@@ -399,10 +404,14 @@ final class LocalPlayer: ObservableObject {
         }
 
         let format = file.processingFormat
-        engine.disconnectNodeOutput(node)
-        engine.disconnectNodeOutput(equalizer)
-        engine.connect(node, to: equalizer, format: format)
-        engine.connect(equalizer, to: engine.mainMixerNode, format: format)
+        if graphFormat.map({ !Self.matches($0, format) }) ?? true {
+            Trace.mark("graph.connect")
+            engine.disconnectNodeOutput(node)
+            engine.disconnectNodeOutput(equalizer)
+            engine.connect(node, to: equalizer, format: format)
+            engine.connect(equalizer, to: engine.mainMixerNode, format: format)
+            graphFormat = format
+        }
 
         let scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time, token: token)
 
@@ -411,10 +420,12 @@ final class LocalPlayer: ObservableObject {
             return
         }
 
-        Trace.mark("engine.start")
         do {
-            engine.prepare()
-            try engine.start()
+            if !engine.isRunning {
+                Trace.mark("engine.start")
+                engine.prepare()
+                try engine.start()
+            }
             if autoplay {
                 node.play()
                 isPlaying = true
@@ -425,6 +436,8 @@ final class LocalPlayer: ObservableObject {
             }
             updateNowPlaying()
             persistPosition()
+            // The number that matters for "instant": selection to sound.
+            Trace.mark(String(format: "track.ready %.0f ms", (CACurrentMediaTime() - loadBegan) * 1000))
         } catch {
             startFallback(track: track, at: time, autoplay: autoplay, reason: error.localizedDescription)
         }
@@ -527,12 +540,23 @@ final class LocalPlayer: ObservableObject {
 
     /// Queues the following entries onto the same node (no gap). Only one extra
     /// entry is kept scheduled: the rest is queued as each one starts.
+    /// Whether two formats can share one connection. A player node schedules in
+    /// one format at a time, so anything else has to reconfigure.
+    private static func matches(_ a: AVAudioFormat, _ b: AVAudioFormat) -> Bool {
+        a.sampleRate == b.sampleRate
+            && a.channelCount == b.channelCount
+            && a.commonFormat == b.commonFormat
+            && a.isInterleaved == b.isInterleaved
+    }
+
     private func scheduleUpcoming(after index: Int) {
         let nextIndex = index + 1
         guard queue.indices.contains(nextIndex) else { return }
         guard let file = try? AVAudioFile(forReading: OpusMP4.playableURL(for: queue[nextIndex].url)) else { return }
         let format = file.processingFormat
-        guard format.sampleRate == audioFile?.processingFormat.sampleRate else { return }
+        // Only preload what can be scheduled on the current graph: a different
+        // rate means a reconnect, which has to happen at the boundary instead.
+        guard let connected = graphFormat, Self.matches(connected, format) else { return }
         node.scheduleFile(file, at: nil, completionHandler: nil)
     }
 

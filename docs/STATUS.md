@@ -83,6 +83,41 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Engine, step one: stop restarting it
+
+Crest never stops its engine between songs — `CRDeck` keeps the graph alive and
+changes what feeds it. We did the opposite on **every** track selection:
+
+```swift
+engine.stop()      // tear the graph down
+engine.reset()     // discard it entirely
+engine.connect(…)  // build it again
+engine.start()     // spin it back up
+```
+
+That is the cost behind "not instant". Removed. The node is still stopped (it
+must be, to drop what it was scheduling), but the engine keeps running, and the
+node → EQ → mixer chain is only rebuilt when the **format actually changes**,
+tracked in `graphFormat`. `scheduleUpcoming` now compares against that connected
+format rather than against the file that happens to be playing.
+
+`Trace` records the result as `track.ready 40 ms` — selection to sound — so the
+claim is a number you can read in Settings → Diagnostics rather than a feeling.
+
+### What is still not gapless, and why
+
+Files of different sample rates still break the run: a player node schedules in
+**one** format, so moving from a 44.1 kHz FLAC to a 96 kHz one forces a
+reconnect, and a reconnect at a track boundary is a gap.
+
+The fix is the part of Crest's design that matters: a **canonical format** for
+the whole graph, chosen once, with anything that disagrees converted into it
+before scheduling (`AVAudioConverter` into buffers instead of `scheduleFile`).
+Same format stays on the zero-copy path; different formats pay a conversion on a
+background thread instead of a silent gap. That is step two, and it is the piece
+that makes crossfade and Automix possible at all — two streams can only be mixed
+if they are in the same format.
+
 ## The status bar, and what it was doing to the layout
 
 The player draws under the status bar on purpose — the artwork gradient wants
