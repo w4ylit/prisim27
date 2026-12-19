@@ -83,6 +83,33 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Streaming, second slice: search is live in the Search tab
+
+`StreamingSearch` (debounced 400 ms, one request per pause in typing, cancelled on
+every keystroke) fills a **YouTube Music** section under the local results in
+`SearchScreen`. Local stays instant and never depends on the network; a dead network
+leaves the local half exactly as it was and prints the error in the remote section.
+
+Rows show artwork (`AsyncImage`, iOS 15), title, artist · album and duration. They are
+**not tappable yet** — and that is deliberate. This section is the probe: it is the
+only place the InnerTube client can be tested against the live API, and no amount of
+reasoning here substitutes for seeing whether rows appear on the device.
+
+### What the owner should report after the next build
+
+1. Type a song name. Do **YouTube Music** rows appear under the local ones?
+2. If not, what does the section say? `YouTube Music answered 403` means the web key
+   is rejected; `missing` / empty means the parse found nothing; a timeout is the
+   network.
+3. Do the thumbnails load, and are the artist and duration right?
+
+That single observation decides the next tranche. The vendoring plan for real
+playback is sized and waiting in `docs/STREAMING.md`: `SwiftyMedia/SwiftyTube`
+(GPL-3, 249 files) plus `SwiftyJS` (JavaScriptCore) solve cipher + PO token +
+format selection, but they declare iOS 17 and lean on `Duration`,
+`ContinuousClock`, `Task.sleep(for:)` and `OSAllocatedUnfairLock` — about 30 sites
+to shim once the search probe confirms the API surface is right.
+
 ## Branch split, 2026-12-18 (owner's decision)
 
 > z.ai builds a **separate whole player UI with lyrics on its own branch**; this

@@ -33,6 +33,27 @@ Port sources, now that the licence decision allows reading any repo:
 `SwiftyMedia/Trop` (`PlayerService`, downloads, SponsorBlock), and the InnerTube
 reverse-engineering gist recorded in `docs/ytmusic-clients-survey.md`.
 
+## The vendoring plan (sized, not started)
+
+`SwiftyMedia/SwiftyTube` (GPL-3, 249 files / 24.7k lines) is what Trop actually uses
+for resolution: cipher executor, PO token generator (JavaScriptCore via `SwiftyJS`),
+format selector, client fallback chain, SABR. Everything the hard route needs already
+exists there.
+
+It declares `.iOS(.v17)`, but the only iOS 16+ constructs it relies on are
+`Duration`, `ContinuousClock`, `Task.sleep(for:)` and `OSAllocatedUnfairLock` —
+**17 + 9 + 15 ≈ 41 sites**. `Shared/Cipher` (813 lines) and `Shared/PoToken`
+(641 lines) have **zero** of them; `Shared/Client` and `Shared/Streaming` carry
+almost all of them. `SwiftyJS` (20 files, 4k lines) adds three more sites.
+
+So the port is: vendor both as local SwiftPM packages under `Prism/Vendor/`, lower
+their `platforms:` to `.iOS(.v15)`, and shim those sites with a monotonic clock over
+`CACurrentMediaTime()`, `Task.sleep(nanoseconds:)` and an `NSLock` box. SABR can be
+excluded for the first pass — the classic `streamingData` path needs `Shared/Cipher`,
+`Shared/PoToken`, `Shared/Client`, `Shared/Core` and the format selector only.
+
+That is a multi-build exercise, so it waits for the search probe to come back green.
+
 ## Order of work
 
 1. **Browse + search UI** on top of the existing client — this is provably useful

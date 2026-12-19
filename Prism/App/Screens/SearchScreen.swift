@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Search over the local library. The YT Music side lands with the streaming
-/// foundation; the field, filters and row shapes are already the final ones.
+/// Search over the local library **and** YouTube Music, in that order: local
+/// results appear instantly, remote ones fill in underneath once typing pauses.
+/// Nothing here blocks the library — a dead network leaves the local half intact.
 struct SearchScreen: View {
     enum Scope: String, CaseIterable, Identifiable {
         case all, songs, albums, artists
@@ -14,6 +15,7 @@ struct SearchScreen: View {
     @EnvironmentObject private var player: LocalPlayer
     @State private var query = ""
     @State private var scope: Scope = .all
+    @StateObject private var streaming = StreamingSearch()
 
     private var trimmed: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -36,6 +38,10 @@ struct SearchScreen: View {
     private var artists: [TrackGroup] {
         guard !trimmed.isEmpty else { return [] }
         return library.artists.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    private var showsNothingAtAll: Bool {
+        isEmptyResult && streaming.results.isEmpty && streaming.state != .loading
     }
 
     private var isEmptyResult: Bool {
@@ -88,7 +94,7 @@ struct SearchScreen: View {
                                 title: "Search your music",
                                 message: "Titles, artists and albums in the local library."
                             )
-                        } else if isEmptyResult {
+                        } else if showsNothingAtAll {
                             EmptyNote(
                                 icon: "music.note",
                                 title: "No Results",
@@ -123,6 +129,12 @@ struct SearchScreen: View {
                                 }
                             }
                         }
+
+                        // YouTube Music, always searched: a local library is
+                        // never the whole answer to a query.
+                        if !trimmed.isEmpty {
+                            remoteSection
+                        }
                     }
                     .padding(.bottom, 12)
                 }
@@ -131,8 +143,50 @@ struct SearchScreen: View {
             .padding(.top, 4)
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)
+            .onChange(of: query) { value in
+                streaming.update(query: value)
+            }
         }
         .navigationViewStyle(.stack)
+    }
+
+    /// The remote half. Rows are shown before playback is wired, on purpose:
+    /// this section is the probe that tells us the InnerTube client is right.
+    @ViewBuilder
+    private var remoteSection: some View {
+        switch streaming.state {
+        case .failed(let message):
+            SectionLabel(text: "YouTube Music")
+            Text(message)
+                .font(Theme.body(12))
+                .foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
+        default:
+            if !streaming.results.isEmpty {
+                HStack(spacing: 6) {
+                    SectionLabel(text: "YouTube Music")
+                    Text(Fmt.count(streaming.results.count, "track"))
+                        .font(Theme.micro(9))
+                        .foregroundColor(Theme.textTertiary)
+                }
+                ForEach(streaming.results) { remote in
+                    RemoteTrackRow(track: remote)
+                }
+                Text("Streaming playback lands in the next build.")
+                    .font(Theme.mono(9))
+                    .foregroundColor(Theme.textTertiary)
+                    .padding(.top, 2)
+            } else if streaming.state == .loading {
+                HStack(spacing: 8) {
+                    ProgressView().scaleEffect(0.7)
+                    Text("Searching YouTube Music…")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textTertiary)
+                }
+                .padding(.top, 10)
+            }
+        }
     }
 
     private var scopePills: some View {
