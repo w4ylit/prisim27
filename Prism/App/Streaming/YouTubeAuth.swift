@@ -21,11 +21,17 @@ enum YouTubeAuth {
     /// secret — it names the kind of app — and the listener authorises it against
     /// their own account, which is the part that matters.
     static let clientID = "861556708454-d6dlm3lh05idd8npek18k6be8ba3oc68.apps.googleusercontent.com"
-    /// The TV client's own scopes. A device flow only exists for limited-input
-    /// clients, and this is the scope set such a client is registered for —
-    /// `oauth2.googleapis.com/device/code` answers 400 for anything else, which
-    /// is exactly what "Google answered 400" was.
-    static let scope = "http://gdata.youtube.com https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl"
+    /// Device flow accepts only a subset of Google's scopes, and it says
+    /// `invalid_scope — invalid device flow scope` rather than naming the
+    /// offender. So the scopes are tried narrow-first and the one that answers is
+    /// remembered in the log: asking for the least we need is also the version
+    /// that a listener is most likely to approve.
+    static let scopes = [
+        "https://www.googleapis.com/auth/youtube",
+        "https://www.googleapis.com/auth/youtube.readonly",
+        "https://www.googleapis.com/auth/youtube.force-ssl",
+        "http://gdata.youtube.com https://www.googleapis.com/auth/youtube",
+    ]
 
     /// The endpoints that answer for this client id. The modern-looking
     /// `oauth2.googleapis.com` pair belongs to Cloud-configured limited-input
@@ -61,7 +67,34 @@ enum YouTubeAuth {
 
     // MARK: - Device flow
 
+    /// Asks for a code, narrowing the scope until Google accepts one. A refused
+    /// scope is a 400 whose body says `invalid_scope`, which is the only case
+    /// worth retrying — every other refusal is handed straight up.
     static func requestCode() async throws -> Code {
+        var lastRefusal: Error?
+        for scope in scopes {
+            do {
+                let code = try await requestCode(scope: scope)
+                Trace.mark("auth.scope accepted: \(scope.prefix(46))")
+                return code
+            } catch Failure.http(let status, let body) where status == 400 && body.lowercased().contains("scope") {
+                Trace.mark("auth.scope refused: \(scope.prefix(30))")
+                lastRefusal = Failure.http(status, body)
+            }
+        }
+        // Every scope refused for the same reason says the client id is the
+        // problem, not the scope: a client with no device flow refuses all of
+        // them identically. Worth saying out loud rather than leaving a bare 400.
+        if let lastRefusal {
+            throw Failure.refused(
+                "Google refused every scope for this client id (\(lastRefusal.localizedDescription)). "
+                + "That means the identifier is not a device-flow client, not that a scope was wrong."
+            )
+        }
+        throw Failure.refused("Google accepted none of the scopes this client can ask for")
+    }
+
+    private static func requestCode(scope: String) async throws -> Code {
         var request = URLRequest(url: URL(string: codeEndpoint)!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")

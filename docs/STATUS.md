@@ -129,6 +129,32 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The 400 was `invalid_scope`, and it never names the scope
+
+Google's device flow accepts only a subset of scopes, and its refusal is
+`invalid_scope — Invalid device flow scope`, with no indication of which one it
+objected to. The TV client's combined scope string was the thing it refused.
+
+So the scope is now **tried narrow-first**, and the one that answers is written to
+the trace:
+
+1. `youtube` — enough to read an account and play
+2. `youtube.readonly` — if the above is not device-flow eligible
+3. `youtube.force-ssl`
+4. the legacy `gdata.youtube.com` pair
+
+A refusal is only retried when it is a 400 whose body says `scope`; anything else —
+`invalid_client`, `unauthorized_client` — travels straight to the screen, because
+those are different problems and retrying them hides the answer.
+
+If **all four** are refused the same way, the message now says what that actually
+means: a client with no device flow refuses every scope identically, so the
+identifier is wrong, not the scope. That distinction is the difference between the
+next report being one line of work and another round trip.
+
+Asking for the narrowest scope that works is also the version a listener is most
+likely to approve — the consent screen shows what is being granted.
+
 ## Three session bugs, and why the resolver is not in this build
 
 All three reports had one cause: the app was not being a session, it was being a
