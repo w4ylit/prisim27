@@ -163,6 +163,16 @@ final class LocalLibrary: ObservableObject {
         scan()
     }
 
+    /// Downloads are library tracks once they exist: same type, same screens.
+    /// Anything already present (a file the scanner also found) is left alone.
+    func mergeDownloads(_ downloaded: [Track]) {
+        let existing = Set(tracks.map(\.id))
+        let additions = downloaded.filter { !existing.contains($0.id) }
+        guard !additions.isEmpty else { return }
+        tracks = Self.sorted(tracks + additions)
+        Trace.mark("library.merged \(additions.count) downloads")
+    }
+
     func scan() {
         guard !isScanning else { return }
         isScanning = true

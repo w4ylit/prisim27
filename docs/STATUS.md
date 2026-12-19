@@ -129,6 +129,39 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## An offline app, and something for it to play
+
+Two halves, and the second is what makes the first real.
+
+**Downloads.** `DownloadStore` keeps files in Application Support with its own
+index — separate from the stream cache on purpose: a cache is an optimisation that
+may be purged, a download is a promise. Entries are `Track`s, so an album kept for
+offline use is an ordinary library album: the library screen, the player, the EQ and
+the queue need to learn nothing. Artwork is stored once per album, not once per
+track.
+
+An album's screen has one control: **Download** → *Keeping 3 of 10* → *Downloaded*.
+It sits on the album rather than in a settings page because keeping an album is the
+only way an offline app has anything to play.
+
+**Offline.** `NetworkStatus` is one `NWPathMonitor` and one published boolean.
+Offline, `RootShell` hides Home, lands on Library, and shows a quiet strip that says
+which of the two situations it is: *no downloads yet*, or *playing what is
+downloaded*. No toggle, no mode to remember, nothing to configure — the network
+decides.
+
+Two details that matter more than they look:
+
+- Downloads are merged **before** the first scan, so a cold launch in airplane mode
+  already has music rather than an empty library that fills in a second later.
+- A scan replaces the library wholesale, so the merge happens again whenever the
+  library's count changes. Without that, the first rescan after a download would
+  quietly drop it from every screen.
+
+Downloads that cannot be resolved (a pending track with no source, a file that has
+since vanished) are skipped rather than failing the batch, and a missing file drops
+out of the index on load instead of becoming an entry that cannot play.
+
 ## When JioSaavn does not have it, YouTube Music serves it
 
 Some songs are simply not in that catalogue — regional releases, new singles,

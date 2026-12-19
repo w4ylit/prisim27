@@ -9,13 +9,20 @@ struct RootShell: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
+    @EnvironmentObject private var network: NetworkStatus
+    @EnvironmentObject private var downloads: DownloadStore
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Theme.background.ignoresSafeArea()
 
-            content
+            VStack(spacing: 0) {
+                if !network.isOnline {
+                    offlineBanner
+                }
+                content
+            }
                 .safeAreaInset(edge: .bottom) {
                     Color.clear.frame(height: Theme.dockHeight + Theme.tabBarHeight + 18)
                 }
@@ -60,6 +67,21 @@ struct RootShell: View {
             // paused, so the dock is never empty on launch.
             player.restoreLast(from: library.tracks)
         }
+        .onChange(of: network.isOnline) { online in
+            // Offline, the app is a player for what is already here: Home is
+            // meaningless without a network, so it is not where you land.
+            if !online, app.selectedTab == .home {
+                app.selectedTab = .library
+            }
+        }
+        .onChange(of: downloads.tracks.count) { _ in
+            library.mergeDownloads(downloads.tracks)
+        }
+        .onChange(of: library.tracks.count) { _ in
+            // A scan replaces the library wholesale; downloads live outside it
+            // and have to be folded back in each time.
+            library.mergeDownloads(downloads.tracks)
+        }
         .onChange(of: scenePhase) { phase in
             if phase != .active { player.persistPosition() }
         }
@@ -68,6 +90,25 @@ struct RootShell: View {
                 app.recordListening(min(player.currentTime, current.duration))
             }
         }
+    }
+
+    /// Quiet, and only says the one thing that matters.
+    private var offlineBanner: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 10, weight: .semibold))
+            Text(downloads.tracks.isEmpty
+                 ? "Offline — no downloads yet"
+                 : "Offline — playing what is downloaded")
+                .font(Theme.micro(10))
+                .tracking(0.6)
+            Spacer(minLength: 0)
+        }
+        .foregroundColor(Theme.textTertiary)
+        .padding(.horizontal, Theme.gutter)
+        .padding(.vertical, 5)
+        .frame(maxWidth: .infinity)
+        .background(Theme.panel.opacity(0.6))
     }
 
     @ViewBuilder
@@ -91,10 +132,11 @@ struct RootShell: View {
 /// one in the accent colour, sitting in a rounded panel.
 struct TabBar: View {
     @EnvironmentObject private var app: AppState
+    @EnvironmentObject private var network: NetworkStatus
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(ShellTab.allCases) { tab in
+            ForEach(ShellTab.allCases.filter { $0 != .home || network.isOnline }) { tab in
                 let selected = app.selectedTab == tab
                 Button(action: {
                     if selected { return }

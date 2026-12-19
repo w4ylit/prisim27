@@ -185,6 +185,7 @@ struct AlbumDetailScreen: View {
     let group: TrackGroup
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
+    @EnvironmentObject private var downloads: DownloadStore
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -209,6 +210,10 @@ struct AlbumDetailScreen: View {
                         player.playAll(group.tracks, shuffled: true)
                     }
                 }
+
+                // Keeping an album is the only way an offline app has anything to
+                // play, so the control lives here rather than in a settings page.
+                downloadRow
 
                 VStack(spacing: 0) {
                     ForEach(group.tracks) { track in
