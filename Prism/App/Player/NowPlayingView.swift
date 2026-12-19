@@ -33,7 +33,6 @@ private struct PlayerBody: View {
 
     @State private var route: Route?
     @State private var sheetDrag: CGFloat = 0
-    @State private var dragOffset: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
 
@@ -93,9 +92,7 @@ private struct PlayerBody: View {
                     .padding(.top, insets.top)
                     .padding(.bottom, max(4, insets.bottom * 0.3))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    // The same motion as the sheets: follow the finger, and leave
-                    // the way it came if the finger gets far enough.
-                    .offset(y: dragOffset)
+
                 } else {
                     VStack(spacing: 10) {
                         Text("Nothing Playing")
@@ -608,6 +605,12 @@ private struct PlayerBody: View {
             // The threshold was never reached, so the swipe always sprang back.
             // Letting go now dismisses through `close()`, which is the same
             // spring as the tap: one animation, two ways in.
+            //
+            // A second attempt made the card follow the finger by offsetting it,
+            // and that broke the app the same way it did the first time — the
+            // gesture's own view moved under the touch. It is not worth a third
+            // try: the handle already closes on a swipe, and the reaction is the
+            // animation, not the tracking.
             PullDownHandle(
                 onEnded: { translation, velocity in
                     let travel = translation + velocity * 0.12
@@ -624,26 +627,6 @@ private struct PlayerBody: View {
                 .allowsHitTesting(false)
         }
         .frame(height: height)
-        .contentShape(Rectangle())
-        .simultaneousGesture(
-            DragGesture()
-                .onChanged { value in
-                    if value.translation.height > 0 { dragOffset = value.translation.height }
-                }
-                .onEnded { value in
-                    if value.translation.height > 80 || value.predictedEndTranslation.height > 180 {
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.9)) {
-                            dragOffset = 1200
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                            dragOffset = 0
-                            close()
-                        }
-                    } else {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dragOffset = 0 }
-                    }
-                }
-        )
     }
 
     // MARK: - Close

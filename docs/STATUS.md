@@ -129,6 +129,31 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The swipe is reverted, and the hard list
+
+Following the finger with an `.offset` broke the player — again, and for the same reason
+as the original note in `grabBand`: the view that owns the gesture moved under the touch,
+so the gesture's own measurements collapsed. Reverted. The handle closes on a swipe and
+on a tap, and the second attempt is recorded as not-worth-a-third.
+
+**The hard list, in the order it should be built.** Each is a build with nothing else in
+it, because the last ten commits prove that mixing layout work with feature work moves
+the bug rather than fixing it.
+
+1. **Chrome pass** — collapsing large title, blurred top bar with the settings circle,
+   dock and tab bar as one card, bottom inset reserved app-wide. Rewrites the safe-area
+   contract every screen assumes, so it goes alone and first.
+2. **PlaybackClock** — split the 5 Hz position out of `LocalPlayer` so the player body
+   stops re-evaluating five times a second. Mechanical, contained, and the last perf item
+   that is known rather than suspected.
+3. **YouTube Music JSON fallback** — `youtubei/v1/player` with `visitorData` and a PO
+   token, acceptance unchanged: a song BitChord plays, Prism plays. Trace lines ship
+   before the protocol work, every time.
+4. **Lyrics embedding** — `USLT` for MP3, `©lyr` for M4A, after the sidecar path is seen
+   working on real files.
+
+Nothing in that list depends on a server answering, except 3 — which is why 3 is last.
+
 ## Queued, in the order they should be built
 
 1. **Chrome pass** — collapsing large title, blurred top bar with the settings circle,
