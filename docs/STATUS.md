@@ -129,6 +129,27 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Queued, in the order they should be built
+
+1. **Chrome pass** — collapsing large title, blurred top bar with the settings circle,
+   dock and tab bar as one card, bottom inset reserved app-wide, dock rising out of the
+   bar. One build, nothing else, because it rewrites the safe-area contract every screen
+   assumes.
+2. **YouTube Music JSON fallback** — the `youtubei/v1/player` path, asked as a real
+   client with `visitorData` and a **PO token**, for the tracks JioSaavn does not carry.
+   Queued here deliberately and not smuggled into UI work: the first attempt at this
+   burned four builds on login flows that could not be tested end to end. The acceptance
+   test is unchanged and simple — *a song BitChord plays, Prism plays* — and the build
+   that attempts it ships with the trace lines in place before the protocol work:
+   `visitor captured`, `att/get <status>`, `bg exposed: <names>`, `waa <status>`,
+   `player <client> <playabilityStatus>`.
+3. **Lyrics embedding** — `USLT` for MP3 and `©lyr` for M4A, so a kept file carries its
+   words inside it rather than beside it. Not until the sidecar path has been seen
+   working on real files.
+4. **PlaybackClock** — a separate object for the 5 Hz position, so the player stops
+   re-evaluating its whole body five times a second. A refactor of the published surface,
+   which is why it is a tranche and not a patch.
+
 ## Downloads that survive a reinstall, and lyrics that travel with a file
 
 **Orphans are adopted.** A reinstall can keep the container and lose the archive that
