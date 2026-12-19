@@ -587,14 +587,6 @@ final class LocalPlayer: ObservableObject {
         }
     }
 
-    /// Lab hook: re-read lyrics for the current track — the stamp editor has
-    /// just written (or replaced) a sidecar .lrc beside the audio, and the
-    /// player should show it without waiting for a track change.
-    func reloadLyrics() {
-        guard let track = current else { return }
-        loadLyrics(for: track)
-    }
-
     // MARK: - Clock
 
     private func startClock() {
