@@ -83,6 +83,28 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Device feedback, build 2 — three bugs, and streaming goes live
+
+Report: search works, **nothing plays**, FLAC metadata still poor, **seek stops
+playback**, **pull-down still crashes**.
+
+| Reported | Cause | Fix |
+|---|---|---|
+| Seek stops playback entirely | `node.stop()` runs the **previous** segment's completion handler; that was read as "track finished", so seeking paused the player | every load bumps `loadToken`; a completion whose token is stale is ignored |
+| Pull-down crashes | the player was a `NavigationView`, and it was unmounted while a `DragGesture` was still live — a UIKit nav controller torn down mid-gesture on iOS 15 | `NavigationView` removed: lyrics and queue are now overlays inside the player; closing animates the card down first and only unmounts it afterwards |
+| FLAC metadata | AVFoundation decodes FLAC but surfaces **none** of its Vorbis comments | `FlacTags` reads STREAMINFO / VORBIS_COMMENT / PICTURE directly: title, artist, album, track, cover, and the *exact* sample rate, bit depth and length. Its 36-bit sample counter was off by twelve bits in the first draft — caught by simulating the byte layout before writing the test |
+| Nothing played | remote rows came from InnerTube, whose audio needs cipher + PO token, and nothing was wired to resolve them | **JioSaavn is the playable source**: its CDN URL only needs a DES decrypt. Tap a row → resolve → download to Caches/Streams → hand to the same engine as a local file |
+
+**Why JioSaavn first:** the owner pointed out that BitChord also scrapes it. It
+publishes directly playable URLs, so streaming became a download-then-play path
+today instead of a multi-build vendoring exercise. The track is cached, so the
+second play is offline. YouTube Music stays the catalogue for later — the
+vendoring plan in `docs/STREAMING.md` is unchanged, just no longer on the
+critical path.
+
+**Tests added:** `FlacTagsTests` (5 cases, real byte layouts), `JioSaavnTests`
+(7 cases: 320 rewrite, URL parameters, HTML entities, both response envelopes).
+
 ## Streaming, second slice: search is live in the Search tab
 
 `StreamingSearch` (debounced 400 ms, one request per pause in typing, cancelled on

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Debounced YouTube Music search for the Search screen.
+/// Debounced catalogue search for the Search screen.
 ///
 /// One request per pause in typing, cancelled the moment the query moves on, so
 /// a slow answer can never overwrite a newer one. Local results stay instant —
@@ -15,7 +15,7 @@ final class StreamingSearch: ObservableObject {
     }
 
     @Published private(set) var state: State = .idle
-    @Published private(set) var results: [RemoteTrack] = []
+    @Published private(set) var results: [SaavnSong] = []
 
     private var task: Task<Void, Never>?
     private var lastQuery = ""
@@ -42,7 +42,10 @@ final class StreamingSearch: ObservableObject {
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
             do {
-                let found = try await InnerTube.search(trimmed)
+                // JioSaavn first because it hands out a directly playable URL.
+                // InnerTube (YouTube Music) stays for the catalogue work that
+                // needs cipher + PO token; see docs/STREAMING.md.
+                let found = try await JioSaavn.search(trimmed)
                 guard !Task.isCancelled else { return }
                 self?.results = found
                 self?.state = .loaded
@@ -64,9 +67,10 @@ final class StreamingSearch: ObservableObject {
 }
 
 /// A remote result row. Deliberately the same shape as `TrackRow` so the list
-/// does not jump when the YT Music section appears under the local one.
+/// does not jump when the catalogue section appears under the local one.
 struct RemoteTrackRow: View {
-    let track: RemoteTrack
+    let track: SaavnSong
+    var isBusy = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -82,7 +86,9 @@ struct RemoteTrackRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
-            if track.duration > 0 {
+            if isBusy {
+                ProgressView().scaleEffect(0.7)
+            } else if track.duration > 0 {
                 Text(Fmt.time(track.duration))
                     .font(Theme.mono(10))
                     .foregroundColor(Theme.textTertiary)

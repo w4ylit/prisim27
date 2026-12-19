@@ -16,6 +16,7 @@ struct SearchScreen: View {
     @State private var query = ""
     @State private var scope: Scope = .all
     @StateObject private var streaming = StreamingSearch()
+    @StateObject private var cache = StreamCache.shared
 
     private var trimmed: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -150,8 +151,8 @@ struct SearchScreen: View {
         .navigationViewStyle(.stack)
     }
 
-    /// The remote half. Rows are shown before playback is wired, on purpose:
-    /// this section is the probe that tells us the InnerTube client is right.
+    /// The remote half. Tapping a row downloads it (once) and hands it to the
+    /// same engine as a local file, so streaming and offline are one path.
     @ViewBuilder
     private var remoteSection: some View {
         switch streaming.state {
@@ -171,9 +172,21 @@ struct SearchScreen: View {
                         .foregroundColor(Theme.textTertiary)
                 }
                 ForEach(streaming.results) { remote in
-                    RemoteTrackRow(track: remote)
+                    Button {
+                        play(remote)
+                    } label: {
+                        RemoteTrackRow(track: remote, isBusy: cache.isBusy(remote.id))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(cache.isBusy(remote.id))
                 }
-                Text("Streaming playback lands in the next build.")
+                if let error = cache.lastError {
+                    Text(error)
+                        .font(Theme.mono(9))
+                        .foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Downloaded on first play, then it is yours offline.")
                     .font(Theme.mono(9))
                     .foregroundColor(Theme.textTertiary)
                     .padding(.top, 2)
@@ -186,6 +199,13 @@ struct SearchScreen: View {
                 }
                 .padding(.top, 10)
             }
+        }
+    }
+
+    private func play(_ song: SaavnSong) {
+        Task {
+            guard let track = await cache.track(for: song) else { return }
+            player.play(track, in: [track])
         }
     }
 

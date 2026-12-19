@@ -262,8 +262,7 @@ final class LocalLibrary: ObservableObject {
                 .first?.dataValue
         }
 
-        let title = value(.commonKeyTitle)
-            ?? url.deletingPathExtension().lastPathComponent
+        var title: String? = value(.commonKeyTitle)
         let artist = value(.commonKeyArtist) ?? value(.commonKeyAuthor) ?? ""
         let album = value(.commonKeyAlbumName) ?? ""
         let artworkData = data(.commonKeyArtwork).flatMap(Self.shrinkArtwork)
@@ -309,6 +308,21 @@ final class LocalLibrary: ObservableObject {
             }
         }
 
+        // FLAC carries its own tags and its exact stream parameters, and
+        // AVFoundation surfaces neither. This is the only reliable path to a
+        // FLAC title, artist, album, cover and true bit depth.
+        if url.pathExtension.lowercased() == "flac", let flac = FlacTags.read(contentsOf: url) {
+            if title == nil { title = flac.title }
+            if artist.isEmpty { artist = flac.artist ?? "" }
+            if album.isEmpty { album = flac.album ?? "" }
+            if artworkData == nil, let picture = flac.picture {
+                artworkData = shrinkArtwork(picture.data)
+            }
+            if let rate = flac.sampleRate, rate > 0 { sampleRate = rate }
+            if let depth = flac.bitDepth, depth > 0 { bitDepth = depth }
+            if let exact = flac.duration, exact > 0 { duration = exact }
+        }
+
         var bitrateKbps = 0
         if let track = asset.tracks(withMediaType: .audio).first {
             let rate = track.estimatedDataRate
@@ -319,7 +333,7 @@ final class LocalLibrary: ObservableObject {
 
         return Track(
             url: url,
-            title: title,
+            title: title ?? url.deletingPathExtension().lastPathComponent,
             artist: artist,
             album: album,
             duration: duration,

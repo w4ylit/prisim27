@@ -62,6 +62,11 @@ final class LocalPlayer: ObservableObject {
     private var timer: Timer?
     private var lastTick: CFTimeInterval = 0
     private var isAdvancing = false
+    /// Bumped on every load. `node.stop()` runs the previous segment's
+    /// completion handler, which used to be mistaken for "this track ended" —
+    /// so seeking past it paused the player, and skipping quickly ran the queue
+    /// twice.
+    private var loadToken = 0
     private var sessionConfigured = false
     /// AVAudioPlayer fallback: used when the engine cannot take a file (some
     /// AAC/`.m4a` containers come back with a zero-length frame count).
@@ -289,6 +294,8 @@ final class LocalPlayer: ObservableObject {
         let track = queue[queueIndex]
 
         activateSession()
+        loadToken &+= 1
+        let token = loadToken
         current = track
         duration = track.duration
         currentTime = time
@@ -316,7 +323,7 @@ final class LocalPlayer: ObservableObject {
         engine.connect(node, to: equalizer, format: format)
         engine.connect(equalizer, to: engine.mainMixerNode, format: format)
 
-        let scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time)
+        let scheduled = schedule(file: file, segmentIndex: queueIndex, startAt: time, token: token)
 
         guard scheduled else {
             startFallback(track: track, at: time, autoplay: autoplay, reason: "nothing to schedule (zero-length audio)")
@@ -367,7 +374,7 @@ final class LocalPlayer: ObservableObject {
     /// Schedules one file (from an optional offset) on the node, then the next
     /// queue entry right behind it — that is what makes album playback gapless.
     @discardableResult
-    private func schedule(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval) -> Bool {
+    private func schedule(file: AVAudioFile, segmentIndex: Int, startAt time: TimeInterval, token: Int) -> Bool {
         let format = file.processingFormat
         let startFrame = AVAudioFramePosition(max(0, time) * format.sampleRate)
         let remaining = AVAudioFrameCount(max(0, file.length - startFrame))
@@ -376,7 +383,10 @@ final class LocalPlayer: ObservableObject {
         isAdvancing = true
         node.scheduleSegment(file, startingFrame: startFrame, frameCount: remaining, at: nil) { [weak self] in
             DispatchQueue.main.async {
-                guard let self, self.isAdvancing else { return }
+                guard let self else { return }
+                // A stale completion (the node was stopped by a seek, a skip or
+                // a new track) must not touch the current session at all.
+                guard token == self.loadToken, self.isAdvancing else { return }
                 self.isAdvancing = false
                 self.segmentFinished(segmentIndex: segmentIndex)
             }

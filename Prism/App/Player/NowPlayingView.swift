@@ -11,13 +11,9 @@ struct NowPlayingView: View {
     @EnvironmentObject private var player: LocalPlayer
 
     var body: some View {
-        NavigationView {
-            PlayerBody()
-                .navigationBarHidden(true)
-        }
-        .navigationViewStyle(.stack)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .ignoresSafeArea(edges: .bottom)
+        PlayerBody()
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .ignoresSafeArea(edges: .bottom)
     }
 }
 
@@ -27,6 +23,12 @@ private struct PlayerBody: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
 
+    /// What is covering the player. Full screen, as asked, but rendered by the
+    /// player itself: a `NavigationView` torn down while a gesture is live is
+    /// the thing that crashed on close.
+    private enum Route { case lyrics, queue }
+
+    @State private var route: Route?
     @State private var drag: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
@@ -70,7 +72,137 @@ private struct PlayerBody: View {
                         .foregroundColor(Theme.accent)
                 }
             }
+
+            if let route {
+                routeView(route)
+                    .transition(.move(edge: .trailing))
+                    .zIndex(3)
+            }
         }
+    }
+
+    /// Full-screen lyrics or queue, with a back chevron. Same content as the
+    /// pushed screens used to have, minus the navigation controller.
+    @ViewBuilder
+    private func routeView(_ route: Route) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { self.route = nil }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(route == .lyrics ? "Lyrics" : "Queue")
+                            .font(Theme.micro(11))
+                            .tracking(1)
+                    }
+                    .foregroundColor(Theme.textSecondary)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                if route == .queue, !player.upNext.isEmpty {
+                    Button("Clear") { player.clearUpNext() }
+                        .font(Theme.micro(10))
+                        .foregroundColor(Theme.accent)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+
+            if route == .lyrics {
+                lyricsPage
+            } else {
+                queuePage
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(background.ignoresSafeArea())
+    }
+
+    @ViewBuilder
+    private var lyricsPage: some View {
+        if let document = player.lyrics, !document.lines.isEmpty {
+            LyricsPanelView(
+                document: document,
+                focusIndex: player.focusLineIndex,
+                onSeek: { player.seek(to: $0) }
+            )
+            .padding(.horizontal, 20)
+            .padding(.bottom, 10)
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "quote.bubble")
+                    .font(.system(size: 24))
+                    .foregroundColor(Theme.textTertiary)
+                Text("No lyrics for this track")
+                    .font(Theme.title(15))
+                    .foregroundColor(Theme.textSecondary)
+                Text("Embedded lyrics, or a .lrc file beside the audio, are picked up automatically.")
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textTertiary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 30)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var queuePage: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
+                    queueRow(track: track, index: index)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 20)
+        }
+    }
+
+    private func queueRow(track: Track, index: Int) -> some View {
+        let isCurrent = index == player.queueIndex
+        return HStack(spacing: 10) {
+            ArtworkView(image: track.artwork, size: 38, radius: 7)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(track.title)
+                    .font(Theme.title(13))
+                    .foregroundColor(isCurrent ? Theme.accent : Theme.textPrimary)
+                    .lineLimit(1)
+                Text(track.artistKey)
+                    .font(Theme.body(11))
+                    .foregroundColor(Theme.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(Fmt.time(track.duration))
+                .font(Theme.mono(9))
+                .foregroundColor(Theme.textTertiary)
+            if isCurrent {
+                Image(systemName: "waveform")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.accent)
+            } else {
+                Button {
+                    player.removeFromQueue(at: index)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundColor(Theme.textTertiary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .onTapGesture { player.jump(to: index) }
     }
 
     private var background: some View {
@@ -208,13 +340,17 @@ private struct PlayerBody: View {
     /// The bottom row: four small icon keys. Lyrics and the queue push.
     private var keys: some View {
         HStack(spacing: 0) {
-            NavigationLink(destination: LyricsScreen().navigationBarHidden(false)) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { route = .lyrics }
+            } label: {
                 keyLabel("quote.bubble", active: player.lyrics != nil)
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity)
 
-            NavigationLink(destination: QueueScreen().navigationBarHidden(false)) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { route = .queue }
+            } label: {
                 keyLabel("list.bullet", active: !player.upNext.isEmpty)
             }
             .buttonStyle(.plain)
@@ -295,12 +431,19 @@ private struct PlayerBody: View {
 
     /// Dismissal is deferred by one runloop turn. Removing the view that owns
     /// the gesture inside the gesture's own callback is a crash on iOS 15.
+    /// Closing never removes this view while a gesture is live. The player
+    /// slides down first and is only unmounted once the animation is over.
     private func close() {
         guard !isClosing else { return }
         isClosing = true
-        drag = 0
-        DispatchQueue.main.async {
+        route = nil
+        withAnimation(.easeIn(duration: 0.22)) {
+            drag = UIScreen.main.bounds.height
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
             app.showPlayer = false
+            drag = 0
+            isClosing = false
         }
     }
 }
