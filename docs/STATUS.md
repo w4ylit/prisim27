@@ -83,6 +83,16 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## A message for the player-UI agent
+
+`docs/MESSAGE-TO-PLAYERUI-AGENT.md`. It restates the split agreed on 2026-12-18 —
+z.ai owns `App/PlayerUI/**` and nothing else — because the work landed across the
+whole app instead: its own player, its own state, edits to the shell and the
+project. The message is written to be pasted to that agent as-is: what went
+wrong, the exact API it may use, the ten rules that are each a bug we have
+already paid for, and how to convert the work it already has into the agreed
+folder rather than starting again.
+
 ## Opus plays
 
 The decoder was half the job; this is the other half.
