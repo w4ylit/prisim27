@@ -275,6 +275,34 @@ struct SettingsScreen: View {
                             }
                         }
                         .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                        Divider().background(Theme.edge)
+
+                        Toggle(isOn: $app.playerBackdropBlur) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Blurred artwork backdrop")
+                                    .font(Theme.body(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text("The cover, blurred, behind the player. Off is a solid backdrop — opaque and cheaper.")
+                                    .font(Theme.micro(9))
+                                    .foregroundColor(Theme.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                        Toggle(isOn: $app.playerBackdropMotion) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Backdrop motion")
+                                    .font(Theme.body(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text("A slow drift of the blurred cover. Experimental: it animates a full-screen image continuously.")
+                                    .font(Theme.micro(9))
+                                    .foregroundColor(Theme.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
                     }
                     .padding(12)
                     .panel(radius: Theme.corner)

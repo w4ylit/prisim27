@@ -129,6 +129,33 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The player is opaque, and its backdrop is a choice
+
+**Nothing shows through any more.** The player was a translucent card over whichever
+tab you came from, so Home was visible behind the record. An opaque `Theme.background`
+is now the first layer of the backdrop, unconditionally — translucency belongs to the
+panels *inside* the player, not to the player.
+
+Two switches in Settings → Appearance, both persisted, both defaulted conservatively:
+
+- **Blurred artwork backdrop** — on: the cover, blurred and cached once per track
+  (`BlurredArt`). Off: solid backdrop, no image at all.
+- **Backdrop motion** — off by default. On: `SlowDrift`, a 22-second eased drift at
+  1.12 scale. It animates a full-screen image forever, which is a different trade from
+  a static blur, so it is a switch rather than a decision made for you.
+
+**Bigger, as the screenshot asks:** cover to 40% / 46% of usable height, play key 58/68,
+transport keys 30/34, mode blocks 42/50. The sheets for lyrics and the queue are now
+96.5% height instead of 74% — they are pages that happen to rise, not cards.
+
+## Still owed: the chrome pass
+
+The large collapsing title, the blurred top bar with the settings circle, and the dock
+and tab bar as one card with a reserved bottom inset are **not** in this build. They
+change the safe-area contract that every screen assumes, and the last three builds have
+taught me what happens when layout work is mixed with feature work: the bug gets fixed
+and something else moves. One build, nothing else in it.
+
 ## The backdrop was sizing the screen
 
 The owner's diagnosis was right and it is the missing piece of four builds.

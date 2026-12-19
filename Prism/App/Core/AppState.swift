@@ -8,6 +8,16 @@ final class AppState: ObservableObject {
     /// Translucent surfaces everywhere, or solid panels. Mirrored into `Glass`
     /// so `panel()` — applied by most views in the app — can read it without an
     /// environment lookup.
+    /// The blurred cover behind the player. Off means a solid backdrop, which is
+    /// opaque and cheaper — nobody needs to see Home through the player.
+    @Published var playerBackdropBlur: Bool = true {
+        didSet { defaults.set(playerBackdropBlur, forKey: Keys.backdropBlur) }
+    }
+    /// Slow drift of that backdrop. Experimental by design: it animates a full-screen
+    /// image forever, so it is a switch rather than a decision.
+    @Published var playerBackdropMotion: Bool = false {
+        didSet { defaults.set(playerBackdropMotion, forKey: Keys.backdropMotion) }
+    }
     /// Buttons take their colour from the artwork, or from the app.
     @Published var coverAccentEnabled: Bool = true {
         didSet { defaults.set(coverAccentEnabled, forKey: Keys.coverAccent) }
@@ -35,6 +45,8 @@ final class AppState: ObservableObject {
         static let pinned = "prism.pinnedAlbumKey"
         static let glass = "prism.glassEnabled"
         static let coverAccent = "prism.coverAccentEnabled"
+        static let backdropBlur = "prism.playerBackdropBlur"
+        static let backdropMotion = "prism.playerBackdropMotion"
     }
 
     init() {
@@ -42,6 +54,12 @@ final class AppState: ObservableObject {
         playCount = defaults.integer(forKey: Keys.plays)
         recentTrackIDs = defaults.stringArray(forKey: Keys.recent) ?? []
         pinnedAlbumKey = defaults.string(forKey: Keys.pinned)
+        if defaults.object(forKey: Keys.backdropBlur) != nil {
+            playerBackdropBlur = defaults.bool(forKey: Keys.backdropBlur)
+        }
+        if defaults.object(forKey: Keys.backdropMotion) != nil {
+            playerBackdropMotion = defaults.bool(forKey: Keys.backdropMotion)
+        }
         if defaults.object(forKey: Keys.coverAccent) != nil {
             coverAccentEnabled = defaults.bool(forKey: Keys.coverAccent)
         }

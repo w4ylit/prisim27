@@ -66,7 +66,7 @@ private struct PlayerBody: View {
             // A concrete square, not a flexible one. Flexible children in a stack
             // that already fills its parent is exactly how the cover ended up
             // drawn outside the layout and over the panel.
-            let coverSide = max(88, min(geo.size.width - side * 2, usable * (compact ? 0.34 : 0.40)))
+            let coverSide = max(96, min(geo.size.width - side * 2, usable * (compact ? 0.40 : 0.46)))
 
             ZStack {
                 background
@@ -120,13 +120,20 @@ private struct PlayerBody: View {
     /// flat gradient.
     private var background: some View {
         let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-        let blurred = BlurredArt.image(for: player.current?.artworkData, key: player.current?.id ?? "")
+        let blurred = app.playerBackdropBlur
+            ? BlurredArt.image(for: player.current?.artworkData, key: player.current?.id ?? "")
+            : nil
         return ZStack {
+            // Opaque first, always. The player used to be a translucent card over
+            // whatever tab you came from, which meant Home showed through the
+            // record — nobody wants to see the page they left.
+            Theme.background
             if let blurred {
                 Image(uiImage: blurred)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .opacity(0.55)
+                    .opacity(0.62)
+                    .modifier(SlowDrift(active: app.playerBackdropMotion))
             }
             LinearGradient(
                 colors: [
@@ -224,38 +231,38 @@ private struct PlayerBody: View {
     /// arrangement, and the one that keeps the play key where the thumb rests.
     private func transport(compact: Bool) -> some View {
         HStack(spacing: 0) {
-            KeyButton(systemImage: "backward.fill", size: compact ? 24 : 28) { player.previous() }
+            KeyButton(systemImage: "backward.fill", size: compact ? 30 : 34) { player.previous() }
                 .frame(maxWidth: .infinity)
 
             if player.isPreparing {
                 ProgressView()
                     .scaleEffect(1.1)
-                    .frame(width: compact ? 46 : 60, height: compact ? 46 : 60)
+                    .frame(width: compact ? 58 : 68, height: compact ? 58 : 68)
                     .frame(maxWidth: .infinity)
             } else {
                 KeyButton(
                     systemImage: player.isPlaying ? "pause.fill" : "play.fill",
-                    size: compact ? 50 : 62,
+                    size: compact ? 58 : 68,
                     filled: true,
                     tint: accent
                 ) { player.togglePlayPause() }
                 .frame(maxWidth: .infinity)
             }
 
-            KeyButton(systemImage: "forward.fill", size: compact ? 24 : 28) { player.next() }
+            KeyButton(systemImage: "forward.fill", size: compact ? 30 : 34) { player.next() }
                 .frame(maxWidth: .infinity)
 
             HStack(spacing: 8) {
                 modeKey(
                     symbol: "shuffle",
                     active: player.shuffle,
-                    size: compact ? 36 : 46
+                    size: compact ? 42 : 50
                 ) { player.shuffle.toggle() }
 
                 modeKey(
                     symbol: player.repeatMode.symbol,
                     active: player.repeatMode != .off,
-                    size: compact ? 36 : 46
+                    size: compact ? 42 : 50
                 ) {
                     switch player.repeatMode {
                     case .off: player.repeatMode = .all
@@ -440,7 +447,7 @@ private struct PlayerBody: View {
                     queuePage
                 }
             }
-            .frame(height: max(240, height * 0.74))
+            .frame(height: height * 0.965)
             .frame(maxWidth: .infinity)
             .background(GlassSurface(radius: 26, tint: Theme.panel, strength: Glass.enabled ? 0.30 : 0.96))
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))

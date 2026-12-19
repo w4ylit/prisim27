@@ -41,3 +41,26 @@ private extension UIImage {
         return UIImage(cgImage: result)
     }
 }
+
+/// A very slow drift of the backdrop, so the player breathes instead of sitting
+/// still. Off by default: it animates a full-screen image forever, which is a
+/// different trade from a static blur and belongs behind a switch.
+struct SlowDrift: ViewModifier {
+    var active: Bool
+    @State private var drift = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(active ? 1.12 : 1.04)
+            .offset(x: active && drift ? 14 : (active ? -14 : 0),
+                    y: active && drift ? -10 : (active ? 10 : 0))
+            .animation(
+                active
+                    ? .easeInOut(duration: 22).repeatForever(autoreverses: true)
+                    : .easeOut(duration: 0.4),
+                value: drift
+            )
+            .onAppear { drift = active }
+            .onChange(of: active) { on in drift = on }
+    }
+}
