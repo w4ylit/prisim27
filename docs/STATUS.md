@@ -129,6 +129,19 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## A silent no-op cost a build
+
+`AlbumDetailScreen` called `downloadRow` before the build, and `downloadRow` did not
+exist: the scripted edit that added the definition anchored on a function name that
+lives in a different file, replaced nothing, and reported success because the check
+afterwards looked for the *usage* string rather than the definition. The compiler
+caught it in one line — `cannot find 'downloadRow' in scope` — which is the good
+outcome, but it cost a build to find out.
+
+Rule taken from it: a scripted edit asserts that **every** replacement matched before
+writing, and a new member is verified by looking for its definition (`private var
+downloadRow`), not for its call site.
+
 ## Home, in BitChord's shape
 
 The home page is now YouTube Music's, with the local library kept underneath rather

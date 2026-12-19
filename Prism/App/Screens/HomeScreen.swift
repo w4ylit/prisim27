@@ -359,4 +359,50 @@ struct AlbumDetailScreen: View {
             .foregroundColor(Theme.accent)
         }
     }
+
+    /// Keeping an album is the only way an offline app has anything to play, so
+    /// the control lives on the album rather than in a settings page.
+    @ViewBuilder
+    private var downloadRow: some View {
+        let kept = downloads.downloadedCount(in: group)
+        let all = group.tracks.count
+        if downloads.isBusy, kept < all {
+            HStack(spacing: 6) {
+                ProgressView().scaleEffect(0.6)
+                Text("Keeping \(downloads.done) of \(downloads.total)")
+                    .font(Theme.micro(10))
+                    .foregroundColor(Theme.textTertiary)
+            }
+        } else if kept >= all, all > 0 {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.system(size: 11))
+                Text("Downloaded")
+                    .font(Theme.micro(10))
+                    .tracking(0.8)
+            }
+            .foregroundColor(Theme.accent)
+        } else if downloads.isBusy {
+            HStack(spacing: 6) {
+                ProgressView().scaleEffect(0.6)
+                Text("Keeping \(downloads.done) of \(downloads.total)")
+                    .font(Theme.micro(10))
+                    .foregroundColor(Theme.textTertiary)
+            }
+        } else {
+            Button {
+                downloads.download(group.tracks)
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 11))
+                    Text(kept == 0 ? "Download" : "Download the rest")
+                        .font(Theme.micro(10))
+                        .tracking(0.8)
+                }
+                .foregroundColor(Theme.textSecondary)
+            }
+            .buttonStyle(.plain)
+        }
+    }
 }
