@@ -83,6 +83,20 @@ BUILD LOG: <agent> owns the error list from <commit>
 | 6 | Downloads + cache (network side) | unclaimed | streaming |
 | 7 | InnerTube streaming (anonymous first) | unclaimed | 6 |
 
+## Streaming foundation, first slice
+
+`Prism/App/Streaming/InnerTube.swift` plus `Tests/InnerTubeTests.swift`: anonymous
+WEB_REMIX search, recursive response walk, five pinned parse tests. Foundation only,
+async/await, iOS 15 clean. `docs/STREAMING.md` records the endpoint, the params, and
+the three playback routes with what each costs — the PO-token/throttling problem is
+written down before it is hit.
+
+Nothing in the UI calls it yet: that wiring belongs with the browse screens, and this
+tranche is already the largest unbuilt diff in the project.
+
+**Rule for the next build:** if it fails, the errors will be in the player/engine
+tranche (`23496bd`), not in the streaming file — it touches nothing else.
+
 ## Device feedback, build 1 — six bugs, all diagnosed
 
 First build on the owner's SE, with real files. Report verbatim in spirit: no song
