@@ -55,6 +55,8 @@ struct LiquidScrubber: View {
     /// Nil for a slider without end labels (the volume one).
     var leftLabel: String?
     var rightLabel: String?
+    /// The fill colour at rest. The cover's accent, when the player passes one.
+    var accent: Color = Theme.textPrimary
 
     @State private var dragFraction: Double?
     @State private var dragging = false
@@ -70,28 +72,24 @@ struct LiquidScrubber: View {
                         .fill(Color.white.opacity(dragging ? 0.30 : 0.18))
                         .frame(height: dragging ? 9 : 4)
                     Capsule()
-                        .fill(dragging ? Color.white : Theme.textPrimary)
+                        .fill(dragging ? Color.white : accent)
                         .frame(width: max(0, width * fraction), height: dragging ? 9 : 4)
-                        .shadow(color: dragging ? .white.opacity(0.35) : .clear, radius: 8)
                 }
                 .frame(width: width, height: 22, alignment: .leading)
+                // A single interpolating spring for thickness and colour: the GIF's
+                // growth is one motion, not three that happen to start together.
+                .animation(.interpolatingSpring(stiffness: 260, damping: 26), value: dragging)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { gesture in
-                            if !dragging {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.7)) {
-                                    dragging = true
-                                }
-                            }
+                            if !dragging { dragging = true }
                             let next = min(max(0, Double(gesture.location.x / width)), 1)
                             dragFraction = next
                             onChange(next)
                         }
                         .onEnded { _ in
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {
-                                dragging = false
-                            }
+                            dragging = false
                             dragFraction = nil
                         }
                 )
@@ -104,9 +102,11 @@ struct LiquidScrubber: View {
                     Spacer()
                     Text(rightLabel ?? "")
                 }
-                .font(Theme.mono(dragging ? 13 : 10))
+                // Rounded digits, bigger at rest than they were, and bigger again
+                // under the finger.
+                .font(.system(size: dragging ? 15 : 12, weight: .semibold, design: .rounded))
                 .foregroundColor(dragging ? Theme.textPrimary : Theme.textTertiary)
-                .animation(.easeOut(duration: 0.18), value: dragging)
+                .animation(.interpolatingSpring(stiffness: 260, damping: 26), value: dragging)
             }
         }
     }

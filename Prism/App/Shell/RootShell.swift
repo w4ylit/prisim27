@@ -182,7 +182,7 @@ struct MiniDock: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title)
                             .font(Theme.title(14))
-                            .foregroundColor(Theme.accent)
+                            .foregroundColor(player.palette.first ?? Theme.accent)
                             .lineLimit(1)
                         Text(track.techLine)
                             .font(Theme.mono(10))
@@ -211,7 +211,7 @@ struct MiniDock: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Theme.hairline
-                        Theme.accent
+                        (player.palette.first ?? Theme.accent)
                             .frame(width: max(0, geo.size.width * player.progress))
                     }
                 }

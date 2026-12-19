@@ -65,6 +65,9 @@ struct KeyButton: View {
     let systemImage: String
     var size: CGFloat = 40
     var filled = false
+    /// The record's own colour when the caller has one — a player lit by the
+    /// cover looks like it belongs to the song instead of to the app.
+    var tint: Color = Theme.accent
     let action: () -> Void
 
     var body: some View {
@@ -73,7 +76,7 @@ struct KeyButton: View {
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .foregroundColor(filled ? Theme.background : Theme.textPrimary)
                 .frame(width: size, height: size)
-                .background(filled ? Theme.accent : Theme.panelLift)
+                .background(filled ? tint : Theme.panelLift)
                 .clipShape(Circle())
                 .overlay(
                     Circle().strokeBorder(filled ? Color.clear : Theme.edgeStrong, lineWidth: 1)

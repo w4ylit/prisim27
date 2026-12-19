@@ -129,6 +129,43 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Why the player was cropped, and the second half of the fix
+
+Two builds, one cause, and I got it wrong the first time by fixing the arithmetic
+instead of the layout.
+
+The shell already owns the geometry: `RootShell` mounts the player inside a
+`GeometryReader` and animates it by offset. The player then declared its own
+`frame(width:height:)` from that same geometry — a second opinion about size — and
+the two disagreed during the transition, which is why the content landed offset to
+the right with the panel hanging off the edge.
+
+So the layout is now **flexible in both directions and can only shrink**:
+
+- the cover is a resizable image with `aspectRatio(1, contentMode: .fit)` inside a
+  `maxHeight`, not a computed point size;
+- nothing else has a fixed height except the grab band;
+- the stack is `maxWidth/maxHeight: .infinity, alignment: .top`.
+
+There is no arithmetic left to be wrong on a 320×568 screen, because there is no
+assumption left about how tall anything is.
+
+**The rest of the report, in one pass:**
+
+- **Times** are rounded digits at 12pt, up to 15pt under the finger — bigger at rest
+  than the 10pt they were, and bigger again when held.
+- **The glow is gone** — both the scrubber's shadow and the lyric sheet's. It was a
+  blur radius recomputed per frame, on the one screen that runs a five-times-a-second
+  clock, which is why it showed up as lag rather than as light.
+- **One spring, not three.** Thickness, colour and type now animate on a single
+  `.interpolatingSpring(stiffness: 260, damping: 26)`, which is what makes the growth
+  read as one motion like the GIF instead of three coincidences.
+- **The cover lights the interface.** `KeyButton` takes a tint; the play key, the
+  active shuffle/repeat blocks, both sliders, the footer keys, the keep-offline glyph
+  and the queue's Clear all use `player.palette.first`. The dock's title and its
+  hairline progress do the same, so the small player and the big one agree about what
+  colour the song is.
+
 ## The player fits an SE, and the sheet comes from the bottom
 
 **The cropping was arithmetic.** The cover was given a *share* of the screen (44%)

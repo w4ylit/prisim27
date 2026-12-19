@@ -87,7 +87,6 @@ struct LyricsPanelView: View {
             .font(.system(size: 23, weight: active ? .bold : .semibold))
             .foregroundColor(active ? Theme.textPrimary : Theme.textSecondary)
             .opacity(opacity)
-            .shadow(color: active ? tint.opacity(0.35) : .clear, radius: 14)
             .scaleEffect(active ? 1 : 0.972, anchor: .leading)
             .lineSpacing(2)
             .frame(maxWidth: .infinity, alignment: .leading)

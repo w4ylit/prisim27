@@ -63,26 +63,31 @@ private struct PlayerBody: View {
             // percentage was always going to be a coin toss — and a coin toss is
             // what cropped the panel off the bottom.
             let grabHeight: CGFloat = compact ? 16 : 22
-            let footerHeight: CGFloat = compact ? 38 : 46
-            let panelFloor: CGFloat = compact ? 214 : 252
-            let spare = usable - grabHeight - footerHeight - panelFloor - (compact ? 8 : 16)
-            let artSize = max(88, min(geo.size.width - side * 2, spare))
+            let coverMax = max(96, usable * (compact ? 0.30 : 0.36))
 
             ZStack {
                 background
                 if let track = player.current {
+                    // Nothing here is given a fixed height except the grab band,
+                    // and the cover is an aspect-ratio image inside a maximum.
+                    // It can only ever get smaller, which is the only guarantee
+                    // that matters on a 568-point screen. Forcing a frame on this
+                    // stack was what pushed the panel off the right edge: the
+                    // shell already owns the geometry, and a second opinion
+                    // inside it fought the transition.
                     VStack(spacing: 0) {
                         grabBand(height: grabHeight)
-                        artwork(track, size: artSize)
-                            .frame(maxHeight: artSize)
-                        Spacer(minLength: compact ? 6 : 14)
+                        cover(track)
+                            .frame(maxWidth: geo.size.width - side * 2, maxHeight: coverMax)
+                        Spacer(minLength: compact ? 6 : 12)
                         panel(track, compact: compact)
+                        Spacer(minLength: 0)
                         footer(compact: compact)
                     }
                     .padding(.horizontal, side)
                     .padding(.top, insets.top)
                     .padding(.bottom, max(4, insets.bottom * 0.3))
-                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 } else {
                     VStack(spacing: 10) {
                         Text("Nothing Playing")
@@ -136,11 +141,29 @@ private struct PlayerBody: View {
 
     // MARK: - Cover
 
-    private func artwork(_ track: Track, size: CGFloat) -> some View {
-        ArtworkView(image: track.artwork, size: size, radius: 16)
-            .shadow(color: .black.opacity(0.45), radius: 28, y: 16)
-            .scaleEffect(player.isPlaying ? 1 : 0.96)
-            .animation(.spring(response: 0.45, dampingFraction: 0.82), value: player.isPlaying)
+    /// The cover, as a flexible square. A fixed-size view plus a fixed-size screen
+    /// is two decisions that can disagree; this is one that cannot.
+    private func cover(_ track: Track) -> some View {
+        Group {
+            if let image = track.artwork {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(1, contentMode: .fit)
+            } else {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Theme.panelLift)
+                    .aspectRatio(1, contentMode: .fit)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.32), radius: 18, y: 10)
+        .scaleEffect(player.isPlaying ? 1 : 0.97)
+        .animation(.spring(response: 0.45, dampingFraction: 0.85), value: player.isPlaying)
+    }
+
+    /// Everything on this screen that is coloured comes from the cover.
+    private var accent: Color {
+        player.palette.first ?? Theme.accent
     }
 
     // MARK: - Panel
@@ -192,7 +215,8 @@ private struct PlayerBody: View {
                 player.seek(to: fraction * player.duration)
             },
             leftLabel: Fmt.time(position * player.duration),
-            rightLabel: "-" + Fmt.time(max(0, player.duration - position * player.duration))
+            rightLabel: "-" + Fmt.time(max(0, player.duration - position * player.duration)),
+            accent: accent
         )
 
     }
@@ -212,8 +236,9 @@ private struct PlayerBody: View {
             } else {
                 KeyButton(
                     systemImage: player.isPlaying ? "pause.fill" : "play.fill",
-                    size: compact ? 46 : 60,
-                    filled: true
+                    size: compact ? 50 : 62,
+                    filled: true,
+                    tint: accent
                 ) { player.togglePlayPause() }
                 .frame(maxWidth: .infinity)
             }
@@ -254,7 +279,8 @@ private struct PlayerBody: View {
                     .frame(width: compact ? 30 : 34, height: compact ? 30 : 34)
                 LiquidScrubber(
                     value: volume.level,
-                    onChange: { volume.set($0) }
+                    onChange: { volume.set($0) },
+                    accent: accent
                 )
             }
             .padding(.horizontal, 8)
@@ -275,7 +301,7 @@ private struct PlayerBody: View {
             } label: {
                 Image(systemName: downloads.isDownloaded(track) ? "arrow.down.circle.fill" : "arrow.down.circle")
                     .font(.system(size: 21, weight: .regular))
-                    .foregroundColor(downloads.isDownloaded(track) ? Theme.accent : Theme.textSecondary)
+                    .foregroundColor(downloads.isDownloaded(track) ? accent : Theme.textSecondary)
                     .frame(width: compact ? 36 : 44, height: compact ? 32 : 38)
                     .contentShape(Rectangle())
             }
@@ -354,7 +380,7 @@ private struct PlayerBody: View {
     private func footerKey(_ symbol: String, active: Bool) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 19, weight: .regular))
-            .foregroundColor(active ? Theme.accent : Theme.textSecondary)
+            .foregroundColor(active ? accent : Theme.textSecondary)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }
@@ -367,7 +393,7 @@ private struct PlayerBody: View {
                 .frame(width: size, height: size)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(active ? Color.white.opacity(0.92) : Color.white.opacity(0.10))
+                        .fill(active ? accent : Color.white.opacity(0.10))
                 )
         }
         .buttonStyle(PressShrinkStyle())
@@ -403,7 +429,7 @@ private struct PlayerBody: View {
                     if route == .queue, !player.upNext.isEmpty {
                         Button("Clear") { player.clearUpNext() }
                             .font(Theme.micro(10))
-                            .foregroundColor(Theme.accent)
+                            .foregroundColor(accent)
                     }
                 }
                 .padding(.horizontal, 20)
