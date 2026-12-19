@@ -553,8 +553,6 @@ final class LocalPlayer: ObservableObject {
         return true
     }
 
-    /// Queues the following entries onto the same node (no gap). Only one extra
-    /// entry is kept scheduled: the rest is queued as each one starts.
     /// The graph's format. The first file's, when it is something ordinary —
     /// keeping it means a library that is all 44.1 kHz stays on the zero-copy
     /// path. Anything exotic is normalised instead of forcing the whole graph
@@ -566,7 +564,9 @@ final class LocalPlayer: ObservableObject {
            let standard = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: format.channelCount) {
             return standard
         }
-        return AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)
+        // 48 kHz stereo is only refused for impossible arguments, so falling
+        // back to the file's own format keeps this total rather than optional.
+        return AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2) ?? format
     }
 
     /// Converts a mismatched file into the graph's format as it plays.
@@ -610,6 +610,8 @@ final class LocalPlayer: ObservableObject {
             && a.isInterleaved == b.isInterleaved
     }
 
+    /// Queues the next entry onto the same node (no gap). Only one extra entry
+    /// is kept scheduled: the rest is queued as each one starts.
     private func scheduleUpcoming(after index: Int) {
         let nextIndex = index + 1
         guard queue.indices.contains(nextIndex) else { return }
