@@ -10,7 +10,7 @@ written down here and treated as an API.
 | Path | Owner | Rule |
 |---|---|---|
 | `Prism/App/PlayerUI/**` | z.ai | New folder, whole player UI. Nothing else may live here |
-| `Prism/App/Player/**` | this branch | The current player (`NowPlayingView`, `LyricsScreen`, `QueueScreen`). Frozen while z.ai works — no edits from either side |
+| `Prism/App/Player/**` | this branch | The current player (`NowPlayingView`, `LyricsScreen`, `QueueScreen`). Frozen while z.ai works — no edits from either side, **except at the owner's direction**: 2026-12-15, the owner asked for swipe-down to share the tap's animation and for the player to open while a remote stream resolves. Both are in `NowPlayingView` + engine state (`isPreparing`). If z.ai has started from an older `NowPlayingView`, take `isPreparing` and the `PullDownHandle` block as the required deltas |
 | `Prism/App/Core/**` | this branch | Engine, library, state. **Read-only for the UI** |
 | `Prism/App/Design/**` | this branch | Tokens and components. Propose changes, do not fork them |
 | `Prism/App/Screens/**`, `Shell/**` | this branch | |

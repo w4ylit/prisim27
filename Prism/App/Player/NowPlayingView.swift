@@ -29,7 +29,6 @@ private struct PlayerBody: View {
     private enum Route { case lyrics, queue }
 
     @State private var route: Route?
-    @State private var drag: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
 
@@ -88,7 +87,6 @@ private struct PlayerBody: View {
                 .padding(.horizontal, sidePadding)
                 .padding(.top, insets.top)
                 .padding(.bottom, 8 + insets.bottom)
-                .offset(y: drag)
             } else {
                 VStack(spacing: 10) {
                     Text("Nothing Playing")
@@ -267,18 +265,20 @@ private struct PlayerBody: View {
 
     private var grabBand: some View {
         ZStack(alignment: .top) {
+            // The card does **not** follow the finger, and that is the fix.
+            // It used to offset itself by the reported translation — but the
+            // handle lives inside that offset view, so the view moved with the
+            // touch and `translation(in: pan.view)` measured almost nothing.
+            // The threshold was never reached, so the swipe always sprang back.
+            // Letting go now dismisses through `close()`, which is the same
+            // spring as the tap: one animation, two ways in.
             PullDownHandle(
-                onChanged: { translation in
-                    drag = translation
-                },
                 onEnded: { translation, velocity in
-                    // A flick counts even when the finger barely moved: 0.12 s of
-                    // travel in the direction it was already going.
+                    // A flick counts even when the finger barely moved: 0.12 s
+                    // of travel in the direction it was already going.
                     let travel = translation + velocity * 0.12
-                    if travel > 90 {
+                    if travel > 70 || velocity > 700 {
                         close()
-                    } else {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { drag = 0 }
                     }
                 },
                 onTap: { close() }
@@ -376,12 +376,21 @@ private struct PlayerBody: View {
             KeyButton(systemImage: "backward.fill", size: 40) { player.previous() }
                 .frame(maxWidth: .infinity)
 
-            KeyButton(
-                systemImage: player.isPlaying ? "pause.fill" : "play.fill",
-                size: 58,
-                filled: true
-            ) { player.togglePlayPause() }
-            .frame(maxWidth: .infinity)
+            if player.isPreparing {
+                // Nothing to play yet: a spinner in the play key's place, in the
+                // same 58pt slot so the row does not reflow when it resolves.
+                ProgressView()
+                    .scaleEffect(1.1)
+                    .frame(width: 58, height: 58)
+                    .frame(maxWidth: .infinity)
+            } else {
+                KeyButton(
+                    systemImage: player.isPlaying ? "pause.fill" : "play.fill",
+                    size: 58,
+                    filled: true
+                ) { player.togglePlayPause() }
+                .frame(maxWidth: .infinity)
+            }
 
             KeyButton(systemImage: "forward.fill", size: 40) { player.next() }
                 .frame(maxWidth: .infinity)
@@ -479,7 +488,6 @@ private struct PlayerBody: View {
         guard !isClosing else { return }
         isClosing = true
         route = nil
-        drag = 0
         DispatchQueue.main.async {
             app.showPlayer = false
             isClosing = false

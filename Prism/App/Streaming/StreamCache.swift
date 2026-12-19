@@ -29,6 +29,25 @@ final class StreamCache: ObservableObject {
     /// A YouTube Music row: find playable audio for it, then treat it as any
     /// other track. Returns nil with `lastError` set when nothing matches well
     /// enough to play.
+    /// A stand-in for a remote track, so the player can open on the tap rather
+    /// than after the download. The URL is deliberately not a file: it can
+    /// never be opened, and `AppState` refuses to count it as a play.
+    func placeholder(for remote: RemoteTrack) -> Track {
+        Track(
+            url: URL(string: "prism-pending://track/\(remote.id)") ?? URL(fileURLWithPath: "/prism-pending"),
+            title: remote.title,
+            artist: remote.artist,
+            album: remote.album,
+            duration: remote.duration,
+            sampleRate: 44_100,
+            bitDepth: 0,
+            bitrateKbps: 0,
+            format: "AAC",
+            artworkData: nil,
+            sizeBytes: 0
+        )
+    }
+
     func track(for remote: RemoteTrack) async -> Track? {
         guard let song = await SourceMatcher.bestMatch(for: remote) else {
             lastError = "No playable source for \u{201C}\(remote.title)\u{201D}"

@@ -112,6 +112,46 @@ Observable in Diagnostics: `convert.start 96000→44100` when a file needs
 converting, `track.ready N ms` for the cost, and no `graph.connect` after the
 first track.
 
+## Swipe-down, diagnosed
+
+The gesture was never broken. The **measurement** was.
+
+The card offset itself by the translation the handle reported — but the handle
+lives *inside* that offset view, so the card moved with the finger, and
+`translation(in: pan.view)` measured how far the touch had moved **relative to a
+view that was moving with it**. That is very close to zero. The 90 pt threshold
+was therefore never reached, and every swipe sprang back: it looked like a
+gesture that did not exist.
+
+The card no longer follows the finger. The pan is measured against a stationary
+view, and letting go calls the same `close()` the tap calls — so it is the same
+spring, exactly as asked: one animation, two ways in.
+
+Trade-off, stated plainly: no live drag-follow. Getting that back means measuring
+from a view that does not move (a recognizer on a sibling overlay or the window),
+which is more machinery than the dismissal needs.
+
+## Remote playback opens the player first
+
+Resolving a JioSaavn track is a source match, a stream URL and a download. The
+player used to stay invisible until all of it finished, so a tap looked ignored.
+
+Now the tap does three things in order: `player.prepare(placeholder)` puts the
+metadata that is already known into the player, `app.showPlayer = true` opens it,
+and the spinner sits in the play key's 58 pt slot until audio exists. Then
+`remote.ready N ms` records how long the user waited on a spinner — the number to
+watch, since it is the difference between "instant" and "broken".
+
+Details that matter: the placeholder URL uses the `prism-pending://` scheme, which
+can never be opened, and `AppState.recordPlay` refuses it — otherwise every tap
+would land in play counts and history as a track that has no audio. A failed
+resolve calls `abortPreparation`, which keeps the player open and writes the
+reason into `lastError` instead of silently closing.
+
+**Contract note:** both of these are edits to `Prism/App/Player/**`, which
+`docs/PLAYER-CONTRACT.md` freezes. The owner asked for them directly, so they are
+made here and the contract is amended rather than quietly violated.
+
 ## Engine, step one: stop restarting it
 
 Crest never stops its engine between songs — `CRDeck` keeps the graph alive and

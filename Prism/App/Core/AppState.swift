@@ -32,6 +32,9 @@ final class AppState: ObservableObject {
     /// Called when the player starts a track: counts a play and pushes it onto
     /// the recently-played strip.
     func recordPlay(_ track: Track) {
+        // A pending remote track is shown in the player before it is real. It
+        // has no audio and no identity worth keeping in history.
+        guard track.url.scheme != "prism-pending" else { return }
         playCount += 1
         defaults.set(playCount, forKey: Keys.plays)
 

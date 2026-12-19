@@ -78,6 +78,11 @@ final class LocalPlayer: ObservableObject {
     /// Why the last load failed, if it did. Shown in the player and Settings:
     /// a silent failure is the worst thing a player can do.
     @Published private(set) var lastError: String?
+    /// True between "the user picked a remote track" and "there is audio".
+    /// Resolving a JioSaavn stream means a match, a URL and a download; the
+    /// player is shown for that whole time, with the metadata that is already
+    /// known, rather than staying invisible until the first sound.
+    @Published private(set) var isPreparing = false
 
     /// Sleep timer: either a deadline or "stop at the end of this track".
     @Published private(set) var sleepEndsAt: Date?
@@ -169,8 +174,35 @@ final class LocalPlayer: ObservableObject {
 
     // MARK: - Queue
 
+    /// Shows what is already known about a track that is still being resolved.
+    /// No audio, no queue of real files — just enough for the player to open
+    /// and say that it is working.
+    func prepare(_ track: Track) {
+        // Whatever was playing stops: the player is about to describe something
+        // else, and two tracks at once would be a lie.
+        stop()
+        queue = [track]
+        queueIndex = 0
+        current = track
+        duration = track.duration
+        currentTime = 0
+        isPlaying = false
+        isPreparing = true
+        lastError = nil
+        palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
+        Trace.mark("remote.prepare")
+    }
+
+    /// The resolution failed: say why in the player, which is already open.
+    func abortPreparation(_ message: String) {
+        isPreparing = false
+        isPlaying = false
+        lastError = message
+    }
+
     func play(_ track: Track, in tracks: [Track]) {
         guard !tracks.isEmpty else { return }
+        isPreparing = false
         if shuffle, let index = tracks.firstIndex(of: track) {
             var rest = tracks
             rest.remove(at: index)
@@ -319,6 +351,7 @@ final class LocalPlayer: ObservableObject {
         node.stop()
         stopClock()
         isPlaying = false
+        isPreparing = false
         current = nil
         audioFile = nil
         queue = []
@@ -406,6 +439,7 @@ final class LocalPlayer: ObservableObject {
             return
         }
         audioFile = file
+        isPreparing = false
         // A converted Opus file had no duration when it was scanned, because
         // nothing could open it. The decoded file knows.
         if duration <= 0 {
@@ -509,6 +543,7 @@ final class LocalPlayer: ObservableObject {
     /// kept in `lastError` so the failure can be diagnosed instead of guessed.
     private func startFallback(track: Track, at time: TimeInterval, autoplay: Bool, reason: String) {
         Trace.mark("fallback(\(reason.prefix(40)))")
+        isPreparing = false
         engine.stop()
         node.stop()
         audioFile = nil

@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 /// Search over the local library **and** YouTube Music, in that order: local
@@ -11,6 +12,7 @@ struct SearchScreen: View {
         var title: String { rawValue.capitalized }
     }
 
+    @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @State private var query = ""
@@ -203,9 +205,20 @@ struct SearchScreen: View {
         }
     }
 
+    /// The player opens on the tap, not on the first sound. Resolving a remote
+    /// track is a match, a stream URL and a download; sitting on a search row
+    /// for that long reads as broken, so the player is shown straight away with
+    /// the metadata and a spinner, and fills in when the audio exists.
     private func play(_ remote: RemoteTrack) {
+        player.prepare(cache.placeholder(for: remote))
+        app.showPlayer = true
+        let began = CACurrentMediaTime()
         Task {
-            guard let track = await cache.track(for: remote) else { return }
+            guard let track = await cache.track(for: remote) else {
+                player.abortPreparation(cache.lastError ?? "Could not load \(remote.title).")
+                return
+            }
+            Trace.mark(String(format: "remote.ready %.0f ms", (CACurrentMediaTime() - began) * 1000))
             player.play(track, in: [track])
         }
     }
