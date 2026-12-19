@@ -7,7 +7,7 @@ struct HomeScreen: View {
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var network: NetworkStatus
-    @StateObject private var feed = HomeFeed()
+    @ObservedObject private var feed = HomeFeed.shared
 
     private var pinned: TrackGroup? {
         guard let key = app.pinnedAlbumKey else { return nil }
@@ -26,67 +26,6 @@ struct HomeScreen: View {
                         .font(Theme.display(30))
                         .foregroundColor(Theme.textPrimary)
                         .padding(.top, 4)
-
-                    HStack(spacing: 10) {
-                        PillButton(title: "Play All", systemImage: "play.fill", prominent: true) {
-                            player.playAll(library.tracks)
-                        }
-                        PillButton(title: "Shuffle All", systemImage: "shuffle") {
-                            player.playAll(library.tracks, shuffled: true)
-                        }
-                    }
-                    .disabled(library.tracks.isEmpty)
-                    .opacity(library.tracks.isEmpty ? 0.45 : 1)
-
-                    HStack(alignment: .top, spacing: 10) {
-                        StatCard(title: "All time") {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(Fmt.listening(app.listeningSeconds))
-                                    .font(Theme.display(22))
-                                    .foregroundColor(Theme.textPrimary)
-                                // Crest's segmented level bar, as listening share
-                                // of a 10-hour reference.
-                                HStack(spacing: 2) {
-                                    ForEach(0..<12, id: \.self) { index in
-                                        RoundedRectangle(cornerRadius: 1)
-                                            .fill(segmentOn(index) ? Theme.textTertiary : Theme.panelLift)
-                                            .frame(height: 4)
-                                    }
-                                }
-                            }
-                        }
-                        StatCard(title: "Library") {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(Fmt.count(library.tracks.count, "song"))
-                                    .font(Theme.title(14))
-                                    .foregroundColor(Theme.textPrimary)
-                                Text(Fmt.count(app.playCount, "play"))
-                                    .font(Theme.title(14))
-                                    .foregroundColor(Theme.textPrimary)
-                                Text("\(Fmt.percent(library.hiResShare)) hi-res")
-                                    .font(Theme.title(14))
-                                    .foregroundColor(Theme.accent)
-                            }
-                        }
-                    }
-
-                    if library.isScanning {
-                        HStack(spacing: 8) {
-                            ProgressView()
-                                .scaleEffect(0.7)
-                            Text("Scanning…")
-                                .font(Theme.body(13))
-                                .foregroundColor(Theme.textSecondary)
-                        }
-                    }
-
-                    if library.tracks.isEmpty && !library.isScanning {
-                        EmptyNote(
-                            icon: "folder.badge.plus",
-                            title: "No music yet",
-                            message: "Copy audio into the app's folder in the Files app, then pull to rescan from Settings."
-                        )
-                    }
 
                     if network.isOnline {
                         onlineHalf

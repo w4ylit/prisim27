@@ -129,6 +129,52 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The local blocks move into Library, and the feed stops re-fetching
+
+Offline, Home is hidden and Library is the front page — so the things that describe
+the local library went where it is actually seen: **Play All / Shuffle All, the All
+time and Library cards** now sit at the top of Library, above Songs · Albums ·
+Artists. The scanning line and the *No music yet* note are always shown, because
+they are status rather than chrome; the two buttons and the numbers appear offline,
+as asked. That means online they are not reachable — one line to change if the
+buttons are missed.
+
+**Caching, which was a real bug rather than a preference.** `HomeFeed` was a
+`@StateObject` inside `HomeScreen`, so every tab switch built a new view *and a new
+feed*, and every return to Home asked YouTube Music again. It is now
+`HomeFeed.shared`, with a 10-minute lifetime: `loadIfNeeded` serves the copy it has,
+`refresh()` forces a new one, and a failed load clears the timestamp so the retry
+button still means something. Collections are cached per browse id for the session,
+so re-opening a card is free. The library already behaved (it renders from the
+`LibraryIndex` snapshot and only scans what changed); search keeps its results in
+view state.
+
+## Sign-in, the way BitChord does it
+
+A web view of the real site — `accounts.google.com/ServiceLogin` → YouTube Music —
+and the cookies it leaves behind. No password passes through the app and no OAuth
+client has to be registered; what comes out is the same session a browser has.
+
+- `YouTubeSession` takes `SAPISID` out of the cookie jar, keeps it in the **keychain**
+  (it is a credential: whoever holds it is the account), and turns it into the header
+  InnerTube actually checks: `Authorization: SAPISIDHASH <ts>_<sha1(ts + " " + SAPISID
+  + " " + origin)>`, recomputed per request because the timestamp is part of what
+  Google verifies.
+- `YouTubeSessionHeaders` exists because the request builders are `async` and not
+  main-actor isolated: a lock-guarded copy of the secret, read by every request,
+  rather than reaching into the observable singleton.
+- Every call that talks to YouTube Music now carries it: search, up-next, browse
+  (home and collections) and the audio fallback.
+- Settings has an **Account** section: signed out it offers *Sign in with Google*,
+  signed in it says so and offers *Sign out*, which deletes the keychain item and
+  clears the web view's data so the next visit is genuinely signed out.
+
+What sign-in does **not** do yet: there is no library page, playlist list or history
+screen to show the account's own music — those are browse endpoints that have not
+been written. What it does do immediately is change who is asking: the same requests
+that were refused as anonymous may now answer, which is also the cheapest thing to
+try before the cipher work in `YouTubeAudio`.
+
 ## The feed was never asked for
 
 A third silent no-match, and the worst of the three: the edit that wired

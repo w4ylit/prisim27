@@ -11,6 +11,7 @@ struct LibraryScreen: View {
     }
 
     @EnvironmentObject private var app: AppState
+    @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @State private var mode: Mode = .songs
@@ -44,6 +45,8 @@ struct LibraryScreen: View {
                     }
                     .padding(.top, 4)
 
+                    libraryBlocks
+
                     segmented
 
                     switch mode {
@@ -71,6 +74,78 @@ struct LibraryScreen: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { importNote = nil }
             }
         }
+    }
+
+    /// What used to sit on Home. Offline this is the front page, so the numbers
+    /// and the two big actions live here; the scanning state and the empty note
+    /// show in both states, because they are status rather than chrome.
+    @ViewBuilder
+    private var libraryBlocks: some View {
+        if library.isScanning {
+            HStack(spacing: 8) {
+                ProgressView().scaleEffect(0.7)
+                Text("Scanning…")
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textSecondary)
+            }
+        }
+
+        if library.tracks.isEmpty, !library.isScanning {
+            EmptyNote(
+                icon: "folder.badge.plus",
+                title: "No music yet",
+                message: "Copy audio into the app's folder in the Files app, then pull to rescan from Settings."
+            )
+        }
+
+        if !network.isOnline {
+            HStack(spacing: 10) {
+                PillButton(title: "Play All", systemImage: "play.fill", prominent: true) {
+                    player.playAll(library.tracks)
+                }
+                PillButton(title: "Shuffle All", systemImage: "shuffle") {
+                    player.playAll(library.tracks, shuffled: true)
+                }
+            }
+            .disabled(library.tracks.isEmpty)
+            .opacity(library.tracks.isEmpty ? 0.45 : 1)
+
+            HStack(alignment: .top, spacing: 10) {
+                StatCard(title: "All time") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(Fmt.listening(app.listeningSeconds))
+                            .font(Theme.display(22))
+                            .foregroundColor(Theme.textPrimary)
+                        HStack(spacing: 2) {
+                            ForEach(0..<12, id: \.self) { index in
+                                RoundedRectangle(cornerRadius: 1)
+                                    .fill(segmentOn(index) ? Theme.textTertiary : Theme.panelLift)
+                                    .frame(height: 4)
+                            }
+                        }
+                    }
+                }
+                StatCard(title: "Library") {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(Fmt.count(library.tracks.count, "song"))
+                            .font(Theme.title(14))
+                            .foregroundColor(Theme.textPrimary)
+                        Text(Fmt.count(app.playCount, "play"))
+                            .font(Theme.title(14))
+                            .foregroundColor(Theme.textPrimary)
+                        Text("\(Fmt.percent(library.hiResShare)) hi-res")
+                            .font(Theme.title(14))
+                            .foregroundColor(Theme.accent)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Crest's segmented level bar, as listening share of a 10-hour reference.
+    private func segmentOn(_ index: Int) -> Bool {
+        let fraction = min(1, app.listeningSeconds / (10 * 3600))
+        return Double(index) / 12.0 < fraction
     }
 
     private var segmented: some View {

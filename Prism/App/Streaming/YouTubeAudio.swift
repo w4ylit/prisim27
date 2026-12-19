@@ -88,6 +88,9 @@ enum YouTubeAudio {
         request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
         request.setValue(client.userAgent, forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 20
+        for (field, value) in YouTubeSessionHeaders.current() {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
 
         var clientFields: [String: Any] = [
             "clientName": client.name,

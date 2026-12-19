@@ -68,6 +68,9 @@ enum YTMusicHome {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
         request.timeoutInterval = 15
+        for (field, value) in YouTubeSessionHeaders.current() {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
 
         let body: [String: Any] = [
             "context": [

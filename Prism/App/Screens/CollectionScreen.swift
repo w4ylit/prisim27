@@ -97,12 +97,21 @@ struct CollectionScreen: View {
 
     private func load() {
         guard !isLoading, tracks.isEmpty else { return }
+
+        // Coming back to a page you already opened costs nothing.
+        if let remembered = HomeFeed.shared.cachedCollection(browseID) {
+            tracks = remembered
+            Trace.mark("collection.cached \(remembered.count)")
+            return
+        }
+
         isLoading = true
         error = nil
         Task {
             do {
                 let found = try await YTMusicHome.collection(browseID: browseID)
                 tracks = found
+                HomeFeed.shared.remember(found, for: browseID)
                 if found.isEmpty { error = "YouTube Music returned nothing for this." }
             } catch {
                 self.error = error.localizedDescription

@@ -7,6 +7,8 @@ struct SettingsScreen: View {
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @State private var showImporter = false
+    @State private var showSignIn = false
+    @ObservedObject private var session = YouTubeSession.shared
 
     var body: some View {
         NavigationView {
@@ -102,6 +104,47 @@ struct SettingsScreen: View {
                             }
                         }
                     }
+                    .panel(radius: Theme.corner)
+
+                    SectionLabel(text: "Account")
+                    VStack(alignment: .leading, spacing: 8) {
+                        if session.isSignedIn {
+                            HStack(spacing: 6) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 11))
+                                Text("Signed in to YouTube Music")
+                                    .font(Theme.body(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                Spacer(minLength: 0)
+                            }
+                            Text("Your account's own library, playlists and history, using the session the web view left behind.")
+                                .font(Theme.micro(10))
+                                .foregroundColor(Theme.textTertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Sign out") { session.signOut() }
+                                .font(Theme.detail(12))
+                                .foregroundColor(Theme.accent)
+                        } else {
+                            Text("Not signed in. Search and playback work without an account; signing in adds your library and playlists.")
+                                .font(Theme.micro(10))
+                                .foregroundColor(Theme.textTertiary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button {
+                                showSignIn = true
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "person.crop.circle")
+                                        .font(.system(size: 12))
+                                    Text("Sign in with Google")
+                                        .font(Theme.detail(13))
+                                }
+                                .foregroundColor(Theme.accent)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .panel(radius: Theme.corner)
 
                     SectionLabel(text: "Diagnostics")
@@ -205,6 +248,9 @@ struct SettingsScreen: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
+        .sheet(isPresented: $showSignIn) {
+            SignInView()
+        }
         .sheet(isPresented: $showImporter) {
             FileImporter { urls in
                 showImporter = false

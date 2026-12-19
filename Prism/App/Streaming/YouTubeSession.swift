@@ -1,0 +1,175 @@
+import CryptoKit
+import Foundation
+import Security
+import WebKit
+
+/// The signed-in YouTube Music session, if there is one.
+///
+/// Sign-in happens in a web view of the real site — the same thing BitChord does,
+/// and the only route that does not ask for an app password. Google leaves the
+/// session as cookies, and InnerTube accepts those cookies as an identity when
+/// they are signed: `SAPISIDHASH <timestamp>_<sha1(timestamp + " " + SAPISID +
+/// " " + origin)>`. That is what this turns them into.
+///
+/// The cookies are a **credential**: anyone holding them is the account. They go
+/// in the keychain, never in `UserDefaults`, and `signOut` deletes them.
+@MainActor
+final class YouTubeSession: ObservableObject {
+    static let shared = YouTubeSession()
+
+    @Published private(set) var isSignedIn = false
+    /// Shown in Settings so the state is never a mystery.
+    @Published private(set) var accountLabel: String?
+
+    private struct Stored: Codable {
+        var sapisid: String
+        var label: String?
+    }
+
+    private var stored: Stored?
+    private static let keychainAccount = "prism.youtube.session"
+
+    private init() {
+        stored = Self.readKeychain()
+        isSignedIn = stored != nil
+        accountLabel = stored?.label
+        YouTubeSessionHeaders.set(stored?.sapisid)
+    }
+
+    /// Called by the sign-in web view once the cookies are there.
+    func adopt(cookieHeader: String, label: String?) {
+        guard let sapisid = Self.sapisid(from: cookieHeader) else {
+            Trace.mark("signin: no SAPISID in cookies")
+            return
+        }
+        let record = Stored(sapisid: sapisid, label: label)
+        stored = record
+        YouTubeSessionHeaders.set(sapisid)
+        isSignedIn = true
+        accountLabel = label
+        Self.writeKeychain(record)
+        Trace.mark("signin: adopted \(label.map { String($0.prefix(24)) } ?? "account")")
+    }
+
+    func signOut() {
+        stored = nil
+        YouTubeSessionHeaders.set(nil)
+        isSignedIn = false
+        accountLabel = nil
+        Self.deleteKeychain()
+        // The web view's cookies have to go too, or the next visit is still signed in.
+        SignInCookies.clear()
+        Trace.mark("signin: signed out")
+    }
+
+    /// Headers for every InnerTube request. Empty when signed out, which is the
+    /// same anonymous state the app had before this existed.
+    func headers() -> [String: String] {
+        YouTubeSessionHeaders.current()
+    }
+
+    /// What a web view needs to keep the session alive between launches.
+    var cookieHeader: String? {
+        guard let stored else { return nil }
+        return "SAPISID=\(stored.sapisid); __Secure-3PAPISID=\(stored.sapisid)"
+    }
+
+    // MARK: - Bits
+
+    private static func sapisid(from header: String) -> String? {
+        for pair in header.split(separator: ";") {
+            let trimmed = pair.trimmingCharacters(in: .whitespaces)
+            for name in ["__Secure-3PAPISID=", "SAPISID="] {
+                if trimmed.hasPrefix(name) {
+                    let value = String(trimmed.dropFirst(name.count))
+                    if value.count > 10 { return value }
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Keychain
+
+    private static func deleteKeychain() {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: keychainAccount,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+
+    private static func writeKeychain(_ record: Stored) {
+        deleteKeychain()
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: keychainAccount,
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+        ]
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    private static func readKeychain() -> Stored? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: keychainAccount,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data
+        else { return nil }
+        return try? JSONDecoder().decode(Stored.self, from: data)
+    }
+}
+
+/// The web view's data store, exposed so the sign-in view and sign-out agree on it.
+enum WKWebsiteDataStoreHolder {
+    static let store = WKWebsiteDataStore.default()
+    static let allTypes = WKWebsiteDataStore.allWebsiteDataTypes()
+}
+
+/// The web view's cookie jar, kept apart so sign-out can clear it.
+enum SignInCookies {
+    static func clear() {
+        let store = WKWebsiteDataStoreHolder.store
+        store.removeData(ofTypes: WKWebsiteDataStoreHolder.allTypes, modifiedSince: .distantPast)
+    }
+}
+
+/// The session headers, readable from any thread.
+///
+/// The request builders are `async` and not main-actor isolated, so the signed-in
+/// identity is kept here under a lock rather than reached through the observable
+/// singleton. The hash is computed per request because the timestamp is part of
+/// what Google verifies.
+enum YouTubeSessionHeaders {
+    private static let lock = NSLock()
+    private static var sapisid: String?
+
+    static func set(_ value: String?) {
+        lock.lock()
+        sapisid = value
+        lock.unlock()
+    }
+
+    static func current() -> [String: String] {
+        lock.lock()
+        let secret = sapisid
+        lock.unlock()
+        guard let secret else { return [:] }
+
+        let origin = "https://music.youtube.com"
+        let timestamp = String(Int(Date().timeIntervalSince1970))
+        let digest = Insecure.SHA1.hash(data: Data("\(timestamp) \(secret) \(origin)".utf8))
+        let hash = digest.map { String(format: "%02x", $0) }.joined()
+        return [
+            "Authorization": "SAPISIDHASH \(timestamp)_\(hash)",
+            "X-Origin": origin,
+            "X-Goog-AuthUser": "0",
+        ]
+    }
+}
