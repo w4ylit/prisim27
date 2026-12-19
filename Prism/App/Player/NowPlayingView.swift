@@ -63,7 +63,10 @@ private struct PlayerBody: View {
             // percentage was always going to be a coin toss — and a coin toss is
             // what cropped the panel off the bottom.
             let grabHeight: CGFloat = compact ? 16 : 22
-            let coverMax = max(96, usable * (compact ? 0.30 : 0.36))
+            // A concrete square, not a flexible one. Flexible children in a stack
+            // that already fills its parent is exactly how the cover ended up
+            // drawn outside the layout and over the panel.
+            let coverSide = max(88, min(geo.size.width - side * 2, usable * (compact ? 0.34 : 0.40)))
 
             ZStack {
                 background
@@ -77,8 +80,7 @@ private struct PlayerBody: View {
                     // inside it fought the transition.
                     VStack(spacing: 0) {
                         grabBand(height: grabHeight)
-                        cover(track)
-                            .frame(maxWidth: geo.size.width - side * 2, maxHeight: coverMax)
+                        cover(track, side: coverSide)
                         Spacer(minLength: compact ? 6 : 12)
                         panel(track, compact: compact)
                         Spacer(minLength: 0)
@@ -143,27 +145,28 @@ private struct PlayerBody: View {
 
     /// The cover, as a flexible square. A fixed-size view plus a fixed-size screen
     /// is two decisions that can disagree; this is one that cannot.
-    private func cover(_ track: Track) -> some View {
+    private func cover(_ track: Track, side: CGFloat) -> some View {
         Group {
             if let image = track.artwork {
                 Image(uiImage: image)
                     .resizable()
-                    .aspectRatio(1, contentMode: .fit)
+                    .aspectRatio(contentMode: .fill)
             } else {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(Theme.panelLift)
-                    .aspectRatio(1, contentMode: .fit)
             }
         }
+        .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .shadow(color: .black.opacity(0.32), radius: 18, y: 10)
         .scaleEffect(player.isPlaying ? 1 : 0.97)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: player.isPlaying)
     }
 
-    /// Everything on this screen that is coloured comes from the cover.
+    /// Everything on this screen that is coloured comes from the cover — unless
+    /// the switch in Settings says otherwise.
     private var accent: Color {
-        player.palette.first ?? Theme.accent
+        app.coverAccentEnabled ? player.coverAccent : Theme.accent
     }
 
     // MARK: - Panel

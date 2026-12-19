@@ -260,6 +260,21 @@ struct SettingsScreen: View {
                             }
                         }
                         .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                        Divider().background(Theme.edge)
+
+                        Toggle(isOn: $app.coverAccentEnabled) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Colour from the cover")
+                                    .font(Theme.body(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text("Buttons and sliders take the lightest colour in the artwork. Turn off to use the app's own accent.")
+                                    .font(Theme.micro(9))
+                                    .foregroundColor(Theme.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
                     }
                     .padding(12)
                     .panel(radius: Theme.corner)

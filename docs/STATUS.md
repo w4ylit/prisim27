@@ -129,6 +129,30 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The cover, third attempt — and it was my fault twice
+
+Flexible children in a stack that already fills its parent is not a fix, it is a
+second way to be wrong. The cover was `aspectRatio(1, .fit)` inside `maxWidth`/
+`maxHeight`, and SwiftUI resolved that by drawing it outside the layout, over the
+panel. It is a **concrete square** again: `min(width − 2·side, usable × 0.34)` on a
+compact screen, `0.40` otherwise, applied as `frame(width:height:)` on a fill-scaled
+image with a clip shape. One number, one place, no negotiation.
+
+The lesson recorded three times now: when a layout misbehaves, remove the degrees of
+freedom rather than add arithmetic around them.
+
+## The accent was the wrong colour, not the wrong surface
+
+`palette.first` is whichever colour the extractor liked, which was a near-black teal —
+so filled keys read as *disabled* rather than light. `LocalPlayer.coverAccent` picks the
+**lightest** palette entry and mixes it toward white until its luminance is at least
+0.62, which is the point where a filled button stops disappearing into a dark panel.
+Docks, play keys, active mode blocks, both sliders, footer keys and the offline glyph
+all read it.
+
+**Settings → Appearance → Colour from the cover** turns it off and restores the app
+accent, next to the translucent-surfaces switch.
+
 ## Why the player was cropped, and the second half of the fix
 
 Two builds, one cause, and I got it wrong the first time by fixing the arithmetic

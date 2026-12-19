@@ -8,6 +8,10 @@ final class AppState: ObservableObject {
     /// Translucent surfaces everywhere, or solid panels. Mirrored into `Glass`
     /// so `panel()` — applied by most views in the app — can read it without an
     /// environment lookup.
+    /// Buttons take their colour from the artwork, or from the app.
+    @Published var coverAccentEnabled: Bool = true {
+        didSet { defaults.set(coverAccentEnabled, forKey: Keys.coverAccent) }
+    }
     @Published var glassEnabled: Bool = true {
         didSet {
             Glass.enabled = glassEnabled
@@ -30,6 +34,7 @@ final class AppState: ObservableObject {
         static let recent = "prism.recentTrackIDs"
         static let pinned = "prism.pinnedAlbumKey"
         static let glass = "prism.glassEnabled"
+        static let coverAccent = "prism.coverAccentEnabled"
     }
 
     init() {
@@ -37,6 +42,9 @@ final class AppState: ObservableObject {
         playCount = defaults.integer(forKey: Keys.plays)
         recentTrackIDs = defaults.stringArray(forKey: Keys.recent) ?? []
         pinnedAlbumKey = defaults.string(forKey: Keys.pinned)
+        if defaults.object(forKey: Keys.coverAccent) != nil {
+            coverAccentEnabled = defaults.bool(forKey: Keys.coverAccent)
+        }
         if defaults.object(forKey: Keys.glass) != nil {
             glassEnabled = defaults.bool(forKey: Keys.glass)
         }
