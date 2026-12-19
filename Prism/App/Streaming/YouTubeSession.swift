@@ -136,7 +136,13 @@ enum WKWebsiteDataStoreHolder {
 enum SignInCookies {
     static func clear() {
         let store = WKWebsiteDataStoreHolder.store
-        store.removeData(ofTypes: WKWebsiteDataStoreHolder.allTypes, modifiedSince: .distantPast)
+        // The completion-handler form on purpose: the bare call resolves to the
+        // `async` overload in this SDK, and this runs from a synchronous command.
+        store.removeData(
+            ofTypes: WKWebsiteDataStoreHolder.allTypes,
+            modifiedSince: .distantPast,
+            completionHandler: {}
+        )
     }
 }
 

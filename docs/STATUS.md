@@ -129,6 +129,27 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Two compile errors worth naming
+
+Both were type-level, which is the class only a compiler catches — no linter here
+would have found either.
+
+1. **The cache declared the wrong value type.** `collections` was
+   `[String: [InnerTubeCachedTrack]]` while every use treated the lookup as a single
+   entry: `entry.at`, `entry.tracks`, and an assignment of one `InnerTubeCachedTrack`.
+   Three errors from one bracket. Dictionary-of-array is the shape that reads right
+   when skimming, which is exactly why it survived a review pass.
+
+2. **`async` overload picked up by accident.** `WKWebsiteDataStore.removeData` has
+   both a completion-handler form and an `async` form, and the bare call resolves to
+   the `async` one in a current SDK — so sign-out, a synchronous command, was told it
+   did not support concurrency. It now names `completionHandler:` explicitly, because
+   the intent is "fire and forget", not "await".
+
+The lesson recorded here is not "be careful": it is that new declarations get read
+against **every use** before a push, and that SDK methods with an async twin are
+always spelled with their completion parameter.
+
 ## The local blocks move into Library, and the feed stops re-fetching
 
 Offline, Home is hidden and Library is the front page — so the things that describe

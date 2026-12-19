@@ -36,7 +36,7 @@ final class HomeFeed: ObservableObject {
 
     /// Album and playlist pages, kept per browse id for the session. Opening the
     /// same card twice must not re-fetch a page that has not changed.
-    private var collections: [String: [InnerTubeCachedTrack]] = [:]
+    private var collections: [String: InnerTubeCachedTrack] = [:]
 
     struct InnerTubeCachedTrack {
         let tracks: [RemoteTrack]
