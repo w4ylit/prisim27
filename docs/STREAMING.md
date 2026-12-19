@@ -29,6 +29,24 @@ during the current track, so a boundary does not wait on a download.
 
 Not built yet: browse, library, playlists, account.
 
+## The fallback: YouTube Music's own audio
+
+JioSaavn serves most of the catalogue but not all of it — regional releases, new
+singles, covers, uploads. When matching fails, `YouTubeAudio` asks
+`youtubei/v1/player` directly. Implemented in `Prism/App/Streaming/YouTubeAudio.swift`.
+
+Two limits are **deliberate**, not unfinished:
+
+- Formats offered only as `signatureCipher` are skipped. Deciphering that is a
+  JavaScript engine and a permanent maintenance tax; a client that returns a plain
+  `url` is cheaper. Three clients are tried in order (`ANDROID_VR`, `IOS`,
+  `WEB_REMIX`) because what one refuses another may hand over.
+- No PO token, so the CDN may throttle the bitrate. Reduced but correct audio beats
+  silence for a song nothing else serves. This is the ceiling of the route without
+  the `SwiftyTube` vendoring described below.
+- Only `audio/mp4` is accepted, because the engine opens MP4 natively. A WebM
+  container would need another demuxer; skipping it is more honest than pretending.
+
 ## Playback is the hard part, and it is the next decision
 
 Three routes, all seen in the reference clients:

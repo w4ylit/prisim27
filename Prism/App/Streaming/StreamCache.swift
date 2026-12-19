@@ -49,11 +49,59 @@ final class StreamCache: ObservableObject {
     }
 
     func track(for remote: RemoteTrack) async -> Track? {
-        guard let song = await SourceMatcher.bestMatch(for: remote) else {
-            lastError = "No playable source for \u{201C}\(remote.title)\u{201D}"
+        // JioSaavn first: it is faster, gives a better bitrate, and is where most
+        // of the catalogue lives.
+        if let song = await SourceMatcher.bestMatch(for: remote) {
+            if let track = await track(for: song) { return track }
+        }
+        // Not there, or there but unplayable — regional releases, new singles,
+        // covers, uploads. The catalogue that named the track can serve it too.
+        Trace.mark("yt fallback: \(remote.title.prefix(22))")
+        return await youTubeTrack(for: remote)
+    }
+
+    /// The last resort, and a real one: YouTube Music's own audio.
+    private func youTubeTrack(for remote: RemoteTrack) async -> Track? {
+        guard !busyIDs.contains(remote.id) else { return nil }
+        busyIDs.insert(remote.id)
+        defer { busyIDs.remove(remote.id) }
+
+        do {
+            let url = folder.appendingPathComponent("yt-\(remote.id).m4a")
+            var kbps = 0
+            if !FileManager.default.fileExists(atPath: url.path) {
+                let format = try await YouTubeAudio.audioURL(videoID: remote.id)
+                kbps = format.bitrateKbps
+                let (temporary, response) = try await URLSession.shared.download(from: format.url)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                guard status == 200 else { throw YouTubeAudioError.http(status) }
+                try? FileManager.default.removeItem(at: url)
+                try FileManager.default.moveItem(at: temporary, to: url)
+                bitrateFor(remote.id, kbps)
+            }
+
+            let artwork = await artworkData(url: remote.artworkURL, key: remote.id)
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+            lastError = nil
+
+            return Track(
+                url: url,
+                title: remote.title,
+                artist: remote.artist,
+                album: remote.album,
+                duration: remote.duration,
+                sampleRate: 44_100,
+                bitDepth: 0,
+                bitrateKbps: bitrateFor(remote.id, nil),
+                format: "M4A",
+                artworkData: artwork,
+                sizeBytes: size
+            )
+        } catch {
+            lastError = "Not on JioSaavn, and YouTube Music would not serve it: \(error.localizedDescription)"
+            Trace.mark("yt fallback failed: \(error.localizedDescription.prefix(40))")
             return nil
         }
-        return await track(for: song)
     }
 
     /// Downloads (once) and returns a `Track` ready for the player.
@@ -106,8 +154,12 @@ final class StreamCache: ObservableObject {
     }
 
     private func artworkData(for song: SaavnSong) async -> Data? {
-        if let cached = artworkMemory[song.id] { return cached }
-        guard let url = song.artworkURL else { return nil }
+        await artworkData(url: song.artworkURL, key: song.id)
+    }
+
+    private func artworkData(url: URL?, key: String) async -> Data? {
+        if let cached = artworkMemory[key] { return cached }
+        guard let url else { return nil }
         guard let (data, _) = try? await URLSession.shared.data(from: url),
               let image = UIImage(data: data)
         else { return nil }
@@ -119,7 +171,7 @@ final class StreamCache: ObservableObject {
             image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
         let jpeg = rendered.jpegData(compressionQuality: 0.82)
-        artworkMemory[song.id] = jpeg
+        artworkMemory[key] = jpeg
         return jpeg
     }
 }

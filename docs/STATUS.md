@@ -129,6 +129,34 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## When JioSaavn does not have it, YouTube Music serves it
+
+Some songs are simply not in that catalogue — regional releases, new singles,
+covers, uploads. The fallback is not a second catalogue, it is the original one:
+`YouTubeAudio` asks `youtubei/v1/player` for the track the listener actually picked.
+
+Order: JioSaavn first (faster, better bitrate, most of the library), then YouTube
+Music, then an error that says which of the two refused and why.
+
+Three deliberate limits, each chosen over a worse alternative:
+
+- **Ciphered formats are skipped, not solved.** `signatureCipher` needs a JS engine
+  and permanent upkeep; three clients (`ANDROID_VR`, `IOS`, `WEB_REMIX`) are tried
+  because what one refuses another often returns with a plain `url`.
+- **No PO token**, so the CDN may throttle. Slower, quieter, still the right song.
+- **Only `audio/mp4`.** The engine opens MP4 natively; WebM would need a demuxer.
+
+Downloads land as `yt-<videoId>.m4a` beside the JioSaavn files, so the second play
+is a file read like any other, and the queue's pending path needs no special case.
+
+`Trace` names every step: `yt fallback: <title>`, `yt.audio <client> itag 140 129k`,
+`yt.audio <client> refused: <reason>`, `yt fallback failed: <reason>`.
+
+**Not verifiable from here.** This sandbox cannot reach `music.youtube.com` or
+`googlevideo`, so the client versions and request shapes are written from known
+behaviour, not from a captured answer. If every track falls through, the trace names
+the client and the reason it refused — that is the line to send, not the symptom.
+
 ## The queue holds names, not just files
 
 The engine could only queue files. YouTube Music hands us **names** — a video id and

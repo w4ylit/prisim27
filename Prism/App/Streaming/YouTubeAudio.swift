@@ -1,0 +1,175 @@
+import Foundation
+
+/// Audio for a track JioSaavn does not have.
+///
+/// The catalogue is YouTube Music. JioSaavn serves most of it, but not all —
+/// regional releases, new singles, covers and uploads simply are not there. When
+/// the scraper comes up empty, the same service that named the track can hand out
+/// the audio, so the fallback is not a different catalogue but the original one.
+///
+/// Deliberate limits, because the alternative is guessing:
+///
+/// - A format that offers only `signatureCipher` is **skipped**, not deciphered.
+///   Solving that transform is a JavaScript engine and a maintenance burden; a
+///   client that returns a plain `url` is cheaper and honest about what it is.
+/// - No PO token is requested. Without one the CDN may cap the bitrate, which is
+///   audibly reduced but correct audio — and far better than silence for a song
+///   nothing else serves. `docs/STREAMING.md` records the trade.
+/// - Only `audio/mp4` is accepted. The engine opens MP4/M4A natively; a WebM
+///   container would need another demuxer, and quietly playing nothing while
+///   claiming success is the failure mode worth avoiding.
+enum YouTubeAudio {
+    struct Format {
+        let url: URL
+        let itag: Int
+        let mimeType: String
+        let bitrateKbps: Int
+    }
+
+    /// Clients tried in order. Each returns a different shape of answer, and what
+    /// one refuses another may hand over without ceremony. Newest first: the older
+    /// the client, the more often it is asked to prove itself.
+    private static let clients: [(name: String, version: String, userAgent: String, extra: [String: Any])] = [
+        (
+            "ANDROID_VR",
+            "1.60.19",
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip",
+            [
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "androidSdkVersion": 32,
+                "osName": "Android",
+                "osVersion": "12",
+            ]
+        ),
+        (
+            "IOS",
+            "19.45.4",
+            "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
+            [
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.1.0.22B83",
+            ]
+        ),
+        (
+            "WEB_REMIX",
+            "1.20240101.00.00",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+            [:]
+        ),
+    ]
+
+    static func audioURL(videoID: String) async throws -> Format {
+        guard !videoID.isEmpty else { throw YouTubeAudioError.unplayable("no video id") }
+        var lastReason = "no client answered"
+
+        for client in clients {
+            do {
+                let format = try await ask(client: client, videoID: videoID)
+                Trace.mark("yt.audio \(client.name) itag \(format.itag) \(format.bitrateKbps)k")
+                return format
+            } catch {
+                lastReason = error.localizedDescription
+                Trace.mark("yt.audio \(client.name) refused: \(lastReason.prefix(40))")
+            }
+        }
+        throw YouTubeAudioError.unplayable(lastReason)
+    }
+
+    private static func ask(
+        client: (name: String, version: String, userAgent: String, extra: [String: Any]),
+        videoID: String
+    ) async throws -> Format {
+        var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/player?key=\(InnerTube.apiKey)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        request.setValue(client.userAgent, forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 20
+
+        var clientFields: [String: Any] = [
+            "clientName": client.name,
+            "clientVersion": client.version,
+            "hl": "en",
+            "gl": "US",
+        ]
+        for (key, value) in client.extra { clientFields[key] = value }
+
+        let body: [String: Any] = [
+            "context": ["client": clientFields],
+            "videoId": videoID,
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw YouTubeAudioError.http((response as? HTTPURLResponse)?.statusCode ?? -1)
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw YouTubeAudioError.malformed
+        }
+        if let status = playability(in: json), status != "OK" {
+            let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? status
+            throw YouTubeAudioError.unplayable(reason)
+        }
+        guard let format = bestAudio(in: json) else {
+            throw YouTubeAudioError.unplayable("no m4a audio offer")
+        }
+        return format
+    }
+
+    // MARK: - Parsing (pure, and tested)
+
+    static func playability(in json: [String: Any]) -> String? {
+        (json["playabilityStatus"] as? [String: Any])?["status"] as? String
+    }
+
+    /// The best playable MP4 audio offer, or nil.
+    ///
+    /// Plain `url` entries only: an entry carrying `signatureCipher` (or `cipher`)
+    /// needs the transform this deliberately does not implement, so it is passed
+    /// over rather than guessed at.
+    static func bestAudio(in json: [String: Any]) -> Format? {
+        guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
+        var offers: [[String: Any]] = []
+        for key in ["adaptiveFormats", "formats"] {
+            if let list = streaming[key] as? [[String: Any]] { offers.append(contentsOf: list) }
+        }
+
+        var best: Format?
+        for offer in offers {
+            guard let mime = offer["mimeType"] as? String,
+                  mime.hasPrefix("audio/mp4")
+            else { continue }
+            guard let urlString = offer["url"] as? String,
+                  let url = URL(string: urlString)
+            else { continue }
+
+            let kbps = ((offer["bitrate"] as? Int) ?? 0) / 1000
+            let itag = (offer["itag"] as? Int) ?? 0
+            let candidate = Format(url: url, itag: itag, mimeType: mime, bitrateKbps: kbps)
+            if best == nil || candidate.bitrateKbps > (best?.bitrateKbps ?? -1) {
+                best = candidate
+            }
+        }
+        return best
+    }
+}
+
+enum YouTubeAudioError: LocalizedError {
+    case http(Int)
+    case malformed
+    case unplayable(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .http(let code): return "YouTube Music answered \(code)"
+        case .malformed: return "YouTube Music sent something unreadable"
+        case .unplayable(let reason): return reason
+        }
+    }
+}
