@@ -16,6 +16,7 @@ struct PrismApp: App {
                 .environmentObject(player)
                 .environmentObject(network)
                 .environmentObject(downloads)
+                .environmentObject(YouTubeSession.shared)
                 .preferredColorScheme(.dark)
                 .onAppear {
                     Trace.startWatchdog()

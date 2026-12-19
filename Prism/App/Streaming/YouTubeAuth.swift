@@ -143,6 +143,8 @@ enum YouTubeAuth {
     /// compiler saying the same thing.
     static func signOut() async {
         delete()
+        // The account pages belonged to whoever just left.
+        AccountStore.shared.clear()
         await MainActor.run { YouTubeSession.shared.signOut() }
     }
 

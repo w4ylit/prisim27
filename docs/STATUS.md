@@ -129,6 +129,36 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The account, now that signing in means something
+
+Sign-in was doing nothing visible, which is indistinguishable from not working. The
+account screens are the answer to "so what".
+
+`YouTubeAccount` asks the same `browse` endpoint Home uses, with five stable ids:
+`FEmusic_liked_videos`, `FEmusic_liked_albums`, `FEmusic_liked_playlists`,
+`FEmusic_library_corpus_track_artists`, `FEmusic_history`. Liked songs and history
+come back as responsive list items and go through `InnerTube`'s existing parser;
+albums, playlists and artists come back as two-row cards and go through
+`YTMusicHome.twoRowItem` — the parsers already existed, which is why this tranche is
+mostly screen and not protocol work.
+
+`AccountStore` remembers each page for ten minutes, so moving between tabs is free —
+the same rule as the home feed, applied where it matters most, since these responses
+are the largest in the app.
+
+**Where it lives.** Library, as a *From YouTube Music* row above the local list, and
+only when signed in. The account's library is a library; putting it anywhere else
+would be inventing a second home.
+
+**What could not be verified here.** The five browse ids are written from knowledge
+of YouTube Music's own web client, not fetched — this sandbox cannot reach
+`music.youtube.com`. If a tab comes back empty against a real signed-in account, the
+id is the suspect, and `Trace` writes `account.<page> <count>` so the log names it.
+Empty is not treated as an error state indistinguishable from failure: the tab says
+"Nothing liked yet" rather than pretending the network broke.
+
+---
+
 ## Library fixed, and a sign-in that does not use a web view
 
 Three things from the same report.

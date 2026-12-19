@@ -17,6 +17,7 @@ struct LibraryScreen: View {
     @State private var mode: Mode = .songs
     @State private var showImporter = false
     @State private var importNote: String?
+    @EnvironmentObject private var session: YouTubeSession
 
     var body: some View {
         NavigationView {
@@ -44,6 +45,31 @@ struct LibraryScreen: View {
                         .accessibilityLabel("Add music files")
                     }
                     .padding(.top, 4)
+
+                    if session.isSignedIn || YouTubeAuth.isSignedIn {
+                        NavigationLink(destination: AccountScreen()) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "person.crop.circle")
+                                    .font(.system(size: 15))
+                                    .foregroundColor(Theme.accent)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("From YouTube Music")
+                                        .font(Theme.body(13))
+                                        .foregroundColor(Theme.textPrimary)
+                                    Text("Liked songs, albums, playlists")
+                                        .font(Theme.micro(9))
+                                        .foregroundColor(Theme.textTertiary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(Theme.textTertiary)
+                            }
+                            .padding(12)
+                            .panel(radius: Theme.corner)
+                        }
+                        .buttonStyle(.plain)
+                    }
 
                     libraryBlocks
 
