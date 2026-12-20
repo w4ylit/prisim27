@@ -67,9 +67,15 @@ final class StreamingSearch: ObservableObject {
                 // The catalogue is YouTube Music: that is what the owner wants
                 // to browse. Playback is a separate step — see SourceMatcher.
                 var items = try await InnerTube.searchItems(trimmed, filter: filter)
-                // An empty filtered answer is more likely a filter YouTube Music has
-                // stopped honouring than a query with no matches, so it is asked again
-                // unfiltered and narrowed here instead.
+                // The scope is enforced here as well as on the wire. A filter YouTube Music
+                // ignores still returns *something*, and in the Albums tab that something
+                // was a list of songs — which is exactly what "the tabs do not work" looked
+                // like. A mismatch is filtered out, never shown.
+                if let wanted = kind {
+                    items = items.filter { $0.kind == wanted }
+                }
+                // And if the filtered answer came back with nothing of the right kind, it is
+                // asked again without the filter and narrowed here.
                 if items.isEmpty, filter != nil {
                     let unfiltered = try await InnerTube.searchItems(trimmed, filter: nil)
                     items = kind.map { wanted in unfiltered.filter { $0.kind == wanted } } ?? unfiltered

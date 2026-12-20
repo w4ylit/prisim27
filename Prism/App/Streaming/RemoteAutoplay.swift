@@ -54,6 +54,9 @@ final class RemoteAutoplay: ObservableObject {
         guard remotes.indices.contains(index) else { return }
         installResolver(for: player)
 
+        // The whole queue's covers, before the queue is even drawn: a list of grey squares
+        // that fills in one row at a time is worse than the same list filling in at once.
+        StreamCache.shared.prefetchArtwork(for: remotes)
         let placeholders = remotes.map { StreamCache.shared.placeholder(for: $0) }
         for (remote, placeholder) in zip(remotes, placeholders) {
             named[placeholder.id] = remote
@@ -75,6 +78,7 @@ final class RemoteAutoplay: ObservableObject {
         let began = CACurrentMediaTime()
 
         installResolver(for: player)
+        StreamCache.shared.prefetchArtwork(for: remote)
 
         guard let track = await StreamCache.shared.track(for: remote) else {
             player.abortPreparation(StreamCache.shared.lastError ?? "Could not load \(remote.title).")
@@ -151,6 +155,7 @@ final class RemoteAutoplay: ObservableObject {
         do {
             let list = try await InnerTube.nextUp(videoID: remote.id, limit: 20)
             Trace.mark("upnext \(list.count) for \(remote.title.prefix(18))")
+            StreamCache.shared.prefetchArtwork(for: list)
             var added = 0
             for candidate in list where !seen.contains(candidate.id) {
                 seen.insert(candidate.id)

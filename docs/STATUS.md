@@ -1590,3 +1590,41 @@ empty a tab.
 **Not verified:** the two new filter params, the subscribe endpoint and its error body, and
 whether a name lookup lands on the right artist. All three are guesses the next run has to
 answer.
+
+## Build log 10 — the cover that broke the page, and the tabs that did not work
+
+**The layout bug, finally named.** `PageHero` put the photograph *inside* the stack. A
+`.fill` image reports an ideal size of its own, so a wide picture made the stack wider than
+the screen and everything measured against it — the name, the buttons — was pushed off the
+edge. This is the same failure the player's cover had. The picture is now an overlay on a
+`Color.clear`, which cannot affect layout, and is downsampled to 640px before it is decoded.
+
+**Underlines gone, marquee in.** The artist and album links are no longer underlined. A title
+that does not fit now moves instead of losing its end: `Design/Marquee.swift` measures the
+line and, only when it overflows, drives a triangle-wave offset from `TimelineView` — not
+`withAnimation`, which the player's five-per-second redraw cancels. Used on the player's
+title and its artist/album line, and on both page headers.
+
+**Search tabs.** Two causes. Album and artist rows in those tabs are
+`musicResponsiveListItemRenderer` with no video id, and every one of them was being thrown
+away for not being a song; they now parse as catalogue rows with a browse id. And the scope is
+enforced client-side as well as on the wire, so a filter YouTube Music ignores cannot fill the
+Albums tab with songs.
+
+**Episodes.** Rows whose item type says podcast/episode, or whose first detail run says
+"Episode", are dropped — from search, from account pages, from the radio queue.
+
+**Subscribe.** The private `subscription/subscribe` body I guessed came back "request
+contains an invalid argument". It now uses the documented Data API (`subscriptions.insert`,
+and list-then-delete to unsubscribe), so a failure is Google's own sentence: scope, quota,
+or sign-in.
+
+**JioSaavn.** The query now names the album, the score counts it, and a candidate that
+advertises a version the request did not ask for (live, remix, cover, karaoke, sped up…)
+is pushed below the line. Threshold raised 0.55 → 0.62. Nothing matching still falls back to
+YouTube Music's own audio.
+
+**Covers.** Queue rows are built from placeholders, and a placeholder has no artwork at all.
+`StreamCache.prefetchArtwork` now downloads the cover for a whole queue (and for the radio's
+next-up list) into the cache `Track.artwork` reads, and album/artist rows inherit the page's
+cover when their own row had none.

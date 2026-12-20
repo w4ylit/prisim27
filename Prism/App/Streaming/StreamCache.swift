@@ -11,6 +11,10 @@ import UIKit
 @MainActor
 final class StreamCache: ObservableObject {
     @Published private(set) var busyIDs: Set<String> = []
+    /// Bumped whenever a cover arrives for a row that was drawn without one. The queue and
+    /// the player's cover are built from placeholders, and a placeholder has no artwork
+    /// until this fetches it.
+    @Published private(set) var artworkRevision = 0
     @Published private(set) var lastError: String?
 
     static let shared = StreamCache()
@@ -47,6 +51,44 @@ final class StreamCache: ObservableObject {
             sizeBytes: 0
         )
     }
+
+    /// The key `Track.artwork` looks under, for a track that has not been downloaded: the
+    /// placeholder's URL path. Keeping it in one function means the fetch and the lookup
+    /// cannot drift apart.
+    static func placeholderArtworkKey(for videoID: String) -> String {
+        "/track/" + videoID
+    }
+
+    /// Downloads the covers for a list of catalogue rows — a queue, an album, a playlist —
+    /// into the same cache `Track.artwork` reads. Without this every row that had not been
+    /// played yet was a grey square, and the player's cover was the app's placeholder rather
+    /// than the record's sleeve.
+    ///
+    /// Fire and forget on purpose: nothing waits for a cover.
+    func prefetchArtwork(for remotes: [RemoteTrack]) {
+        for remote in remotes {
+            prefetchArtwork(for: remote)
+        }
+    }
+
+    func prefetchArtwork(for remote: RemoteTrack) {
+        guard let url = remote.artworkURL else { return }
+        let key = StreamCache.placeholderArtworkKey(for: remote.id)
+        if ArtworkCache.shared.object(forKey: key as NSString) != nil { return }
+        guard !artworkInFlight.contains(key) else { return }
+        artworkInFlight.insert(key)
+
+        Task {
+            defer { artworkInFlight.remove(key) }
+            guard let (data, _) = try? await URLSession.shared.data(from: url),
+                  let image = UIImage(data: data)
+            else { return }
+            ArtworkCache.shared.setObject(image, forKey: key as NSString)
+            artworkRevision += 1
+        }
+    }
+
+    private var artworkInFlight: Set<String> = []
 
     func track(for remote: RemoteTrack) async -> Track? {
         // JioSaavn first: it is faster, gives a better bitrate, and is where most

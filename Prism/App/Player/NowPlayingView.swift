@@ -53,6 +53,9 @@ private struct PlayerBody: View {
     /// and the answer changes with the library, not with playback.
     @EnvironmentObject private var library: LocalLibrary
     @ObservedObject private var volume = SystemVolume.shared
+    /// Observed for one reason: the covers for a queue of not-yet-played tracks arrive
+    /// asynchronously, and the rows have to redraw when they do.
+    @ObservedObject private var stream = StreamCache.shared
     /// Observed, not merely read: the lyrics knobs are tuned in the workbench and have to
     /// take effect on the screen they change, not on the next unrelated redraw.
     @ObservedObject private var dev = DevOptions.shared
@@ -328,7 +331,6 @@ private struct PlayerBody: View {
             Text(text)
                 .font(.system(size: size, weight: .bold))
                 .foregroundColor(tone)
-                .underline()
         }
         .buttonStyle(.plain)
     }
@@ -356,29 +358,37 @@ private struct PlayerBody: View {
             scrubber
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(track.title)
-                    .font(.system(size: compact ? 22 : 28, weight: .bold))
-                    .foregroundColor(ink.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                HStack(spacing: 5) {
-                    pageLink(
-                        track.artistKey,
-                        size: compact ? 12.5 : 15,
-                        tone: ink.secondary
-                    ) { openArtist(track) }
-                    if !track.album.isEmpty {
-                        Text("—")
-                            .font(.system(size: compact ? 12.5 : 15, weight: .bold))
-                            .foregroundColor(ink.tertiary)
-                        pageLink(
-                            track.album,
-                            size: compact ? 12.5 : 15,
-                            tone: ink.tertiary
-                        ) { openAlbum(track) }
-                    }
+                // A title too long for the panel moves rather than loses its end, which is
+                // what every reference app does and what `.lineLimit(1)` was hiding.
+                Marquee(resetID: track.id) {
+                    Text(track.title)
+                        .font(.system(size: compact ? 22 : 28, weight: .bold))
+                        .foregroundColor(ink.primary)
+                        .lineLimit(1)
                 }
-                .lineLimit(1)
+                .frame(height: (compact ? 22 : 28) * 1.3)
+
+                Marquee(resetID: track.id + track.artistKey + track.album) {
+                    HStack(spacing: 5) {
+                        pageLink(
+                            track.artistKey,
+                            size: compact ? 12.5 : 15,
+                            tone: ink.secondary
+                        ) { openArtist(track) }
+                        if !track.album.isEmpty {
+                            Text("—")
+                                .font(.system(size: compact ? 12.5 : 15, weight: .bold))
+                                .foregroundColor(ink.tertiary)
+                            pageLink(
+                                track.album,
+                                size: compact ? 12.5 : 15,
+                                tone: ink.tertiary
+                            ) { openAlbum(track) }
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                .frame(height: (compact ? 12.5 : 15) * 1.4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .transaction { $0.animation = nil }

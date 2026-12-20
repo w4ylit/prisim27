@@ -65,11 +65,13 @@ struct CollectionScreen: View {
             RemoteArtwork(url: header?.artworkURL, size: 88, radius: 8)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(header?.title ?? title)
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundColor(.white)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
+                Marquee(resetID: header?.title ?? title) {
+                    Text(header?.title ?? title)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+                .frame(height: 25)
 
                 let meta = header?.yearAndCount ?? ""
                 if !meta.isEmpty {

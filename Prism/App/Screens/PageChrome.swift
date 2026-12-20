@@ -30,11 +30,22 @@ struct PageHero<Content: View>: View {
         ZStack(alignment: .bottomLeading) {
             Theme.background
 
-            if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            }
+            // `Color.clear` owns the size and the picture is an overlay on it.
+            //
+            // This is the fix for the page that broke: a `.fill` image *in* the stack reports
+            // an ideal size of its own, so a wide photograph made the stack wider than the
+            // screen and pushed everything measured against it — the name, the buttons —
+            // off the edge. An overlay cannot affect layout, so the picture can be as large
+            // as it likes.
+            Color.clear
+                .overlay {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                    }
+                }
+                .clipped()
 
             // Three stops, not two: a linear fade from a photograph to black crosses a grey
             // that reads as fog, so the tint is held in the middle before the page colour

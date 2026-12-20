@@ -170,17 +170,63 @@ enum InnerTube {
         }
     }
 
+    /// A list row is either a song (a video id) or a catalogue row with no video at all —
+    /// which is what the Albums and Artists tabs return. Treating every list row as a song is
+    /// why those two tabs were empty: the rows were there, and every one of them was thrown
+    /// away for having no video id.
     private static func searchItem(fromList render: [String: Any]) -> RemoteSearchItem? {
-        guard let track = track(from: render) else { return nil }
+        if let track = track(from: render) {
+            return RemoteSearchItem(
+                id: track.id,
+                title: track.title,
+                subtitle: [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · "),
+                artworkURL: track.artworkURL,
+                kind: .song,
+                track: track,
+                browseID: nil
+            )
+        }
+
+        let columns = flexColumns(in: render)
+        guard let titleRuns = columns.first else { return nil }
+        let title = titleRuns.map(\.text).joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+
+        let details = columns.count > 1 ? columns[1].map(\.text) : []
+        let subtitle = details
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0 != "•" && $0 != "·" }
+            .joined(separator: " · ")
+
+        let found = endpoints(in: render)
+        guard let browseID = found.browseID else { return nil }
         return RemoteSearchItem(
-            id: track.id,
-            title: track.title,
-            subtitle: [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · "),
-            artworkURL: track.artworkURL,
-            kind: .song,
-            track: track,
-            browseID: nil
+            id: browseID,
+            title: title,
+            subtitle: subtitle,
+            artworkURL: largestThumbnail(in: render),
+            kind: kind(pageType: found.pageType, browseID: browseID, videoID: nil),
+            track: nil,
+            browseID: browseID
         )
+    }
+
+    /// Video, channel id and page type, out of whichever endpoints the node carries.
+    private static func endpoints(in node: Any) -> (videoID: String?, browseID: String?, pageType: String) {
+        var videoID: String?
+        var browseID: String?
+        var pageType = ""
+        walkEndpoints(node) { endpoint in
+            if videoID == nil, let id = endpoint["videoId"] as? String, !id.isEmpty { videoID = id }
+            if browseID == nil, let id = endpoint["browseId"] as? String, !id.isEmpty { browseID = id }
+            if pageType.isEmpty,
+               let configs = endpoint["browseEndpointContextSupportedConfigs"] as? [String: Any],
+               let music = configs["browseEndpointContextMusicConfig"] as? [String: Any],
+               let type = music["pageType"] as? String {
+                pageType = type
+            }
+        }
+        return (videoID, browseID, pageType)
     }
 
     private static func searchItem(fromCard render: [String: Any]) -> RemoteSearchItem? {
@@ -195,35 +241,27 @@ enum InnerTube {
                 .joined(separator: " · ")
         }
 
-        var videoID: String?
-        var browseID: String?
-        var pageType = ""
-        walkEndpoints(render) { endpoint in
-            if videoID == nil, let id = endpoint["videoId"] as? String, !id.isEmpty { videoID = id }
-            if browseID == nil, let id = endpoint["browseId"] as? String, !id.isEmpty { browseID = id }
-            if pageType.isEmpty,
-               let configs = endpoint["browseEndpointContextSupportedConfigs"] as? [String: Any],
-               let music = configs["browseEndpointContextMusicConfig"] as? [String: Any],
-               let type = music["pageType"] as? String {
-                pageType = type
-            }
-        }
-        guard let id = browseID ?? videoID else { return nil }
+        let found = endpoints(in: render)
+        if found.pageType.contains("PODCAST") || found.pageType.contains("EPISODE") { return nil }
+        guard let id = found.browseID ?? found.videoID else { return nil }
 
         return RemoteSearchItem(
             id: id,
             title: title,
             subtitle: subtitle,
             artworkURL: largestThumbnail(in: render),
-            kind: kind(pageType: pageType, browseID: browseID, videoID: videoID),
+            kind: kind(pageType: found.pageType, browseID: found.browseID, videoID: found.videoID),
             track: nil,
-            browseID: browseID
+            browseID: found.browseID
         )
     }
 
     /// The page type YouTube Music states, and the id as the second opinion. Albums are
     /// `MPRE…`, channels `UC…`, playlists `VL…` — the same prefixes the router uses.
     private static func kind(pageType: String, browseID: String?, videoID: String?) -> RemoteKind {
+        // Podcasts and their episodes have the same row shape as a record and no business
+        // in a music list.
+        if pageType.contains("PODCAST") || pageType.contains("EPISODE") { return .unknown }
         if pageType.contains("ALBUM") { return .album }
         if pageType.contains("ARTIST") { return .artist }
         if pageType.contains("PLAYLIST") { return .playlist }
@@ -273,6 +311,17 @@ enum InnerTube {
     }
 
     static func track(from render: [String: Any]) -> RemoteTrack? {
+        // Episodes wear a song's clothes: same renderer, a duration, an artist line. The
+        // renderer says what it is, and the first detail run says "Episode".
+        if let type = render["musicItemType"] as? String,
+           type.contains("PODCAST") || type.contains("EPISODE") {
+            return nil
+        }
+        if let first = flexColumns(in: render).dropFirst().first?.first?.text
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           skippedKinds.contains(first) {
+            return nil
+        }
         guard let id = videoID(in: render) else { return nil }
 
         let columns = flexColumns(in: render)
@@ -416,6 +465,10 @@ enum InnerTube {
     }
 
     private static let kindLabels: Set<String> = ["Song", "Video", "Album", "Playlist", "Single", "EP", "Artist"]
+
+    /// Kinds a music list must not contain at all. `kindLabels` are dropped from the text of
+    /// a row that is still a song; these rows are not songs.
+    private static let skippedKinds: Set<String> = ["Episode", "Episodes", "Podcast", "Podcasts"]
 
     private static func flexColumns(in render: [String: Any]) -> [[Run]] {
         guard let raw = render["flexColumns"] as? [Any] else { return [] }

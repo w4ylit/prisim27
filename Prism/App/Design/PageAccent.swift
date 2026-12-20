@@ -68,4 +68,20 @@ enum PageArtwork {
     static func blurred(_ data: Data, key: String, radius: CGFloat) -> UIImage? {
         BlurredArt.image(for: data, key: key, radius: radius)
     }
+
+    /// A hero-sized copy. The catalogue hands out up to 1200×1200 for a band 340 points
+    /// tall; decoding that at full size is several megabytes held for a picture that is
+    /// already wider than the screen.
+    static func image(_ data: Data, maxSide: CGFloat = 640) -> UIImage? {
+        guard let source = UIImage(data: data) else { return nil }
+        let longest = max(source.size.width, source.size.height)
+        guard longest > maxSide, longest > 0 else { return source }
+        let scale = maxSide / longest
+        let size = CGSize(width: source.size.width * scale, height: source.size.height * scale)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            source.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
 }

@@ -126,10 +126,13 @@ enum YTMusicHome {
     /// A collection behind a card: album, playlist, mix.
     static func collection(browseID: String) async throws -> RemoteCollection {
         let json = try await browse(browseID)
-        return RemoteCollection(
-            header: header(in: json),
-            tracks: InnerTube.parseTrackRenders(in: json)
-        )
+        let pageHeader = header(in: json)
+        // Rows on an album page often carry no thumbnail of their own — every row is the
+        // same sleeve, so the response does not repeat it. The page's cover is the row's
+        // cover, and that is what makes the list a list of records rather than of words.
+        let tracks = InnerTube.parseTrackRenders(in: json)
+            .map { $0.usingArtwork(pageHeader?.artworkURL) }
+        return RemoteCollection(header: pageHeader, tracks: tracks)
     }
 
     /// The moods and activities behind the chips row.
@@ -376,5 +379,20 @@ enum YTMusicHome {
         walk(render)
         guard let urlString = best?.url else { return nil }
         return URL(string: InnerTube.upgradedThumbnail(urlString))
+    }
+}
+
+extension RemoteTrack {
+    /// The same row with a cover, when the row did not carry one.
+    func usingArtwork(_ url: URL?) -> RemoteTrack {
+        guard artworkURL == nil, let url else { return self }
+        return RemoteTrack(
+            id: id,
+            title: title,
+            artist: artist,
+            album: album,
+            duration: duration,
+            artworkURL: url
+        )
     }
 }

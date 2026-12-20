@@ -31,7 +31,8 @@ enum YTArtist {
     /// Pure, so the shape can be settled against a fixture instead of a build.
     static func parse(_ json: [String: Any], browseID: String) -> RemoteArtist? {
         let header = YTMusicHome.headerRenderer(in: json)
-        let topSongs = songs(in: json)
+        let artwork = header.flatMap { YTMusicHome.thumbnail(in: $0) }
+        let topSongs = songs(in: json).map { $0.usingArtwork(artwork) }
 
         let name = header.flatMap { YTMusicHome.text(of: $0["title"]) }
             ?? topSongs.first?.artist
@@ -44,7 +45,7 @@ enum YTArtist {
             browseID: browseID,
             name: name,
             subtitle: subtitle(from: header),
-            artworkURL: header.flatMap { YTMusicHome.thumbnail(in: $0) },
+            artworkURL: artwork,
             topSongs: topSongs
         )
     }

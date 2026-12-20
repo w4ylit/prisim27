@@ -44,11 +44,15 @@ struct ArtistScreen: View {
             VStack(spacing: 0) {
                 PageHero(image: hero, tint: Theme.background, height: 340) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(name)
-                            .font(.system(size: 30, weight: .bold))
-                            .foregroundColor(.white)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.7)
+                        // A long artist name moves rather than being cut in half — the same
+                        // rule as the player's title.
+                        Marquee(resetID: name) {
+                            Text(name)
+                                .font(.system(size: 30, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                        }
+                        .frame(height: 39)
                         if let subtitle = page?.subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(Theme.body(12))
@@ -197,7 +201,7 @@ struct ArtistScreen: View {
     private func loadHero(_ url: URL?) async {
         if let colour = await PageAccent.color(for: url) { accent = colour }
         guard let data = await PageArtwork.data(for: url) else { return }
-        hero = UIImage(data: data)
+        hero = PageArtwork.image(data)
     }
 
     // MARK: - Acts
