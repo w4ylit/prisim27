@@ -33,6 +33,9 @@ final class DevOptions: ObservableObject {
     @Published var measuredChrome: CGFloat = 0
     @Published var measuredInset: CGFloat = 0
 
+    /// Draw the frame counter over everything.
+    @Published var showFPS: Bool { didSet { save() } }
+
     /// Whether the workbench is showing. Shared, because it is now opened from more
     /// than one place: the version number, the Prism title, and a long press on the
     /// Library tab.
@@ -48,6 +51,7 @@ final class DevOptions: ObservableObject {
         static let blur = "prism.dev.blur"
         static let field = "prism.dev.fieldOpacity"
         static let drag = "prism.dev.drag"
+        static let fps = "prism.dev.fps"
     }
 
     private init() {
@@ -60,6 +64,7 @@ final class DevOptions: ObservableObject {
         backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 18
         fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 0.9
         sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
+        showFPS = d.object(forKey: Keys.fps) as? Bool ?? false
     }
 
     private func save() {
@@ -70,11 +75,12 @@ final class DevOptions: ObservableObject {
         defaults.set(backdropBlur, forKey: Keys.blur)
         defaults.set(fieldOpacity, forKey: Keys.field)
         defaults.set(sheetDragThreshold, forKey: Keys.drag)
+        defaults.set(showFPS, forKey: Keys.fps)
     }
 
     func reset() {
         motion = 1; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
-        backdropBlur = 18; fieldOpacity = 0.9; sheetDragThreshold = 90
+        backdropBlur = 18; fieldOpacity = 0.9; sheetDragThreshold = 90; showFPS = false
     }
 }
 
@@ -89,6 +95,11 @@ struct DevSection: View {
             row("Lyric size", value: dev.lyricScale, range: 0.8...1.6, suffix: "×") { dev.lyricScale = $0 }
             row("Field opacity", value: dev.fieldOpacity, range: 0...1, suffix: "") { dev.fieldOpacity = $0 }
             row("Backdrop blur", value: dev.backdropBlur, range: 4...48, suffix: "pt") { dev.backdropBlur = $0 }
+
+            Toggle("Frame counter", isOn: $dev.showFPS)
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textPrimary)
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
 
             Toggle("Bold current line", isOn: $dev.boldCurrent)
                 .font(Theme.body(13))

@@ -54,6 +54,11 @@ struct RootShell: View {
                 }
             }
 
+            FPSBadge()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+
             // The player is mounted once and never removed. Closing it used to
             // unmount a view that owns the very DragGesture being used, which
             // is a hard crash on iOS 15 — and no amount of deferring the state
