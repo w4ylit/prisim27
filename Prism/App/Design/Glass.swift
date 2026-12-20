@@ -79,6 +79,13 @@ struct LiquidScrubber: View {
                         .frame(width: max(0, width * fraction), height: dragging ? 11 : 6)
                 }
                 .frame(width: width, height: 20, alignment: .leading)
+                // The fill follows the value on release too, not only the thickness.
+                // Without this the bar snapped to wherever the seek landed — the "ugly"
+                // part of letting go — while the growth was already springing nicely.
+                .animation(
+                    .interpolatingSpring(stiffness: 260 * dev.scrubSpeed, damping: 26),
+                    value: fraction
+                )
                 // A single interpolating spring for thickness and colour: the GIF's
                 // growth is one motion, not three that happen to start together.
                 .animation(
