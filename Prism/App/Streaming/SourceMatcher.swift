@@ -1,101 +1,156 @@
 import Foundation
 
-/// Finds the audio for a catalogue row.
+/// Finds the audio for a catalogue row, and only plays it when it found the same recording.
 ///
-/// YouTube Music is the catalogue: correct metadata, correct artwork, the whole library.
-/// Its audio needs a signature transform and a PO token, which is a later tranche (see
+/// YouTube Music is the catalogue: correct metadata, correct artwork, the whole library. Its
+/// audio needs a signature transform and a PO token, which is a later tranche (see
 /// `docs/STREAMING.md`). Until then a row is matched against a source that hands out a
-/// directly playable URL, and the match is scored — title, every artist, the album and the
-/// duration — rather than taken on trust, because a search list's first result is a different
-/// recording often enough to be worth the arithmetic.
+/// directly playable URL.
 ///
-/// The owner's complaint was exact: the same search returning "a weird version". Three things
-/// cause that, and all three are answered here. The query names the album as well as the
-/// artist, so the record comes up beside its covers. The score counts the album, so the
-/// record beats them. And a candidate that advertises a version the request did not ask for —
-/// live, remix, cover, karaoke, sped up — is pushed below the line rather than played.
+/// The owner's instruction was to take the metadata the app already has — the title, the
+/// artists, the record, the length that YouTube Music sent with the row — and compare it to
+/// what JioSaavn returned, playing only the best hit. That is what happens here, and the third
+/// version adds the two things the first two got wrong.
+///
+/// **The pool is every query's answer, not the first query's.** The rich query names the album
+/// as well as the artist so the right record comes up; the plain one catches the releases whose
+/// album field JioSaavn spells differently or not at all. Both are asked, both are scored, and
+/// the best candidate across both wins.
+///
+/// **The artist is a gate, not a bonus.** Under the old weights an exact title plus an
+/// exact-length answer from a *completely different singer* scored 0.66 — over the line — which
+/// is how "the right song, the wrong version" kept happening. A different artist is a
+/// different recording, so it is refused rather than outvoted, and the same goes for a length
+/// that disagrees by more than a intro. A refused match falls back to YouTube Music's own
+/// audio, which is the right answer for a track JioSaavn does not really have.
 enum SourceMatcher {
     struct Match {
         let song: SaavnSong
         let score: Double
     }
 
-    /// Below this, the match is a guess and is refused. It used to be 0.55, which a
-    /// same-title-different-recording pair could clear on its own.
+    /// Below this, the match is a guess and is refused.
     static let minimumScore: Double = 0.62
 
     /// Words that name a different recording of the same song.
     private static let versions = [
         "live", "remix", "cover", "karaoke", "instrumental", "acoustic",
         "slowed", "reverb", "8d", "sped up", "nightcore", "tribute", "made famous",
+        "unplugged", "reprise", "lofi", "lo-fi",
     ]
 
+    /// Every candidate both queries can offer, scored, best first.
     static func bestMatch(for track: RemoteTrack) async -> SaavnSong? {
-        // The rich query first: the album is what separates the record from the upload that
-        // borrowed its name.
-        let rich = [track.title, track.artist, track.album]
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
         var candidates: [SaavnSong] = []
-        if !rich.isEmpty, let found = try? await JioSaavn.search(rich, limit: 20) {
-            candidates = found
+        var seen = Set<String>()
+        for query in queries(for: track) {
+            guard let found = try? await JioSaavn.search(query, limit: 25) else { continue }
+            for song in found where seen.insert(song.id).inserted {
+                candidates.append(song)
+            }
         }
-        if candidates.isEmpty {
-            let simple = [track.title, track.artist].filter { !$0.isEmpty }.joined(separator: " ")
-            candidates = (try? await JioSaavn.search(simple, limit: 20)) ?? []
+        guard !candidates.isEmpty else {
+            Trace.mark("match: nothing for \(track.title.prefix(20))")
+            return nil
         }
-        guard !candidates.isEmpty else { return nil }
 
-        let scored = candidates
-            .map { Match(song: $0, score: score($0, against: track)) }
-            .sorted { $0.score > $1.score }
-        guard let best = scored.first, best.score >= minimumScore else { return nil }
+        let ranked = candidates
+            .compactMap { song -> Match? in
+                guard let score = score(song, against: track) else { return nil }
+                return Match(song: song, score: score)
+            }
+            .sorted { left, right in
+                // A duration that agrees is the tie-break, because two rows with the same
+                // title and the same artist are usually the same song at two lengths.
+                if abs(left.score - right.score) > 0.02 { return left.score > right.score }
+                return distance(left.song, track) < distance(right.song, track)
+            }
+
+        guard let best = ranked.first, best.score >= minimumScore else {
+            Trace.mark(String(format: "match refused %.2f for %@", ranked.first?.score ?? 0, String(track.title.prefix(20))))
+            return nil
+        }
+        Trace.mark(String(format: "match %.2f %@", best.score, String(best.song.title.prefix(24))))
         return best.song
     }
 
-    /// 0…1. Title carries most of it; the artists and the album break ties; a duration that
-    /// disagrees by more than an intro is the strongest signal that this is a different
-    /// recording, and a version the request did not ask for is stronger still.
-    static func score(_ song: SaavnSong, against track: RemoteTrack) -> Double {
+    /// The questions, richest first. Duplicates are cheap; a missed record is not.
+    private static func queries(for track: RemoteTrack) -> [String] {
+        let title = track.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let artist = track.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return [] }
+
+        var list: [String] = []
+        let rich = [title, artist, album].filter { !$0.isEmpty }.joined(separator: " ")
+        if !rich.isEmpty { list.append(rich) }
+        let plain = [title, artist].filter { !$0.isEmpty }.joined(separator: " ")
+        if !plain.isEmpty, plain != rich { list.append(plain) }
+        if artist.isEmpty || album.isEmpty {
+            // Nothing else to narrow with: the title on its own is the only question left.
+            if !list.contains(title) { list.append(title) }
+        }
+        return list
+    }
+
+    /// 0…1, or nil when the candidate is a different recording. The gates are the point:
+    /// a score can be high and still be the wrong song.
+    static func score(_ song: SaavnSong, against track: RemoteTrack) -> Double? {
         let wantedTitle = normalise(track.title)
         let foundTitle = normalise(song.title)
-        guard !wantedTitle.isEmpty, !foundTitle.isEmpty else { return 0 }
+        guard !wantedTitle.isEmpty, !foundTitle.isEmpty else { return nil }
 
-        var total = 0.0
-        if wantedTitle == foundTitle {
-            total += 0.50
-        } else if foundTitle.contains(wantedTitle) {
-            total += 0.34
-        } else if wantedTitle.contains(foundTitle) {
-            total += 0.24
-        } else {
-            total += 0.18 * tokenOverlap(wantedTitle, foundTitle)
+        // ── Gate: the title has to be the same song.
+        let titleExact = wantedTitle == foundTitle
+        let titleContains = foundTitle.contains(wantedTitle) || wantedTitle.contains(foundTitle)
+        let titleOverlap = tokenOverlap(wantedTitle, foundTitle)
+        guard titleExact || titleContains || titleOverlap >= 0.6 else { return nil }
+
+        // ── Gate: the artists have to agree. This is the one the old weights let through:
+        // an exact title and an exact length from another singer outscored the floor.
+        let wantedArtist = normalise(track.artist)
+        let foundArtist = normalise(song.artist)
+        // Half credit when the row names nobody: enough that a title and a length can still
+        // carry a match, not enough to be a free pass. A row that names an artist against an
+        // answer that names none cannot be confirmed, and is refused.
+        var artistScore = 0.12
+        if !wantedArtist.isEmpty {
+            guard !foundArtist.isEmpty else { return nil }
+            let overlap = tokenOverlap(wantedArtist, foundArtist)
+            guard overlap >= 0.34 else { return nil }
+            artistScore = 0.25 * overlap
         }
 
-        // Every artist named in the request, against every artist named in the answer: a
-        // feature's name is part of the song, not decoration.
-        total += 0.22 * tokenOverlap(normalise(track.artist), normalise(song.artist))
+        // ── Gate: a length that disagrees by more than an intro is a different edit.
+        var duration = 0.0
+        if track.duration > 0, song.duration > 0 {
+            let delta = abs(track.duration - song.duration)
+            guard delta < 40 else { return nil }
+            switch delta {
+            case ..<3: duration = 0.08
+            case ..<8: duration = 0.05
+            case ..<20: duration = 0.02
+            default: duration = 0.0
+            }
+        }
 
+        var total = titleExact ? 0.55 : titleContains ? 0.42 : 0.30 * titleOverlap
+        total += artistScore
+
+        // The record, when both sides name it: a tie-break, not a reason to play.
         let wantedAlbum = normalise(track.album)
         let foundAlbum = normalise(song.album)
         if !wantedAlbum.isEmpty, !foundAlbum.isEmpty {
             if wantedAlbum == foundAlbum {
-                total += 0.20
-            } else if foundAlbum.contains(wantedAlbum) || wantedAlbum.contains(foundAlbum) {
                 total += 0.12
+            } else if foundAlbum.contains(wantedAlbum) || wantedAlbum.contains(foundAlbum) {
+                total += 0.07
+            } else {
+                total -= 0.04
             }
         }
 
-        if track.duration > 0, song.duration > 0 {
-            let delta = abs(track.duration - song.duration)
-            switch delta {
-            case ..<3: total += 0.16
-            case ..<8: total += 0.11
-            case ..<20: total += 0.05
-            case ..<40: total += 0.0
-            default: total -= 0.15  // a different edit, or a different song
-            }
-        }
+        total += duration
 
         // Read on the raw titles: `normalise` strips bracketed text, and "(Live)" is the
         // bracket that matters.
@@ -108,6 +163,13 @@ enum SourceMatcher {
         return max(0, min(1, total))
     }
 
+    /// How far apart two lengths are, for tie-breaking. Unknown lengths are equally far from
+    /// everything, so they lose a tie to a candidate that agrees.
+    private static func distance(_ song: SaavnSong, _ track: RemoteTrack) -> TimeInterval {
+        guard track.duration > 0, song.duration > 0 else { return 600 }
+        return abs(track.duration - song.duration)
+    }
+
     /// Lowercase, no bracketed qualifiers, no punctuation: "(From \"Aashiqui 2\")"
     /// and "(Remastered 2011)" must not decide a match.
     static func normalise(_ text: String) -> String {
@@ -118,7 +180,12 @@ enum SourceMatcher {
         while let open = result.firstIndex(of: "["), let close = result[open...].firstIndex(of: "]") {
             result.removeSubrange(open...close)
         }
-        for word in ["feat.", "feat", "ft.", "ft", "official", "video", "audio", "lyrics", "remastered"] {
+        // " - Topic" is YouTube's own suffix on an artist channel, not part of the name.
+        if result.hasSuffix(" - topic") { result.removeLast(" - topic".count) }
+        for word in [
+            "feat.", "feat", "ft.", "ft", "official", "video", "audio", "lyrics",
+            "remastered", "remaster", "topic", "hd", "hq",
+        ] {
             result = result.replacingOccurrences(of: word, with: " ")
         }
         let allowed = result.unicodeScalars.map { scalar -> Character in
