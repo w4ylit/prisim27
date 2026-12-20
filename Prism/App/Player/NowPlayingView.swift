@@ -16,6 +16,12 @@ struct NowPlayingView: View {
 
     var body: some View {
         PlayerBody()
+            // Resolved here, above the body, so the body's own panel and footer read
+            // the same ink as the lyrics inside them. Set inside the body it reached
+            // only the children.
+            .environment(\.playerInk, PlayerInk.forPalette(
+                player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+            ))
             // Square edges: the card is the screen, not a floating sheet. The
             // slide animation is untouched — the shell still offsets it.
             .ignoresSafeArea(edges: .bottom)
@@ -53,9 +59,6 @@ private struct PlayerBody: View {
         // it must not redraw five times a second for nobody.
         if app.showPlayer || isClosing {
             content
-                .environment(\.playerInk, PlayerInk.forPalette(
-                    player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-                ))
         } else {
             Color.clear
         }
