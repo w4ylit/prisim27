@@ -23,16 +23,16 @@ struct RootShell: View {
                 }
                 content
             }
+                .padding(.bottom, overlaySpace)
                 .safeAreaInset(edge: .bottom) {
                     // The dock and the tab bar sit over every screen, and the mini
                     // player adds another row above them. Reserving only the first
                     // two is how a settings row ends up unreachable under the bar.
-                    Color.clear.frame(
-                        height: Theme.dockHeight
-                            + Theme.tabBarHeight
-                            + (player.current != nil ? Theme.dockHeight : 0)
-                            + 24
-                    )
+                    // `safeAreaInset` alone did not move the screens' own scroll views,
+                    // which is why the build looked unchanged. This is belt and braces:
+                    // the container is padded *and* the inset is declared, so either
+                    // mechanism reaching the scroll view is enough.
+                    Color.clear.frame(height: overlaySpace)
                 }
 
             VStack(spacing: 8) {
@@ -125,6 +125,15 @@ struct RootShell: View {
     /// search text and its results — which is why Search felt like it reset and
     /// why switching stuttered: four `NavigationView`s were being torn down and
     /// built again per tap.
+    /// What the dock, the tab bar and the mini player cover at the bottom of the
+    /// screen. One number, used by both the padding and the inset.
+    private var overlaySpace: CGFloat {
+        Theme.dockHeight
+            + Theme.tabBarHeight
+            + (player.current != nil ? Theme.dockHeight : 0)
+            + 26
+    }
+
     private var content: some View {
         ZStack {
             tab(HomeScreen(), .home)
