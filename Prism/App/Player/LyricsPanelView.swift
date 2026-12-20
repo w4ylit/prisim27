@@ -16,6 +16,25 @@ struct LyricsPanelView: View {
 
     @State private var browsingUntil: Date?
 
+    /// Time is published by the clock, not by the player, so this view subscribes to
+    /// the clock itself. Reading `tick` without observing the object creates no
+    /// dependency at all — which is why the highlight only moved when something else
+    /// happened to redraw the screen, like changing the volume.
+    @ObservedObject private var clock = PlaybackClock.shared
+    @EnvironmentObject private var player: LocalPlayer
+
+    /// The line being sung, recomputed here from elapsed time rather than trusted from
+    /// a parent that no longer re-renders on every tick.
+    private var liveFocus: Int? {
+        guard document.lines.contains(where: { $0.isTimed }) else { return focusIndex }
+        let now = player.currentTime
+        var index: Int?
+        for (offset, line) in document.lines.enumerated() where line.isTimed && line.time <= now {
+            index = offset
+        }
+        return index ?? focusIndex
+    }
+
     private var isBrowsing: Bool {
         guard let until = browsingUntil else { return false }
         return until > Date()
@@ -24,7 +43,6 @@ struct LyricsPanelView: View {
     var body: some View {
         // Time is published by the clock now, not by the player. Reading the tick here
         // is what makes the highlighted line advance instead of sticking.
-        let _ = PlaybackClock.shared.tick
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
@@ -39,7 +57,7 @@ struct LyricsPanelView: View {
                 .padding(.horizontal, 2)
                 // One curve for the whole column: lines rise and fade together
                 // instead of each one animating on its own beat.
-                .animation(.easeOut(duration: 0.3), value: focusIndex)
+                .animation(.easeOut(duration: 0.3), value: liveFocus)
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6)
@@ -49,7 +67,7 @@ struct LyricsPanelView: View {
                     }
             )
             .onAppear { scrollToFocus(proxy, animated: false) }
-            .onChange(of: focusIndex) { _ in
+            .onChange(of: liveFocus) { _ in
                 guard !isBrowsing else { return }
                 scrollToFocus(proxy, animated: true)
             }
@@ -82,8 +100,8 @@ struct LyricsPanelView: View {
     /// current one": identical type, and the current line lifted by light, a
     /// touch of scale and a soft glow from the artwork's own colour.
     private func row(line: LyricLine, index: Int) -> some View {
-        let active = index == focusIndex
-        let distance = abs(index - (focusIndex ?? 0))
+        let active = index == liveFocus
+        let distance = abs(index - (liveFocus ?? 0))
         let opacity: Double = active ? 1 : (distance == 1 ? 0.55 : (distance == 2 ? 0.38 : 0.24))
 
         return Text(line.text)
@@ -105,7 +123,7 @@ struct LyricsPanelView: View {
     }
 
     private func scrollToFocus(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard let index = focusIndex else { return }
+        guard let index = liveFocus else { return }
         if animated {
             withAnimation(.timingCurve(0.41, 0.0, 0.12, 0.99, duration: 0.45)) {
                 proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
