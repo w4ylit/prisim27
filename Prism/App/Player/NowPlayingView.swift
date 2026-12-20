@@ -137,10 +137,6 @@ private struct PlayerBody: View {
                     .opacity(0.62)
                     .modifier(SlowDrift(active: app.playerBackdropMotion))
             }
-            if app.playerBackdropMotion {
-                ColorField(colors: CoverPalette(colors).field)
-                    .opacity(0.75)
-            }
             LinearGradient(
                 colors: [
                     colors[0].opacity(0.55),
@@ -151,6 +147,14 @@ private struct PlayerBody: View {
                 endPoint: .bottom
             )
             Color.black.opacity(0.28)
+            // Above the wash, not below it: drawn underneath, the gradient painted
+            // over the moving colours and the field was invisible — which is exactly
+            // what "i cant see it" was.
+            if app.playerBackdropMotion {
+                ColorField(colors: CoverPalette(colors).field)
+                    .opacity(0.9)
+                    .blendMode(.plusLighter)
+            }
         }
         .ignoresSafeArea()
     }
