@@ -27,7 +27,7 @@ struct ColorField: View {
                             x: blob.x + cos(phase + CGFloat(index)) * blob.travel,
                             y: blob.y + sin(phase + CGFloat(index) * 0.7) * blob.travel
                         )
-                        .opacity(0.55)
+                        .opacity(0.72)
                 }
             }
             .frame(width: w, height: h)
@@ -36,7 +36,7 @@ struct ColorField: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .onAppear {
-            withAnimation(.linear(duration: 26).repeatForever(autoreverses: true)) {
+            withAnimation(.linear(duration: 48).repeatForever(autoreverses: true)) {
                 phase = .pi * 2
             }
         }
@@ -54,10 +54,10 @@ struct ColorField: View {
         let set = colors.isEmpty ? LocalPlayer.fallbackPalette : colors
         func tone(_ index: Int) -> Color { set[index % set.count] }
         return [
-            Blob(color: tone(0), size: width * 1.15, x: -width * 0.25, y: -height * 0.18, travel: width * 0.10),
-            Blob(color: tone(1), size: width * 0.95, x: width * 0.35, y: height * 0.02, travel: width * 0.08),
-            Blob(color: tone(2), size: width * 1.05, x: -width * 0.05, y: height * 0.34, travel: width * 0.12),
-            Blob(color: tone(3), size: width * 0.75, x: width * 0.28, y: -height * 0.34, travel: width * 0.06),
+            Blob(color: tone(0), size: width * 1.20, x: -width * 0.30, y: -height * 0.22, travel: width * 0.20),
+            Blob(color: tone(1), size: width * 1.00, x: width * 0.40, y: height * 0.04, travel: width * 0.16),
+            Blob(color: tone(2), size: width * 1.10, x: -width * 0.05, y: height * 0.38, travel: width * 0.22),
+            Blob(color: tone(3), size: width * 0.80, x: width * 0.32, y: -height * 0.38, travel: width * 0.14),
         ]
     }
 }

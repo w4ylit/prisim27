@@ -28,16 +28,18 @@ struct CoverPalette {
         let middle = sorted.count > 1 ? sorted[1] : brightest
         let darkest = sorted.last ?? middle
 
-        accent = brightest.lifted(to: 0.62)
-        primary = middle.lifted(to: 0.42)
-        deep = darkest.lifted(to: 0.20)
+        accent = brightest.lifted(to: 0.74)
+        primary = middle.lifted(to: 0.46)
+        // Deeper than before on purpose: a field made only of light tones moves
+        // without ever changing, which reads as haze rather than as depth.
+        deep = darkest.lifted(to: 0.12)
         // The complement of the brightest seed, pulled back: enough difference to
         // see, never enough to fight the artwork's own colour.
         warm = Seed(brightest.warmed(by: 0.35)).lifted(to: 0.48)
     }
 
     /// The set a drifting field draws with — the two endpoints plus the middle.
-    var field: [Color] { [primary, deep, warm, accent] }
+    var field: [Color] { [accent, deep, primary, warm] }
 }
 
 private struct Seed {

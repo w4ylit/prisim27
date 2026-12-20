@@ -123,6 +123,8 @@ struct ArtworkView: View {
             if let image {
                 Image(uiImage: image)
                     .resizable()
+                    .interpolation(.high)
+                    .antialiased(true)
                     .aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
