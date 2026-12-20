@@ -1525,3 +1525,37 @@ called by the UI. `Prism/project.yml` now builds `App` + `Compat` + assets, and
 
 **Next build should be green**, or the errors in it are ours alone — a much
 shorter list.
+
+## Build log 8 — artist pages, album headers, and one line that did not compile
+
+**Fixed first:** `7eaeedd` failed on a single line —
+`ArtworkPalette.swift:71: value of type 'CGImage' has no member 'prismDominantColors'`.
+The extractor is a `UIImage` extension, so the vibrant source now decodes the data and
+asks the image. Everything else in that run compiled; the remaining diagnostics were the
+warnings that have been there for days.
+
+**Owner's defaults** (keys moved to a new version rather than rewriting a saved value):
+blurred artwork backdrop **on**, radius **60 pt** (the maximum), palette **dominant**.
+A veil was added for the case `dominant` makes possible: when even the record's darkest
+cluster is above 0.30 luminance, the app lays its own blue-black over the backdrop, the
+wash yields in proportion, and the `plusLighter` field is damped so it cannot lift the
+veil back off.
+
+**This tranche — the pages:**
+- `Streaming/ArtistPage.swift`: `RemoteArtist` + `YTArtist.parse`, walked rather than
+  addressed by path. Header from whichever of the five header renderers is present;
+  top songs from the shelf whose title says so, otherwise the first shelf that parses.
+- `YTMusicHome`: `CollectionHeader` / `RemoteCollection`; `collection(browseID:)` now
+  returns the page's own header as well as its tracks; `browse`, `thumbnail` and
+  `headerRenderer` are shared with the artist parse instead of duplicated.
+- `Screens/ArtistScreen.swift`: round cover, name, subscriber line, Play, top songs.
+- `Screens/CollectionScreen.swift`: cover/title/subtitle/detail block above the rows.
+- `Screens/PageRoute.swift`: `RemoteLink.isArtist` (`UC…` ids only), `RemoteDestination`
+  (the id picks the screen), `PageRequest` and `PageSheet`.
+- Entry points: Search's top-result card (parsed since the beginning, called by nobody
+  until now, asked for in parallel with the song search), Home's chips and cards, and the
+  player's artist and album lines — the last through `PageSheet`, because the player is an
+  overlay with no stack of its own, and only for records the library can answer.
+
+**Not verified:** nothing here has been built or seen. The thresholds, the header shapes
+and the `UC` prefix are the parts most likely to be wrong.

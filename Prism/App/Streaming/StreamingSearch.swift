@@ -16,6 +16,11 @@ final class StreamingSearch: ObservableObject {
 
     @Published private(set) var state: State = .idle
     @Published private(set) var results: [RemoteTrack] = []
+    /// The card YouTube Music puts above everything else: the one thing it considers the
+    /// answer to the query, which is usually the artist or the album and not a song.
+    /// Asked for separately because the song search is filtered to songs, and the card
+    /// does not survive that filter.
+    @Published private(set) var top: YouTubeTopResult?
 
     private var task: Task<Void, Never>?
     private var lastQuery = ""
@@ -32,6 +37,7 @@ final class StreamingSearch: ObservableObject {
 
         guard trimmed.count >= Self.minimumLength else {
             results = []
+            top = nil
             state = .idle
             return
         }
@@ -44,13 +50,25 @@ final class StreamingSearch: ObservableObject {
             do {
                 // The catalogue is YouTube Music: that is what the owner wants
                 // to browse. Playback is a separate step — see SourceMatcher.
-                let found = try await InnerTube.search(trimmed)
+                //
+                // The card is asked for at the same time, not after: it is a second
+                // request by necessity, and a search that waited for one answer before
+                // starting the other would feel like two.
+                async let songs = InnerTube.search(trimmed)
+                async let card = YouTubeTop.result(for: trimmed)
+                let found = try await songs
+                // A card that fails is not a search that failed: the list is the answer,
+                // the card is the better answer, and it is allowed to be missing.
+                var topResult: YouTubeTopResult?
+                do { topResult = try await card } catch { topResult = nil }
                 guard !Task.isCancelled else { return }
                 self?.results = found
+                self?.top = topResult
                 self?.state = .loaded
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.results = []
+                self?.top = nil
                 self?.state = .failed(error.localizedDescription)
             }
         }
@@ -61,6 +79,7 @@ final class StreamingSearch: ObservableObject {
         task = nil
         lastQuery = ""
         results = []
+        top = nil
         state = .idle
     }
 }

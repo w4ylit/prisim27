@@ -161,7 +161,7 @@ struct HomeScreen: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(feed.chips) { chip in
-                    NavigationLink(destination: CollectionScreen(title: chip.title, browseID: chip.browseID ?? "")) {
+                    NavigationLink(destination: RemoteDestination(title: chip.title, browseID: chip.browseID ?? "")) {
                         Text(chip.title.uppercased())
                             .font(Theme.micro(10))
                             .tracking(1.0)
@@ -182,7 +182,9 @@ struct HomeScreen: View {
             HStack(spacing: 12) {
                 ForEach(shelf.items) { item in
                     if let browseID = item.browseID, item.videoID == nil {
-                        NavigationLink(destination: CollectionScreen(title: item.title, browseID: browseID)) {
+                        // An artist card and an album card come from the same shelf parser;
+                        // the id decides which page it is.
+                        NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) {
                             card(item)
                         }
                         .buttonStyle(.plain)

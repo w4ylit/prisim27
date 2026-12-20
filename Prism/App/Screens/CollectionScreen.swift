@@ -13,16 +13,24 @@ struct CollectionScreen: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
     @State private var tracks: [RemoteTrack] = []
+    /// The page's own header, when YouTube Music sends one. Albums, playlists and mixes
+    /// all answer with a cover, a title and two lines of metadata; the list is what the
+    /// page used to be, and it is the least of it.
+    @State private var header: CollectionHeader?
     @State private var isLoading = false
     @State private var error: String?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(title)
-                    .font(Theme.display(24))
-                    .foregroundColor(Theme.textPrimary)
-                    .padding(.top, 4)
+                if let header {
+                    headerBlock(header)
+                } else {
+                    Text(title)
+                        .font(Theme.display(24))
+                        .foregroundColor(Theme.textPrimary)
+                        .padding(.top, 4)
+                }
 
                 if isLoading, tracks.isEmpty {
                     HStack(spacing: 8) {
@@ -95,13 +103,41 @@ struct CollectionScreen: View {
         .onAppear(perform: load)
     }
 
+    /// Cover, name, and the two metadata lines. Centred, because a collection is one
+    /// thing — the same shape an album page has had since long before this app existed.
+    private func headerBlock(_ header: CollectionHeader) -> some View {
+        VStack(spacing: 9) {
+            RemoteArtwork(url: header.artworkURL, size: 160, radius: 10)
+                .padding(.top, 8)
+            Text(header.title)
+                .font(Theme.display(20))
+                .foregroundColor(Theme.textPrimary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+            if !header.subtitle.isEmpty {
+                Text(header.subtitle)
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+            }
+            if !header.detail.isEmpty {
+                Text(header.detail)
+                    .font(Theme.micro(10))
+                    .foregroundColor(Theme.textTertiary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     private func load() {
         guard !isLoading, tracks.isEmpty else { return }
 
         // Coming back to a page you already opened costs nothing.
         if let remembered = HomeFeed.shared.cachedCollection(browseID) {
-            tracks = remembered
-            Trace.mark("collection.cached \(remembered.count)")
+            header = remembered.header
+            tracks = remembered.tracks
+            Trace.mark("collection.cached \(remembered.tracks.count)")
             return
         }
 
@@ -110,9 +146,10 @@ struct CollectionScreen: View {
         Task {
             do {
                 let found = try await YTMusicHome.collection(browseID: browseID)
-                tracks = found
+                header = found.header
+                tracks = found.tracks
                 HomeFeed.shared.remember(found, for: browseID)
-                if found.isEmpty { error = "YouTube Music returned nothing for this." }
+                if found.tracks.isEmpty { error = "YouTube Music returned nothing for this." }
             } catch {
                 self.error = error.localizedDescription
             }

@@ -25,6 +25,11 @@ final class AppState: ObservableObject {
     @Published var coverAccentEnabled: Bool = true {
         didSet { defaults.set(coverAccentEnabled, forKey: Keys.coverAccent) }
     }
+    /// A page asked for by something without a navigation stack of its own. The player is
+    /// an overlay, not a screen, so tapping the artist in it cannot push — it asks the
+    /// shell, and the shell presents the page.
+    @Published var page: PageRequest?
+
     @Published var glassEnabled: Bool = true {
         didSet {
             Glass.enabled = glassEnabled

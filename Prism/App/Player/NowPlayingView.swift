@@ -49,6 +49,9 @@ private struct PlayerBody: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
+    /// Read, not observed: this only answers "do I own a page for this artist or album?",
+    /// and the answer changes with the library, not with playback.
+    @EnvironmentObject private var library: LocalLibrary
     @ObservedObject private var volume = SystemVolume.shared
     /// Observed, not merely read: the lyrics knobs are tuned in the workbench and have to
     /// take effect on the screen they change, not on the next unrelated redraw.
@@ -307,6 +310,41 @@ private struct PlayerBody: View {
         app.coverAccentEnabled ? player.coverAccent : Theme.accent
     }
 
+    // MARK: - Pages
+
+    /// One line of the panel, as a link when the library can answer it.
+    private func pageLink(
+        _ text: String,
+        size: CGFloat,
+        tone: Color,
+        request: PageRequest?
+    ) -> some View {
+        Button {
+            if let request { app.page = request }
+        } label: {
+            Text(text)
+                .font(.system(size: size, weight: .bold))
+                .foregroundColor(tone)
+                .underline(request != nil)
+        }
+        .buttonStyle(.plain)
+        .disabled(request == nil)
+    }
+
+    private func artistPage(for track: Track) -> PageRequest? {
+        guard let group = library.artists.first(where: { $0.id == track.artistKey }) else {
+            return nil
+        }
+        return PageRequest(title: group.title, group: group)
+    }
+
+    private func albumPage(for track: Track) -> PageRequest? {
+        guard let group = library.albums.first(where: { $0.id == track.albumKey }) else {
+            return nil
+        }
+        return PageRequest(title: group.title, group: group)
+    }
+
     // MARK: - Panel
 
     private func panel(_ track: Track, compact: Bool) -> some View {
@@ -320,16 +358,25 @@ private struct PlayerBody: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 HStack(spacing: 5) {
-                    Text(track.artistKey)
-                        .font(.system(size: compact ? 12.5 : 15, weight: .bold))
-                        .foregroundColor(ink.secondary)
+                    // Underlined only when there is a page behind it, and only the record
+                    // you own has one: a catalogue track's artist is a string, not a group
+                    // in the library, and pretending otherwise would open an empty page.
+                    pageLink(
+                        track.artistKey,
+                        size: compact ? 12.5 : 15,
+                        tone: ink.secondary,
+                        request: artistPage(for: track)
+                    )
                     if !track.album.isEmpty {
                         Text("—")
                             .font(.system(size: compact ? 12.5 : 15, weight: .bold))
                             .foregroundColor(ink.tertiary)
-                        Text(track.album)
-                            .font(.system(size: compact ? 12.5 : 15, weight: .bold))
-                            .foregroundColor(ink.tertiary)
+                        pageLink(
+                            track.album,
+                            size: compact ? 12.5 : 15,
+                            tone: ink.tertiary,
+                            request: albumPage(for: track)
+                        )
                     }
                 }
                 .lineLimit(1)

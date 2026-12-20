@@ -133,6 +133,12 @@ struct SearchScreen: View {
                             }
                         }
 
+                        // YouTube Music's own answer to the query, above its list.
+                        if !trimmed.isEmpty, let top = streaming.top {
+                            SectionLabel(text: "Top result")
+                            topCard(top)
+                        }
+
                         // YouTube Music, always searched: a local library is
                         // never the whole answer to a query.
                         if !trimmed.isEmpty {
@@ -215,6 +221,59 @@ struct SearchScreen: View {
         // `RemoteAutoplay` resolves the audio and then primes what follows from
         // YouTube Music's own queue.
         Task { await RemoteAutoplay.shared.begin(remote, player: player) }
+    }
+
+    /// One card, two behaviours: an artist or an album opens its page, a song plays. That
+    /// is the whole difference between the card and a row, and it is why the card is worth
+    /// the extra request.
+    @ViewBuilder
+    private func topCard(_ result: YouTubeTopResult) -> some View {
+        if let browseID = result.browseID {
+            NavigationLink(destination: RemoteDestination(title: result.title, browseID: browseID)) {
+                topCardBody(result, showsChevron: true)
+            }
+            .buttonStyle(.plain)
+        } else if let videoID = result.videoID {
+            Button {
+                play(RemoteTrack(
+                    id: videoID,
+                    title: result.title,
+                    artist: result.subtitle,
+                    album: "",
+                    duration: 0,
+                    artworkURL: result.artworkURL
+                ))
+            } label: {
+                topCardBody(result, showsChevron: false)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func topCardBody(_ result: YouTubeTopResult, showsChevron: Bool) -> some View {
+        HStack(spacing: 12) {
+            RemoteArtwork(url: result.artworkURL, size: 64, radius: 10)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(result.title)
+                    .font(Theme.title(16))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                if !result.subtitle.isEmpty {
+                    Text(result.subtitle)
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 6)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.textTertiary)
+            }
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
     }
 
     private var scopePills: some View {

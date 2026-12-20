@@ -34,24 +34,43 @@ final class HomeFeed: ObservableObject {
 
     // MARK: - Collections
 
-    /// Album and playlist pages, kept per browse id for the session. Opening the
-    /// same card twice must not re-fetch a page that has not changed.
-    private var collections: [String: InnerTubeCachedTrack] = [:]
+    /// Album, playlist and artist pages, kept per browse id for the session. Opening the
+    /// same card twice must not re-fetch a page that has not changed — and now that a page
+    /// carries a header as well as tracks, the header has to be kept with it, or the cover
+    /// and the metadata would flash into place on every visit.
+    private var collections: [String: CachedCollection] = [:]
+    private var artists: [String: CachedArtist] = [:]
 
-    struct InnerTubeCachedTrack {
-        let tracks: [RemoteTrack]
+    struct CachedCollection {
+        let page: RemoteCollection
         let at: Date
     }
 
-    func cachedCollection(_ browseID: String) -> [RemoteTrack]? {
+    struct CachedArtist {
+        let page: RemoteArtist
+        let at: Date
+    }
+
+    func cachedCollection(_ browseID: String) -> RemoteCollection? {
         guard let entry = collections[browseID],
               Date().timeIntervalSince(entry.at) < lifetime
         else { return nil }
-        return entry.tracks
+        return entry.page
     }
 
-    func remember(_ tracks: [RemoteTrack], for browseID: String) {
-        collections[browseID] = InnerTubeCachedTrack(tracks: tracks, at: Date())
+    func remember(_ page: RemoteCollection, for browseID: String) {
+        collections[browseID] = CachedCollection(page: page, at: Date())
+    }
+
+    func cachedArtist(_ browseID: String) -> RemoteArtist? {
+        guard let entry = artists[browseID],
+              Date().timeIntervalSince(entry.at) < lifetime
+        else { return nil }
+        return entry.page
+    }
+
+    func remember(_ artist: RemoteArtist, for browseID: String) {
+        artists[browseID] = CachedArtist(page: artist, at: Date())
     }
 
     func reload() {

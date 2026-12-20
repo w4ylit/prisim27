@@ -31,6 +31,24 @@ struct HomeShelf: Identifiable, Hashable {
     let items: [HomeItem]
 }
 
+/// What a collection page says about itself: the cover, the name, and the two lines of
+/// metadata underneath — "Album • Radiohead • 2016", "12 songs • 51 minutes".
+struct CollectionHeader: Hashable {
+    let title: String
+    let subtitle: String
+    let detail: String
+    let artworkURL: URL?
+}
+
+/// A browsed page: its header, when the response has one, and the tracks.
+///
+/// The header used to be thrown away, which is why every album page was a bare list of
+/// names under whatever the card that opened it happened to say.
+struct RemoteCollection: Hashable {
+    let header: CollectionHeader?
+    let tracks: [RemoteTrack]
+}
+
 /// YouTube Music's own home feed, reduced to what this app draws.
 ///
 /// The response is walked rather than addressed by path, for the same reason the
@@ -46,9 +64,12 @@ enum YTMusicHome {
     }
 
     /// A collection behind a card: album, playlist, mix.
-    static func collection(browseID: String) async throws -> [RemoteTrack] {
+    static func collection(browseID: String) async throws -> RemoteCollection {
         let json = try await browse(browseID)
-        return InnerTube.parseTrackRenders(in: json)
+        return RemoteCollection(
+            header: header(in: json),
+            tracks: InnerTube.parseTrackRenders(in: json)
+        )
     }
 
     /// The moods and activities behind the chips row.
@@ -62,7 +83,9 @@ enum YTMusicHome {
 
     // MARK: - Requests
 
-    private static func browse(_ browseID: String) async throws -> [String: Any] {
+    /// Not private any more: an artist page is the same browse endpoint with a different
+    /// id, and duplicating the request would mean two places to keep the client in step.
+    static func browse(_ browseID: String) async throws -> [String: Any] {
         var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/browse?key=\(InnerTube.apiKey)")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -212,6 +235,49 @@ enum YTMusicHome {
         }
     }
 
+    /// The header of a browse answer, whichever shape it takes.
+    ///
+    /// Artists answer with an immersive header (a big picture and a subscribe button),
+    /// albums with a responsive one (a square cover, subtitle runs), playlists with a
+    /// detail header. The walk finds whichever is there rather than guessing from the
+    /// browse id: the id says what the page is, not how it is drawn.
+    static func headerRenderer(in node: Any) -> [String: Any]? {
+        let keys = [
+            "musicImmersiveHeaderRenderer",
+            "musicVisualHeaderRenderer",
+            "musicResponsiveHeaderRenderer",
+            "musicDetailHeaderRenderer",
+            "musicHeaderRenderer",
+        ]
+        if let dictionary = node as? [String: Any] {
+            for key in keys {
+                if let found = dictionary[key] as? [String: Any] { return found }
+            }
+            for value in dictionary.values {
+                if let found = headerRenderer(in: value) { return found }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let found = headerRenderer(in: value) { return found }
+            }
+        }
+        return nil
+    }
+
+    /// The header's four facts, read through `renderers` so an album, a playlist and a mix
+    /// all produce the same struct.
+    static func header(in json: [String: Any]) -> CollectionHeader? {
+        guard let render = headerRenderer(in: json),
+              let title = text(of: render["title"]), !title.isEmpty
+        else { return nil }
+        return CollectionHeader(
+            title: title,
+            subtitle: text(of: render["subtitle"]) ?? "",
+            detail: text(of: render["secondSubtitle"]) ?? "",
+            artworkURL: thumbnail(in: render)
+        )
+    }
+
     static func text(of node: Any?) -> String? {
         guard let dictionary = node as? [String: Any] else { return nil }
         if let simple = dictionary["simpleText"] as? String, !simple.isEmpty { return simple }
@@ -233,7 +299,7 @@ enum YTMusicHome {
         }
     }
 
-    private static func thumbnail(in render: [String: Any]) -> URL? {
+    static func thumbnail(in render: [String: Any]) -> URL? {
         var best: (width: Int, url: String)?
         func walk(_ node: Any) {
             if let dictionary = node as? [String: Any] {

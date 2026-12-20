@@ -106,6 +106,12 @@ struct RootShell: View {
         .onChange(of: scenePhase) { phase in
             if phase != .active { player.persistPosition() }
         }
+        // The player's artist and album lines have nowhere to push to, so they hand the
+        // page up to here. Presented over everything, player included, which is the
+        // behaviour of every music app this one is measured against.
+        .sheet(item: $app.page) { request in
+            PageSheet(request: request)
+        }
         .onChange(of: player.isPlaying) { playing in
             if !playing, let current = player.current {
                 app.recordListening(min(player.currentTime, current.duration))
