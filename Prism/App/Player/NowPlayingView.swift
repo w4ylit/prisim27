@@ -16,7 +16,8 @@ struct NowPlayingView: View {
 
     var body: some View {
         PlayerBody()
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            // Square edges: the card is the screen, not a floating sheet. The
+            // slide animation is untouched — the shell still offsets it.
             .ignoresSafeArea(edges: .bottom)
     }
 }
