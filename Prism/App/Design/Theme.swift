@@ -24,8 +24,12 @@ enum Theme {
     static let corner: CGFloat = 14
     static let cornerSmall: CGFloat = 10
     static let artCorner: CGFloat = 10
-    static let tabBarHeight: CGFloat = 58
-    static let dockHeight: CGFloat = 62
+    // Measured from the live views, not estimated: the tab bar is 53pt and the mini
+    // player 64pt as drawn. The old 58/62 were declarations that had quietly drifted
+    // from the layout, which is how reserved space ends up wrong in one place and
+    // right in another.
+    static let tabBarHeight: CGFloat = 53
+    static let dockHeight: CGFloat = 64
 
     // MARK: Type
 
