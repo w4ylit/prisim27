@@ -33,7 +33,7 @@ struct CoverPalette {
         deep = darkest.lifted(to: 0.20)
         // The complement of the brightest seed, pulled back: enough difference to
         // see, never enough to fight the artwork's own colour.
-        warm = brightest.warmed(by: 0.35).lifted(to: 0.48)
+        warm = Seed(brightest.warmed(by: 0.35)).lifted(to: 0.48)
     }
 
     /// The set a drifting field draws with — the two endpoints plus the middle.
