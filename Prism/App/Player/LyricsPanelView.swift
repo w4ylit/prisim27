@@ -22,6 +22,9 @@ struct LyricsPanelView: View {
     }
 
     var body: some View {
+        // Time is published by the clock now, not by the player. Reading the tick here
+        // is what makes the highlighted line advance instead of sticking.
+        let _ = PlaybackClock.shared.tick
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {

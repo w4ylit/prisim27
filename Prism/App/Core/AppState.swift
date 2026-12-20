@@ -10,12 +10,12 @@ final class AppState: ObservableObject {
     /// environment lookup.
     /// The blurred cover behind the player. Off means a solid backdrop, which is
     /// opaque and cheaper — nobody needs to see Home through the player.
-    @Published var playerBackdropBlur: Bool = true {
+    @Published var playerBackdropBlur: Bool = false {
         didSet { defaults.set(playerBackdropBlur, forKey: Keys.backdropBlur) }
     }
     /// Slow drift of that backdrop. Experimental by design: it animates a full-screen
     /// image forever, so it is a switch rather than a decision.
-    @Published var playerBackdropMotion: Bool = false {
+    @Published var playerBackdropMotion: Bool = true {
         didSet { defaults.set(playerBackdropMotion, forKey: Keys.backdropMotion) }
     }
     /// Buttons take their colour from the artwork, or from the app.
@@ -45,8 +45,8 @@ final class AppState: ObservableObject {
         static let pinned = "prism.pinnedAlbumKey"
         static let glass = "prism.glassEnabled"
         static let coverAccent = "prism.coverAccentEnabled"
-        static let backdropBlur = "prism.playerBackdropBlur"
-        static let backdropMotion = "prism.playerBackdropMotion"
+        static let backdropBlur = "prism.playerBackdropBlur.v2"
+        static let backdropMotion = "prism.playerBackdropMotion.v2"
     }
 
     init() {

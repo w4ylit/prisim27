@@ -299,6 +299,8 @@ struct MiniDock: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
 
+                ClockProgress(tint: app.coverAccentEnabled ? player.coverAccent : Theme.accent)
+
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Theme.hairline

@@ -44,25 +44,26 @@ final class DevOptions: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private enum Keys {
-        static let motion = "prism.dev.motion"
+        static let motion = "prism.dev.motion.v2"
         static let scrub = "prism.dev.scrub"
         static let lyrics = "prism.dev.lyrics"
         static let bold = "prism.dev.boldCurrent.v2"
         static let blur = "prism.dev.blur"
-        static let field = "prism.dev.fieldOpacity"
+        static let field = "prism.dev.fieldOpacity.v2"
         static let drag = "prism.dev.drag"
         static let fps = "prism.dev.fps"
     }
 
     private init() {
         let d = UserDefaults.standard
-        motion = d.object(forKey: Keys.motion) as? Double ?? 1
+        /// Two, the owner's tuned value: it reads as movement without becoming weather.
+        motion = d.object(forKey: Keys.motion) as? Double ?? 2
         scrubSpeed = d.object(forKey: Keys.scrub) as? Double ?? 1
         lyricScale = d.object(forKey: Keys.lyrics) as? Double ?? 1
         // Off by default: the owner's call. The current line is brighter, not heavier.
         boldCurrent = d.object(forKey: Keys.bold) as? Bool ?? false
         backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 18
-        fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 0.9
+        fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 1
         sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
         showFPS = d.object(forKey: Keys.fps) as? Bool ?? false
     }
@@ -79,8 +80,8 @@ final class DevOptions: ObservableObject {
     }
 
     func reset() {
-        motion = 1; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
-        backdropBlur = 18; fieldOpacity = 0.9; sheetDragThreshold = 90; showFPS = false
+        motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
+        backdropBlur = 18; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
     }
 }
 

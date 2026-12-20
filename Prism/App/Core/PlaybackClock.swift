@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import SwiftUI
 
 /// The clock the interface renders from, separate from the player's state.
 ///
@@ -39,5 +40,26 @@ final class PlaybackClock: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
+    }
+}
+
+/// A progress bar that redraws from the clock, so the player's own state need not
+/// publish five times a second for one two-point-high line.
+struct ClockProgress: View {
+    let tint: Color
+    @ObservedObject private var clock = PlaybackClock.shared
+    @EnvironmentObject private var player: LocalPlayer
+
+    var body: some View {
+        let progress = player.progress
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Theme.hairline
+                tint.frame(width: max(0, geo.size.width * progress))
+            }
+        }
+        .frame(height: 2)
+        .clipShape(Capsule())
+        .id(clock.tick % 2)
     }
 }
