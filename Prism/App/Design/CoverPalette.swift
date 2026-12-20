@@ -3,7 +3,7 @@ import UIKit
 
 /// A graded colour set from one record, so a background has somewhere to move.
 ///
-/// `LocalPlayer.palette` gives two colours, which is enough for a gradient and not
+/// The player's `palette` gives two colours, which is enough for a gradient and not
 /// enough for a field: animating between two shades of the same blue reads as a bug.
 /// This derives a full set from what the extractor already found — no new dependency,
 /// no second pass over the artwork — by taking the lightest colour as the accent and
