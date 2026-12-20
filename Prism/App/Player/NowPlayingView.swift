@@ -13,9 +13,29 @@ import SwiftUI
 struct NowPlayingView: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var dev = DevOptions.shared
+
+    /// What the ink is decided from: the picture's own average, with the palette only
+    /// breaking ties. See `PlayerInk.forCover`.
+    private var coverInk: PlayerInk {
+        let palette = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+        let mean = CoverTone.meanLuminance(
+            for: player.current?.artworkData,
+            key: player.current?.id ?? ""
+        )
+        return PlayerInk.forCover(palette: palette, mean: mean, force: dev.inkForce)
+    }
 
     var body: some View {
         PlayerBody()
+            // Above the body, which is the only place that works. An environment value
+            // set inside a view's own body is visible to that view's children and not to
+            // its own `@Environment` properties — `content` is a computed property of
+            // `PlayerBody`, so every `ink.` inside it resolved at `PlayerBody`, and
+            // `PlayerBody` was reading the default. The panel, the footer and the type
+            // all stayed white over a pastel sleeve, which is exactly what "pastel and
+            // very dark look the same" was.
+            .environment(\.playerInk, coverInk)
             // Square edges: the card is the screen, not a floating sheet. The
             // slide animation is untouched — the shell still offsets it.
             .ignoresSafeArea(edges: .bottom)
@@ -30,6 +50,9 @@ private struct PlayerBody: View {
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
     @ObservedObject private var volume = SystemVolume.shared
+    /// Observed, not merely read: the lyrics knobs are tuned in the workbench and have to
+    /// take effect on the screen they change, not on the next unrelated redraw.
+    @ObservedObject private var dev = DevOptions.shared
 
 
     private enum Route { case lyrics, queue }
@@ -52,13 +75,9 @@ private struct PlayerBody: View {
         // identity so nothing is unmounted mid-interaction, but the tree behind
         // it must not redraw five times a second for nobody.
         if app.showPlayer || isClosing {
+            // The ink comes from `NowPlayingView`, one level up: set here it reached the
+            // children and never this struct's own `@Environment`.
             content
-                // Resolved per record, and only while the player is up: parked, this
-                // reads no palette and builds no ink. It covers `background` too,
-                // which is a sibling of the panel inside `content`.
-                .environment(\.playerInk, PlayerInk.forPalette(
-                    player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-                ))
         } else {
             Color.clear
         }
@@ -376,8 +395,8 @@ private struct PlayerBody: View {
             .padding(.vertical, 4)
             .background(
                 Capsule()
-                    .fill(Color.white.opacity(0.08))
-                    .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+                    .fill(chipFill)
+                    .overlay(Capsule().stroke(chipStroke, lineWidth: 1))
             )
             .frame(maxWidth: .infinity)
 
@@ -466,6 +485,16 @@ private struct PlayerBody: View {
         .padding(.top, compact ? 2 : 4)
     }
 
+    /// Chips that read on either panel: a hush of white on a dark one, of black on a
+    /// pastel one. Hard-coded white was invisible the moment the ink inverted.
+    private var chipFill: Color {
+        ink.isLight ? Color.black.opacity(0.06) : Color.white.opacity(0.08)
+    }
+
+    private var chipStroke: Color {
+        ink.isLight ? Color.black.opacity(0.08) : Color.white.opacity(0.10)
+    }
+
     private func footerKey(_ symbol: String, active: Bool) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 19, weight: .regular))
@@ -482,7 +511,7 @@ private struct PlayerBody: View {
                 .frame(width: size, height: size)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(active ? accent : Color.white.opacity(0.10))
+                        .fill(active ? accent : chipFill)
                 )
         }
         .buttonStyle(PressShrinkStyle())
@@ -540,11 +569,8 @@ private struct PlayerBody: View {
             .background(GlassSurface(
                 radius: 26,
                 tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
-                strength: route == .lyrics
-                    ? (Glass.enabled
-                        ? CGFloat(DevOptions.shared.lyricsPanelTint)
-                        : CGFloat(min(1, DevOptions.shared.lyricsPanelTint + 0.5)))
-                    : (Glass.enabled ? 0.30 : 0.96)
+                strength: route == .lyrics ? lyricsPane : (Glass.enabled ? 0.30 : 0.96),
+                materialOpacity: route == .lyrics ? lyricsPaneMaterial : 1
             ))
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .offset(y: sheetDrag)
@@ -575,6 +601,20 @@ private struct PlayerBody: View {
             route = nil
             sheetDrag = 0
         }
+    }
+
+    /// The lyrics pane, 0…0.9. It used to change only the tint, over a material that was
+    /// always fully there, so the bottom of the range looked like the top of it.
+    private var lyricsPane: Double {
+        let knob = DevOptions.shared.lyricsPanelTint
+        return Glass.enabled ? min(1, knob) : min(1, knob + 0.5)
+    }
+
+    /// The material now travels with the knob: nothing at 0, about half at the default
+    /// 0.16, full by 0.45. Past that the tint is what thickens.
+    private var lyricsPaneMaterial: Double {
+        guard Glass.enabled else { return 1 }
+        return min(1, 0.15 + 1.9 * DevOptions.shared.lyricsPanelTint)
     }
 
     @ViewBuilder

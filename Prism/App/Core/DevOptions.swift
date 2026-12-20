@@ -40,6 +40,14 @@ final class DevOptions: ObservableObject {
     /// How long that recede takes.
     @Published var lyricsFade: Double { didSet { save() } }
 
+    /// 0 auto, 1 force dark ink, 2 force light ink. Not a preference — a way to settle
+    /// whether the inversion is being computed at all, in one build instead of three.
+    @Published var inkForce: Int { didSet { save() } }
+    /// How far the lyrics dissolve at the top and bottom of the list, in points.
+    @Published var lyricsEdgeFade: Double { didSet { save() } }
+    /// Frost over those same edges, so a half-line is soft rather than cut. 0 is off.
+    @Published var lyricsEdgeBlur: Double { didSet { save() } }
+
     /// Draw the frame counter over everything.
     @Published var showFPS: Bool { didSet { save() } }
 
@@ -62,6 +70,9 @@ final class DevOptions: ObservableObject {
         static let lyricsScaleDown = "prism.dev.lyricsScaleDown.v2"
         static let lyricsFade = "prism.dev.lyricsFade.v2"
         static let lyricsPanel = "prism.dev.lyricsPanel"
+        static let inkForce = "prism.dev.inkForce.v1"
+        static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
+        static let lyricsEdgeBlur = "prism.dev.lyricsEdgeBlur.v1"
     }
 
     private init() {
@@ -79,6 +90,9 @@ final class DevOptions: ObservableObject {
         lyricsScaleDown = d.object(forKey: Keys.lyricsScaleDown) as? Double ?? 1.0
         lyricsFade = d.object(forKey: Keys.lyricsFade) as? Double ?? 0.7
         lyricsPanelTint = d.object(forKey: Keys.lyricsPanel) as? Double ?? 0.16
+        inkForce = d.object(forKey: Keys.inkForce) as? Int ?? 0
+        lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
+        lyricsEdgeBlur = d.object(forKey: Keys.lyricsEdgeBlur) as? Double ?? 8
     }
 
     private func save() {
@@ -93,18 +107,35 @@ final class DevOptions: ObservableObject {
         defaults.set(lyricsScaleDown, forKey: Keys.lyricsScaleDown)
         defaults.set(lyricsFade, forKey: Keys.lyricsFade)
         defaults.set(lyricsPanelTint, forKey: Keys.lyricsPanel)
+        defaults.set(inkForce, forKey: Keys.inkForce)
+        defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
+        defaults.set(lyricsEdgeBlur, forKey: Keys.lyricsEdgeBlur)
     }
 
     func reset() {
         motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
         backdropBlur = 18; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
+        inkForce = 0; lyricsEdgeFade = 44; lyricsEdgeBlur = 8
     }
 }
 
 /// The workbench itself.
 struct DevSection: View {
     @ObservedObject private var dev = DevOptions.shared
+    /// The backdrop's blur is a switch in Settings, and off it draws nothing — which made
+    /// the radius row here look broken. Both belong in the same place.
+    @EnvironmentObject private var app: AppState
+    @EnvironmentObject private var player: LocalPlayer
+
+    private var inkReading: String {
+        let palette = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+        let mean = CoverTone.meanLuminance(
+            for: player.current?.artworkData,
+            key: player.current?.id ?? ""
+        )
+        return PlayerInk.reading(palette: palette, mean: mean, force: dev.inkForce)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -115,7 +146,34 @@ struct DevSection: View {
             row("Lyrics panel tint", value: dev.lyricsPanelTint, range: 0.0...0.9, suffix: "") { dev.lyricsPanelTint = $0 }
             row("Lyric size", value: dev.lyricScale, range: 0.8...1.6, suffix: "×") { dev.lyricScale = $0 }
             row("Field opacity", value: dev.fieldOpacity, range: 0...1, suffix: "") { dev.fieldOpacity = $0 }
-            row("Backdrop blur", value: dev.backdropBlur, range: 4...48, suffix: "pt") { dev.backdropBlur = $0 }
+
+            Toggle("Blurred backdrop", isOn: $app.playerBackdropBlur)
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textPrimary)
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+            row("Backdrop blur", value: dev.backdropBlur, range: 0...60, suffix: "pt") { dev.backdropBlur = $0 }
+
+            row("Lyrics edge fade", value: dev.lyricsEdgeFade, range: 0...120, suffix: "pt") { dev.lyricsEdgeFade = $0 }
+            row("Lyrics edge blur", value: dev.lyricsEdgeBlur, range: 0...20, suffix: "pt") { dev.lyricsEdgeBlur = $0 }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Player ink")
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textPrimary)
+                Picker("Player ink", selection: $dev.inkForce) {
+                    Text("Auto").tag(0)
+                    Text("Dark ink").tag(1)
+                    Text("Light ink").tag(2)
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                // What the player would decide for the record that is loaded, computed
+                // here rather than read back: the workbench is open instead of the player.
+                Text(inkReading)
+                    .font(Theme.mono(10))
+                    .foregroundColor(Theme.accent)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Toggle("Frame counter", isOn: $dev.showFPS)
                 .font(Theme.body(13))

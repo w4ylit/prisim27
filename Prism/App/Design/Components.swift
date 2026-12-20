@@ -70,16 +70,24 @@ struct KeyButton: View {
     var tint: Color = Theme.accent
     let action: () -> Void
 
+    /// White glyphs on a white panel are the one thing a pastel cover must not do, so the
+    /// key takes the player's ink when there is one. Outside the player there is none and
+    /// the default is the app's own light-on-dark, which is what this always was.
+    @Environment(\.playerInk) private var ink
+
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundColor(filled ? Theme.background : Theme.textPrimary)
+                .foregroundColor(filled ? Theme.background : ink.primary)
                 .frame(width: size, height: size)
-                .background(filled ? tint : Theme.panelLift)
+                .background(filled ? tint : (ink.isLight ? Color(white: 0.86) : Theme.panelLift))
                 .clipShape(Circle())
                 .overlay(
-                    Circle().strokeBorder(filled ? Color.clear : Theme.edgeStrong, lineWidth: 1)
+                    Circle().strokeBorder(
+                        filled ? Color.clear : (ink.isLight ? Color.black.opacity(0.10) : Theme.edgeStrong),
+                        lineWidth: 1
+                    )
                 )
         }
         .buttonStyle(PressShrinkStyle())

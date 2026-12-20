@@ -19,11 +19,16 @@ struct GlassSurface: View {
     var radius: CGFloat = Theme.corner
     var tint: Color = Theme.panel
     var strength: Double = 0.30
+    /// How much of the material is there at all. A tint over a fully present material is
+    /// still a slab, which is why the lyrics knob could be taken to zero and look exactly
+    /// like it did at 0.16 — the material never moved.
+    var materialOpacity: Double = 1
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(.ultraThinMaterial)
+                .opacity(materialOpacity)
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .fill(tint.opacity(strength))
             RoundedRectangle(cornerRadius: radius, style: .continuous)
