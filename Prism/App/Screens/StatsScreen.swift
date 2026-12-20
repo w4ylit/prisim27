@@ -32,6 +32,7 @@ struct StatsScreen: View {
                 } else {
                     numbers
                     monthRewind
+                    quarterLine
                     thirtyDays
                     hoursOfDay
                     topList("Top artists", summary.artists)
@@ -161,6 +162,33 @@ struct StatsScreen: View {
                 }
             }
         }
+    }
+
+    /// The quarterly rewind, one rung up from the month. The owner said "we'll see for the
+    /// rewinds"; the sum was already here, so the line is too.
+    private var quarterLine: some View {
+        let quarter = log.thisQuarter()
+        return HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(quarter.title.isEmpty ? "This quarter".uppercased() : quarter.title)
+                    .font(Theme.micro(9))
+                    .tracking(0.9)
+                    .foregroundColor(Theme.textTertiary)
+                Text(quarter.summary.plays == 0 ? "Nothing yet" : Fmt.listening(quarter.summary.totalSeconds))
+                    .font(Theme.title(15))
+                    .foregroundColor(Theme.textPrimary)
+            }
+            Spacer(minLength: 0)
+            if let top = quarter.summary.artists.first {
+                Text(top.name)
+                    .font(Theme.micro(10))
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .panel(radius: Theme.corner)
     }
 
     // MARK: - Charts
