@@ -335,19 +335,25 @@ private struct PlayerBody: View {
         .buttonStyle(.plain)
     }
 
-    private func openArtist(_ track: Track) {
+    /// The name that was pressed, not the line it sits on.
+    ///
+    /// A collaboration is one string in the metadata — "A, B" — and it used to be one link, so
+    /// pressing B opened A. Each name is its own button now, and each one asks for its own page.
+    private func openArtist(named name: String) {
         app.page = PageRequest(
-            title: track.artistKey,
-            group: library.artists.first { $0.id == track.artistKey },
-            lookup: .artist(track.artistKey)
+            title: name,
+            group: library.artists.first { $0.id == name },
+            lookup: .artist(name)
         )
     }
 
     private func openAlbum(_ track: Track) {
+        // The album belongs to the first artist on the line; a collaboration is not a query.
+        let artist = ArtistCredits.primary(in: track.artistKey)
         app.page = PageRequest(
             title: track.albumKey,
             group: library.albums.first { $0.id == track.albumKey },
-            lookup: .album(artist: track.artistKey, album: track.albumKey)
+            lookup: .album(artist: artist, album: track.albumKey)
         )
     }
 
@@ -368,20 +374,27 @@ private struct PlayerBody: View {
                 }
                 .frame(height: (compact ? 22 : 28) * 1.3)
 
+                let creditSize: CGFloat = compact ? 12.5 : 15
+                let artists = ArtistCredits.names(in: track.artistKey)
                 Marquee(resetID: track.id + track.artistKey + track.album) {
                     HStack(spacing: 5) {
-                        pageLink(
-                            track.artistKey,
-                            size: compact ? 12.5 : 15,
-                            tone: ink.secondary
-                        ) { openArtist(track) }
+                        ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
+                            if index > 0 {
+                                Text(", ")
+                                    .font(.system(size: creditSize, weight: .bold))
+                                    .foregroundColor(ink.tertiary)
+                            }
+                            pageLink(name, size: creditSize, tone: ink.secondary) {
+                                openArtist(named: name)
+                            }
+                        }
                         if !track.album.isEmpty {
                             Text("—")
                                 .font(.system(size: compact ? 12.5 : 15, weight: .bold))
                                 .foregroundColor(ink.tertiary)
                             pageLink(
                                 track.album,
-                                size: compact ? 12.5 : 15,
+                                size: creditSize,
                                 tone: ink.tertiary
                             ) { openAlbum(track) }
                         }

@@ -81,21 +81,31 @@ struct CollectionScreen: View {
                         .lineLimit(1)
                 }
 
-                let artist = header?.artistName ?? ""
-                if !artist.isEmpty {
-                    // The name on an album is the way to the artist, which is the one link
-                    // an album page owes you.
-                    NavigationLink(
-                        destination: LookupScreen(
-                            request: PageRequest(title: artist, lookup: .artist(artist))
-                        )
-                    ) {
-                        Text(artist)
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
+                // The names on an album are the way to the artists, and each one is its own
+                // way: a record credited to two people owed two links, not one that always
+                // opened whoever came first.
+                let artists = ArtistCredits.names(in: header?.artistName ?? "")
+                if !artists.isEmpty {
+                    HStack(spacing: 4) {
+                        ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
+                            if index > 0 {
+                                Text(", ")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(.white.opacity(0.7))
+                            }
+                            NavigationLink(
+                                destination: LookupScreen(
+                                    request: PageRequest(title: name, lookup: .artist(name))
+                                )
+                            ) {
+                                Text(name)
+                                    .font(.system(size: 15, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .buttonStyle(.plain)
                 }
             }
             Spacer(minLength: 0)
