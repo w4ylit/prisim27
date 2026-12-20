@@ -66,16 +66,16 @@ struct LiquidScrubber: View {
     private var fraction: Double { min(max(dragFraction ?? value, 0), 1) }
 
     var body: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: 3) {
             GeometryReader { geo in
                 let width = max(geo.size.width, 1)
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(Color.white.opacity(dragging ? 0.30 : 0.18))
-                        .frame(height: dragging ? 9 : 4)
+                        .fill(Color.white.opacity(dragging ? 0.32 : 0.22))
+                        .frame(height: dragging ? 11 : 6)
                     Capsule()
                         .fill(dragging ? Color.white : accent)
-                        .frame(width: max(0, width * fraction), height: dragging ? 9 : 4)
+                        .frame(width: max(0, width * fraction), height: dragging ? 11 : 6)
                 }
                 .frame(width: width, height: 20, alignment: .leading)
                 // A single interpolating spring for thickness and colour: the GIF's

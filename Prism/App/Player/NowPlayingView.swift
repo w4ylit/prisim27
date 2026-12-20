@@ -67,7 +67,7 @@ private struct PlayerBody: View {
             // A concrete square, not a flexible one. Flexible children in a stack
             // that already fills its parent is exactly how the cover ended up
             // drawn outside the layout and over the panel.
-            let coverSide = max(96, min(geo.size.width - side * 2, usable * (compact ? 0.40 : 0.46)))
+            let coverSide = max(96, min(geo.size.width - side * 2, usable * (compact ? 0.44 : 0.50)))
 
             ZStack {
                 background
@@ -84,7 +84,7 @@ private struct PlayerBody: View {
                     VStack(spacing: 0) {
                         grabBand(height: grabHeight)
                         cover(track, side: coverSide)
-                        Spacer(minLength: compact ? 6 : 12)
+                        Spacer(minLength: compact ? 10 : 14)
                         panel(track, compact: compact)
                         Spacer(minLength: 0)
                         footer(compact: compact)
@@ -203,7 +203,8 @@ private struct PlayerBody: View {
             lowerKeys(track, compact: compact)
         }
         .padding(.horizontal, compact ? 12 : 16)
-        .padding(.vertical, compact ? 10 : 14)
+        .padding(.top, compact ? 12 : 16)
+        .padding(.bottom, compact ? 8 : 12)
         .frame(maxWidth: .infinity)
         .background(
             GlassSurface(radius: 22, tint: Theme.panel, strength: Glass.enabled ? 0.26 : 0.94)
@@ -392,7 +393,7 @@ private struct PlayerBody: View {
             .frame(maxWidth: .infinity)
         }
         .frame(height: compact ? 38 : 46)
-        .padding(.top, 0)
+        .padding(.top, compact ? 2 : 4)
     }
 
     private func footerKey(_ symbol: String, active: Bool) -> some View {
