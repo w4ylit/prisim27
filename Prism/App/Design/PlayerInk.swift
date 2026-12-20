@@ -1,4 +1,7 @@
 import SwiftUI
+// `UIColor` is read below (the luminance of a palette tone), and it is UIKit's type.
+// The one file in the app that reaches it through `import SwiftUI` alone works because
+// it also imports AVKit, which re-exports UIKit — not something to lean on twice.
 import UIKit
 
 /// The three text tones the player draws with, resolved per record.
