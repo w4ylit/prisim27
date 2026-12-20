@@ -200,6 +200,20 @@ private struct PlayerBody: View {
         return 0.92                            // pastel: its own dark tone fills the base
     }
 
+    /// The one case where the app overrules the record.
+    ///
+    /// `dominant` can hand back six pale clusters, and the wash above then paints the
+    /// record's own darkest tone at full strength — so if that tone is still pale, the
+    /// player stops being a dark room: a light backdrop with light type on it. The
+    /// owner's rule is that the backdrop stays dark, so here the app supplies the
+    /// darkness, from the same blue-black the rest of the app is built on. 0.30 is where
+    /// a "dark" tone stops being able to hold a dark room.
+    private var darkVeil: Double {
+        let darkest = extremes.darkLum
+        guard darkest > 0.30 else { return 0 }
+        return min(0.86, 0.34 + (darkest - 0.30) * 1.8)
+    }
+
     private func luminance(of color: Color) -> CGFloat {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
         UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
@@ -249,7 +263,13 @@ private struct PlayerBody: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            washColor.opacity(washAmount)
+            // The wash yields to the veil. Two mechanisms darkening the same backdrop on
+            // the same day would fight: a pale record's wash is a pale tone at 0.92, and
+            // veiling that afterwards leaves neither the record nor the dark room.
+            washColor.opacity(washAmount * (1 - darkVeil))
+            // Above the wash and below the field: the record's hue survives underneath,
+            // the field still moves on top, and the middle is dark either way.
+            Theme.background.opacity(darkVeil)
             // Above the wash, not below it: drawn underneath, the gradient painted
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
@@ -259,7 +279,10 @@ private struct PlayerBody: View {
                 ColorField(
                     colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
                 )
-                    .opacity(DevOptions.shared.fieldOpacity)
+                    // A pale record's field is drawn `plusLighter`, which would lift the
+                    // veil straight back off — so it is damped in proportion. The veil is
+                    // the one thing that has to survive.
+                    .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
                     .blendMode(.plusLighter)
             }
         }

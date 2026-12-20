@@ -67,7 +67,7 @@ final class DevOptions: ObservableObject {
         static let scrub = "prism.dev.scrub"
         static let lyrics = "prism.dev.lyrics"
         static let bold = "prism.dev.boldCurrent.v2"
-        static let blur = "prism.dev.blur"
+        static let blur = "prism.dev.blur.v2"
         static let field = "prism.dev.fieldOpacity.v2"
         static let drag = "prism.dev.drag"
         static let fps = "prism.dev.fps"
@@ -75,7 +75,7 @@ final class DevOptions: ObservableObject {
         static let lyricsFade = "prism.dev.lyricsFade.v2"
         static let lyricsPanel = "prism.dev.lyricsPanel"
         static let inkForce = "prism.dev.inkForce.v1"
-        static let paletteSource = "prism.dev.paletteSource.v1"
+        static let paletteSource = "prism.dev.paletteSource.v2"
         static let pillTint = "prism.dev.pillTint.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
     }
@@ -88,7 +88,9 @@ final class DevOptions: ObservableObject {
         lyricScale = d.object(forKey: Keys.lyrics) as? Double ?? 1
         // Off by default: the owner's call. The current line is brighter, not heavier.
         boldCurrent = d.object(forKey: Keys.bold) as? Bool ?? false
-        backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 18
+        // All the way: the backdrop is a cached render made once per record, so the
+        // radius costs a single pass, not a frame. The owner's call.
+        backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 60
         fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 1
         sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
         showFPS = d.object(forKey: Keys.fps) as? Bool ?? false
@@ -96,7 +98,10 @@ final class DevOptions: ObservableObject {
         lyricsFade = d.object(forKey: Keys.lyricsFade) as? Double ?? 0.7
         lyricsPanelTint = d.object(forKey: Keys.lyricsPanel) as? Double ?? 0.16
         inkForce = d.object(forKey: Keys.inkForce) as? Int ?? 1
-        paletteSource = d.object(forKey: Keys.paletteSource) as? Int ?? 0
+        // Dominant: the record's own heaviest colours, dark to light, rather than one
+        // tone pulled down until black can sit on it.
+        paletteSource = d.object(forKey: Keys.paletteSource) as? Int
+            ?? PaletteSource.dominant.rawValue
         pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.08
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
     }
@@ -121,10 +126,10 @@ final class DevOptions: ObservableObject {
 
     func reset() {
         motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
-        backdropBlur = 18; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
+        backdropBlur = 60; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
         inkForce = 1; lyricsEdgeFade = 44
-        paletteSource = PaletteSource.darkTint.rawValue; pillTint = 0.08
+        paletteSource = PaletteSource.dominant.rawValue; pillTint = 0.08
     }
 }
 

@@ -10,7 +10,10 @@ final class AppState: ObservableObject {
     /// environment lookup.
     /// The blurred cover behind the player. Off means a solid backdrop, which is
     /// opaque and cheaper — nobody needs to see Home through the player.
-    @Published var playerBackdropBlur: Bool = false {
+    /// On by default now that the palette work makes the blur worth looking at: the
+    /// owner's call, and the reason the key moved to v3 rather than silently changing
+    /// what an existing install already saved.
+    @Published var playerBackdropBlur: Bool = true {
         didSet { defaults.set(playerBackdropBlur, forKey: Keys.backdropBlur) }
     }
     /// Slow drift of that backdrop. Experimental by design: it animates a full-screen
@@ -45,7 +48,7 @@ final class AppState: ObservableObject {
         static let pinned = "prism.pinnedAlbumKey"
         static let glass = "prism.glassEnabled"
         static let coverAccent = "prism.coverAccentEnabled"
-        static let backdropBlur = "prism.playerBackdropBlur.v2"
+        static let backdropBlur = "prism.playerBackdropBlur.v3"
         static let backdropMotion = "prism.playerBackdropMotion.v2"
     }
 

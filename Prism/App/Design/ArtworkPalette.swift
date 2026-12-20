@@ -39,7 +39,7 @@ enum PaletteSource: Int, CaseIterable, Identifiable {
     }
 
     static var current: PaletteSource {
-        PaletteSource(rawValue: DevOptions.shared.paletteSource) ?? .darkTint
+        PaletteSource(rawValue: DevOptions.shared.paletteSource) ?? .dominant
     }
 }
 
