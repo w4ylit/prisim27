@@ -103,6 +103,8 @@ struct LookupScreen: View {
                 .background(Theme.background.ignoresSafeArea())
             }
         }
+        .navigationTitle(request.title)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: resolve)
     }
 

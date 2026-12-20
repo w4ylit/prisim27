@@ -83,10 +83,19 @@ struct CollectionScreen: View {
 
                 let artist = header?.artistName ?? ""
                 if !artist.isEmpty {
-                    Text(artist)
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
+                    // The name on an album is the way to the artist, which is the one link
+                    // an album page owes you.
+                    NavigationLink(
+                        destination: LookupScreen(
+                            request: PageRequest(title: artist, lookup: .artist(artist))
+                        )
+                    ) {
+                        Text(artist)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             Spacer(minLength: 0)
