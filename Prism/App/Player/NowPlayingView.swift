@@ -29,11 +29,7 @@ private struct PlayerBody: View {
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
     @ObservedObject private var volume = SystemVolume.shared
-    /// The position row and the time labels read elapsed time, which the player no
-    /// longer publishes. Observing the clock is what makes them advance: reading
-    /// `tick` without observing the object creates no dependency, which is the bug
-    /// that had a volume nudge advancing the lyrics one line at a time.
-    @ObservedObject private var clock = PlaybackClock.shared
+
 
     private enum Route { case lyrics, queue }
 
@@ -241,28 +237,7 @@ private struct PlayerBody: View {
     /// right, a hairline between them and no knob to grab. A knob that small was
     /// never hittable anyway; the whole line is the target.
     private var scrubber: some View {
-        // Reading the tick is what makes this view depend on time. Without it the
-        // bar would freeze the moment the player stopped publishing every fifth of a
-        // second — which is the cost this replaces.
-        let position = scrubFraction ?? player.progress
-        return LiquidScrubber(
-            value: position,
-            onChange: { fraction in
-                // Follows the finger, seeks nothing: one seek per frame was a
-                // decoder flush per frame, and it bought nothing visible because
-                // the bar was already under the touch.
-                scrubFraction = fraction
-            },
-            onCommit: { fraction in
-                player.seek(to: fraction * player.duration)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    scrubFraction = nil
-                }
-            },
-            leftLabel: Fmt.time(position * player.duration),
-            rightLabel: "-" + Fmt.time(max(0, player.duration - position * player.duration)),
-            accent: accent
-        )
+        TimeScrubber(scrubFraction: $scrubFraction, accent: accent)
     }
 
     /// Transport on the left of the row, modes on the right — the reference's
@@ -692,5 +667,41 @@ struct AudioRouteButton: UIViewRepresentable {
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
         uiView.tintColor = UIColor(Theme.textSecondary)
         uiView.activeTintColor = UIColor(Theme.accent)
+    }
+}
+
+/// The elapsed bar, alone in a view that observes the clock.
+///
+/// Time used to publish from the player, so the whole player body rebuilt five times a
+/// second to move two labels and a four-point bar. This view is the only thing that pays
+/// for a tick now: when the time froze (nothing observing the clock) the app was visibly
+/// smoother for exactly that reason — the redraw, not the arithmetic, was the cost.
+private struct TimeScrubber: View {
+    @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var clock = PlaybackClock.shared
+    @Binding var scrubFraction: Double?
+    var accent: Color
+
+    var body: some View {
+        let position = scrubFraction ?? player.progress
+        let total = max(0, player.duration)
+        return LiquidScrubber(
+            value: position,
+            onChange: { fraction in
+                // Follows the finger, seeks nothing: one seek per frame was a
+                // decoder flush per frame, and it bought nothing visible because
+                // the bar was already under the touch.
+                scrubFraction = fraction
+            },
+            onCommit: { fraction in
+                player.seek(to: fraction * total)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    scrubFraction = nil
+                }
+            },
+            leftLabel: Fmt.time(position * total),
+            rightLabel: "-" + Fmt.time(max(0, total - position * total)),
+            accent: accent
+        )
     }
 }
