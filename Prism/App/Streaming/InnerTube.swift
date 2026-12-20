@@ -211,12 +211,38 @@ enum InnerTube {
         )
     }
 
-    /// Video, channel id and page type, out of whichever endpoints the node carries.
-    private static func endpoints(in node: Any) -> (videoID: String?, browseID: String?, pageType: String) {
+    /// Which page a row opens, in the order the answer states it.
+    ///
+    /// The row's own `navigationEndpoint` first, then the play button's, and only then a walk
+    /// of everything else with the text runs taken out. A search row carries a **second** set
+    /// of links inside its subtitle — the artist of an album, the owner of a playlist — and the
+    /// old walk took whichever endpoint it met first. `Dictionary` order in Swift is not stable,
+    /// so which one won changed between launches: an album opened the artist's page with the
+    /// artist's photograph, and a playlist opened its owner's channel, on some runs and not
+    /// others. The row's own endpoint is the only one that says what the row *is*.
+    static func endpoints(in render: [String: Any]) -> (videoID: String?, browseID: String?, pageType: String) {
+        if let navigation = render["navigationEndpoint"] as? [String: Any] {
+            let found = walkEndpoints(in: navigation)
+            if found.videoID != nil || found.browseID != nil { return found }
+        }
+        // A song's row keeps its link on the play button, under `overlay`.
+        if let overlay = render["overlay"] as? [String: Any] {
+            let found = walkEndpoints(in: overlay)
+            if found.videoID != nil || found.browseID != nil { return found }
+        }
+        // Everything else, minus the text: a run in a subtitle is a link to somebody else.
+        var structural = render
+        for key in ["flexColumns", "title", "subtitle", "longBylineText", "shortBylineText", "description"] {
+            structural.removeValue(forKey: key)
+        }
+        return walkEndpoints(in: structural)
+    }
+
+    static func walkEndpoints(in node: Any) -> (videoID: String?, browseID: String?, pageType: String) {
         var videoID: String?
         var browseID: String?
         var pageType = ""
-        walkEndpoints(node) { endpoint in
+        visitEndpoints(node) { endpoint in
             if videoID == nil, let id = endpoint["videoId"] as? String, !id.isEmpty { videoID = id }
             if browseID == nil, let id = endpoint["browseId"] as? String, !id.isEmpty { browseID = id }
             if pageType.isEmpty,
@@ -273,13 +299,13 @@ enum InnerTube {
         return .unknown
     }
 
-    private static func walkEndpoints(_ node: Any, visit: ([String: Any]) -> Void) {
+    private static func visitEndpoints(_ node: Any, visit: ([String: Any]) -> Void) {
         if let dictionary = node as? [String: Any] {
             if let watch = dictionary["watchEndpoint"] as? [String: Any] { visit(watch) }
             if let browse = dictionary["browseEndpoint"] as? [String: Any] { visit(browse) }
-            for value in dictionary.values { walkEndpoints(value, visit: visit) }
+            for value in dictionary.values { visitEndpoints(value, visit: visit) }
         } else if let array = node as? [Any] {
-            for value in array { walkEndpoints(value, visit: visit) }
+            for value in array { visitEndpoints(value, visit: visit) }
         }
     }
 
@@ -533,7 +559,20 @@ enum InnerTube {
         return url.replacingCharacters(in: range, with: "=w1200-h1200-l99-k-nd")
     }
 
+    /// The row's largest picture.
+    ///
+    /// Its own `thumbnail` first: a row can carry a second picture inside its text runs (an
+    /// artist's avatar beside a name), and "largest in the whole node" is how an album card
+    /// ended up wearing the artist's face.
     static func largestThumbnail(in render: [String: Any]) -> URL? {
+        if let thumbnail = render["thumbnail"] as? [String: Any],
+           let found = largestImage(in: thumbnail) {
+            return found
+        }
+        return largestImage(in: render)
+    }
+
+    private static func largestImage(in node: Any) -> URL? {
         var best: (width: Int, url: String)?
         func walk(_ node: Any) {
             if let dictionary = node as? [String: Any] {
@@ -549,7 +588,7 @@ enum InnerTube {
                 for value in array { walk(value) }
             }
         }
-        walk(render)
+        walk(node)
         guard let urlString = best?.url else { return nil }
         return URL(string: Self.upgradedThumbnail(urlString))
     }

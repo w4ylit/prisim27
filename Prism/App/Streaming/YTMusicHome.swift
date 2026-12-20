@@ -262,12 +262,11 @@ enum YTMusicHome {
                 .first { !$0.isEmpty && $0 != "•" && $0 != "·" } ?? ""
         }
 
-        var videoID: String?
-        var browseID: String?
-        walkEndpoints(render) { endpoint in
-            if videoID == nil, let id = endpoint["videoId"] as? String, !id.isEmpty { videoID = id }
-            if browseID == nil, let id = endpoint["browseId"] as? String, !id.isEmpty { browseID = id }
-        }
+        // The card's own endpoint, not the one inside its subtitle: a playlist card carries
+        // its owner's channel there, and a card that opens its owner is a card that lies.
+        let found = InnerTube.endpoints(in: render)
+        let videoID = found.videoID
+        let browseID = found.browseID
         let id = browseID ?? videoID
         guard let id else { return nil }
 
@@ -350,16 +349,6 @@ enum YTMusicHome {
             return joined.isEmpty ? nil : joined
         }
         return nil
-    }
-
-    private static func walkEndpoints(_ node: Any, visit: ([String: Any]) -> Void) {
-        if let dictionary = node as? [String: Any] {
-            if let watch = dictionary["watchEndpoint"] as? [String: Any] { visit(watch) }
-            if let browse = dictionary["browseEndpoint"] as? [String: Any] { visit(browse) }
-            for value in dictionary.values { walkEndpoints(value, visit: visit) }
-        } else if let array = node as? [Any] {
-            for value in array { walkEndpoints(value, visit: visit) }
-        }
     }
 
     static func thumbnail(in render: [String: Any]) -> URL? {

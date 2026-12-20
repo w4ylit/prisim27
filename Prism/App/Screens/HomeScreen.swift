@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Home: the two big actions, the listening numbers, and the shelves — the
 /// Crest home shape, fitted to 320×568.
@@ -269,56 +270,58 @@ struct HomeScreen: View {
     }
 }
 
-/// An album or artist page: big art, the actions, and the tracks with their
-/// real format readout.
+/// A record, as a page.
+///
+/// This was the last screen still built the old way — a centred thumbnail on a plain
+/// background — while the artist page had become a full-bleed picture dissolving into black.
+/// The owner's note was that the album view was broken and should look like the artist page,
+/// and it does now, with the same component: the blurred sleeve dissolving into the record's
+/// own colour, the small square of that sleeve, the name in bold, what the record is, and
+/// whose it is with every credit its own link. The two keys are the same two keys — play and
+/// mix on the right — with keeping the record where subscribing sits on an artist.
 struct AlbumDetailScreen: View {
     let group: TrackGroup
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
 
+    @State private var hero: UIImage?
+    @State private var accent: Color = Theme.accent
+
+    /// The record's colour, or white when that colour is too dark to carry a dark glyph.
+    private var keyTint: Color {
+        PageAccent.isReadable(accent) ? accent : .white
+    }
+
+    /// "12 songs · 48 minutes": the count, then the running time.
+    private var metaLine: String {
+        let count = Fmt.count(group.tracks.count, "song")
+        let seconds = group.tracks.reduce(TimeInterval(0)) { $0 + $1.duration }
+        guard seconds >= 60 else { return count }
+        let minutes = Int((seconds / 60).rounded())
+        let time = minutes >= 60 ? "\(minutes / 60) hr \(minutes % 60) min" : "\(minutes) min"
+        return count + " · " + time
+    }
+
+    private var credits: [String] {
+        ArtistCredits.names(in: group.subtitle)
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(spacing: 14) {
-                ArtworkView(image: group.artwork, size: 180, radius: 14)
-                    .padding(.top, 8)
-                VStack(spacing: 4) {
-                    Text(group.title)
-                        .font(Theme.display(22))
-                        .foregroundColor(Theme.textPrimary)
-                        .multilineTextAlignment(.center)
-                    Text(group.subtitle)
-                        .font(Theme.body(14))
-                        .foregroundColor(Theme.textSecondary)
+            VStack(spacing: 0) {
+                PageHero(image: hero, tint: accent, height: 300) {
+                    facts
                 }
 
-                HStack(spacing: 10) {
-                    PillButton(title: "Play", systemImage: "play.fill", prominent: true) {
-                        player.playAll(group.tracks)
-                    }
-                    PillButton(title: "Shuffle", systemImage: "shuffle") {
-                        player.playAll(group.tracks, shuffled: true)
-                    }
-                }
+                controls
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 12)
 
-                // Keeping an album is the only way an offline app has anything to
-                // play, so the control lives here rather than in a settings page.
-                downloadRow
-
-                VStack(spacing: 0) {
-                    ForEach(group.tracks) { track in
-                        Button(action: {
-                            player.play(track, in: group.tracks)
-                        }) {
-                            TrackRow(track: track, isCurrent: player.current?.id == track.id)
-                        }
-                        .buttonStyle(.plain)
-                        Divider().background(Theme.edge).padding(.leading, 58)
-                    }
-                }
-                .padding(.top, 4)
+                rows
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 16)
             }
-            .padding(.horizontal, Theme.gutter)
             .padding(.bottom, 20)
         }
         .background(Theme.background.ignoresSafeArea())
@@ -331,51 +334,142 @@ struct AlbumDetailScreen: View {
             .font(Theme.detail(13))
             .foregroundColor(Theme.accent)
         }
+        .onAppear(perform: loadHero)
     }
 
-    /// Keeping an album is the only way an offline app has anything to play, so
-    /// the control lives on the album rather than in a settings page.
+    // MARK: - Header
+
+    private var facts: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            ArtworkView(image: group.artwork, size: 88, radius: 8)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Marquee(resetID: group.id) {
+                    Text(group.title)
+                        .font(.system(size: 19, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+                .frame(height: 25)
+
+                Text(metaLine)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.white.opacity(0.62))
+                    .lineLimit(1)
+
+                artistLinks
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Every credit is its own link, for the same reason the player's are: one string is not
+    /// one artist.
     @ViewBuilder
-    private var downloadRow: some View {
+    private var artistLinks: some View {
+        if !credits.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(Array(credits.enumerated()), id: \.offset) { index, name in
+                    if index > 0 {
+                        Text(", ")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white.opacity(0.7))
+                    }
+                    NavigationLink(
+                        destination: LookupScreen(
+                            request: PageRequest(title: name, lookup: .artist(name))
+                        )
+                    ) {
+                        Text(name)
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // MARK: - Keys
+
+    private var controls: some View {
+        HStack(spacing: 10) {
+            keepButton
+            Spacer(minLength: 0)
+            RoundIconButton(
+                systemImage: "play.fill",
+                filled: true,
+                tint: keyTint,
+                accessibility: "Play"
+            ) { player.playAll(group.tracks) }
+            RoundIconButton(systemImage: "shuffle", accessibility: "Mix") {
+                player.playAll(group.tracks, shuffled: true)
+            }
+        }
+    }
+
+    /// Keeping a record is the only way an offline app has anything to play, so the control
+    /// sits where subscribing sits on an artist: the left of the keys.
+    @ViewBuilder
+    private var keepButton: some View {
         let kept = downloads.downloadedCount(in: group)
         let all = group.tracks.count
-        if downloads.isBusy, kept < all {
+        let done = all > 0 && kept >= all
+        Button {
+            downloads.download(group.tracks)
+        } label: {
             HStack(spacing: 6) {
-                ProgressView().scaleEffect(0.6)
-                Text("Keeping \(downloads.done) of \(downloads.total)")
-                    .font(Theme.micro(10))
-                    .foregroundColor(Theme.textTertiary)
-            }
-        } else if kept >= all, all > 0 {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 11))
-                Text("Downloaded")
-                    .font(Theme.micro(10))
-                    .tracking(0.8)
-            }
-            .foregroundColor(Theme.accent)
-        } else if downloads.isBusy {
-            HStack(spacing: 6) {
-                ProgressView().scaleEffect(0.6)
-                Text("Keeping \(downloads.done) of \(downloads.total)")
-                    .font(Theme.micro(10))
-                    .foregroundColor(Theme.textTertiary)
-            }
-        } else {
-            Button {
-                downloads.download(group.tracks)
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.down.circle")
-                        .font(.system(size: 11))
-                    Text(kept == 0 ? "Download" : "Download the rest")
-                        .font(Theme.micro(10))
-                        .tracking(0.8)
+                if downloads.isBusy, !done {
+                    ProgressView()
+                        .scaleEffect(0.6)
+                        .frame(width: 12, height: 12)
+                } else {
+                    Image(systemName: done ? "checkmark" : "plus")
+                        .font(.system(size: 11, weight: .bold))
                 }
-                .foregroundColor(Theme.textSecondary)
+                Text(done ? "Kept" : kept == 0 ? "Download" : "Get the rest")
+                    .font(.system(size: 13, weight: .semibold))
             }
-            .buttonStyle(.plain)
+            .foregroundColor(done ? Theme.textSecondary : Theme.background)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(Capsule().fill(done ? Color.white.opacity(0.10) : Color.white))
+            .overlay(
+                Capsule().strokeBorder(
+                    Color.white.opacity(done ? 0.18 : 0),
+                    lineWidth: 1
+                )
+            )
         }
+        .buttonStyle(PressShrinkStyle())
+        .disabled(done || downloads.isBusy)
+    }
+
+    // MARK: - Rows
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel(text: "Songs")
+            ForEach(group.tracks) { track in
+                Button {
+                    player.play(track, in: group.tracks)
+                } label: {
+                    TrackRow(track: track, isCurrent: player.current?.id == track.id)
+                }
+                .buttonStyle(.plain)
+                Divider().background(Theme.edge).padding(.leading, 58)
+            }
+        }
+    }
+
+    // MARK: - Data
+
+    /// The blurred sleeve and the page's colour from one file. `BlurredArt` caches by key, so
+    /// coming back to a record costs nothing.
+    private func loadHero() {
+        guard let data = group.tracks.first?.artworkData else { return }
+        if let colour = PageAccent.color(for: data, key: group.id) { accent = colour }
+        hero = PageArtwork.blurred(data, key: "album:" + group.id, radius: 40)
     }
 }

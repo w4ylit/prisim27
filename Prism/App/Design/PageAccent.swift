@@ -22,6 +22,17 @@ enum PageAccent {
         return color
     }
 
+    /// The same answer for a cover the library already holds: the bytes are in memory, so
+    /// only the pixels are read. Keyed apart from the URL cache so a local album and a
+    /// catalogue album of the same name cannot answer for each other.
+    static func color(for data: Data, key: String) -> Color? {
+        let cacheKey = ("data:" + key) as NSString
+        if let cached = cache.object(forKey: cacheKey) { return Color(cached) }
+        guard let color = pick(from: DominantColors.set(for: data, key: key)) else { return nil }
+        cache.setObject(UIColor(color), forKey: cacheKey)
+        return color
+    }
+
     /// Whether a glyph the colour of the app's background could sit on this. Below the line
     /// the key is drawn white instead, because a dark accent with dark type on it is a
     /// button that is not there.

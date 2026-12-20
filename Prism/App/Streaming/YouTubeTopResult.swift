@@ -71,11 +71,23 @@ enum YouTubeTop {
                 .filter { !$0.isEmpty && $0 != "•" && $0 != "·" }
         }
 
+        // The card's own link is on its title and on the card's tap. The subtitle runs point
+        // at the artists, which is not what the card is — the same confusion that made an
+        // album open its artist, in the place where the player's links are resolved.
         var videoID: String?
         var browseID: String?
-        walkEndpoints(card) { endpoint in
-            if videoID == nil, let id = endpoint["videoId"] as? String, !id.isEmpty { videoID = id }
-            if browseID == nil, let id = endpoint["browseId"] as? String, !id.isEmpty { browseID = id }
+        func collect(_ node: Any) {
+            walkEndpoints(node) { endpoint in
+                if videoID == nil, let id = endpoint["videoId"] as? String, !id.isEmpty { videoID = id }
+                if browseID == nil, let id = endpoint["browseId"] as? String, !id.isEmpty { browseID = id }
+            }
+        }
+        if let tap = card["onTap"] { collect(tap) }
+        if videoID == nil, browseID == nil, let title = card["title"] { collect(title) }
+        if videoID == nil, browseID == nil {
+            var rest = card
+            rest.removeValue(forKey: "subtitle")
+            collect(rest)
         }
 
         guard let id = browseID ?? videoID else { return nil }
