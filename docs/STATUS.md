@@ -129,6 +129,23 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## Added to Batch C: artist and album pages
+
+The owner's call, and it pairs naturally: the player's artist and album names become
+**tappable**, opening pages scraped from YouTube Music.
+
+- **Artist page** — browse the channel id already present on every two-row item in a
+  Home shelf; render its own shelves (top songs, albums, singles) with the parser that
+  exists (`YTMusicHome.parseShelves`).
+- **Album page** — browse `MPREb…` and list tracks; `CollectionScreen` already renders any
+  browse id, so this is a route, not a new screen.
+
+Both depend on one piece of plumbing: **carrying a browse id through to `RemoteTrack`**,
+which today keeps only the video id. Guessing a page from a name opens the wrong artist,
+which is worse than opening none.
+
+Order inside the batch: palette set → colour field → then the two pages.
+
 ## The owner's backlog, as asked for
 
 Recorded so nothing lives only in a conversation. Status as of `3315043`.
