@@ -35,6 +35,8 @@ final class DevOptions: ObservableObject {
 
     /// How far the artwork recedes when the lyrics take the screen.
     @Published var lyricsScaleDown: Double { didSet { save() } }
+    /// How opaque the lyrics panel's glass is. Low lets the field through.
+    @Published var lyricsPanelTint: Double { didSet { save() } }
     /// How long that recede takes.
     @Published var lyricsFade: Double { didSet { save() } }
 
@@ -59,6 +61,7 @@ final class DevOptions: ObservableObject {
         static let fps = "prism.dev.fps"
         static let lyricsScaleDown = "prism.dev.lyricsScaleDown.v2"
         static let lyricsFade = "prism.dev.lyricsFade.v2"
+        static let lyricsPanel = "prism.dev.lyricsPanel"
     }
 
     private init() {
@@ -75,6 +78,7 @@ final class DevOptions: ObservableObject {
         showFPS = d.object(forKey: Keys.fps) as? Bool ?? false
         lyricsScaleDown = d.object(forKey: Keys.lyricsScaleDown) as? Double ?? 1.0
         lyricsFade = d.object(forKey: Keys.lyricsFade) as? Double ?? 0.7
+        lyricsPanelTint = d.object(forKey: Keys.lyricsPanel) as? Double ?? 0.16
     }
 
     private func save() {
@@ -88,12 +92,13 @@ final class DevOptions: ObservableObject {
         defaults.set(showFPS, forKey: Keys.fps)
         defaults.set(lyricsScaleDown, forKey: Keys.lyricsScaleDown)
         defaults.set(lyricsFade, forKey: Keys.lyricsFade)
+        defaults.set(lyricsPanelTint, forKey: Keys.lyricsPanel)
     }
 
     func reset() {
         motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
         backdropBlur = 18; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
-        lyricsScaleDown = 1.0; lyricsFade = 0.7
+        lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
     }
 }
 
@@ -107,6 +112,7 @@ struct DevSection: View {
             row("Slider spring", value: dev.scrubSpeed, range: 0.4...2.5, suffix: "×") { dev.scrubSpeed = $0 }
             row("Lyrics recede", value: dev.lyricsScaleDown, range: 0.80...1.0, suffix: "×") { dev.lyricsScaleDown = $0 }
             row("Lyrics fade", value: dev.lyricsFade, range: 0.10...1.0, suffix: "s") { dev.lyricsFade = $0 }
+            row("Lyrics panel tint", value: dev.lyricsPanelTint, range: 0.0...0.9, suffix: "") { dev.lyricsPanelTint = $0 }
             row("Lyric size", value: dev.lyricScale, range: 0.8...1.6, suffix: "×") { dev.lyricScale = $0 }
             row("Field opacity", value: dev.fieldOpacity, range: 0...1, suffix: "") { dev.fieldOpacity = $0 }
             row("Backdrop blur", value: dev.backdropBlur, range: 4...48, suffix: "pt") { dev.backdropBlur = $0 }

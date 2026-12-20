@@ -149,21 +149,33 @@ private struct PlayerBody: View {
     /// The tint was doing the work alone before; the blur gives it something to
     /// sit on, so the top of the screen belongs to the record instead of to a
     /// flat gradient.
-    /// How much black the backdrop needs.
+    /// The backdrop's wash is the record's own colours, not black.
     ///
-    /// A palette that already contains a real dark tone darkens itself; adding a wash on
-    /// top of it buries the record under dirt. A palette made only of mid and light
-    /// tones needs the opposite — something to hold the lyrics apart from the colour —
-    /// so the wash is the only lever that should move, not the palette itself.
-    private var backgroundWash: Double {
+    /// A dark tone pulled from the artwork deepens the background while staying part of
+    /// the record; the inverse holds too — a very dark cover gets its lightest tone laid
+    /// over it thinly, so the black stops being crushed. Black only survives as the
+    /// fallback when the palette gives us nothing usable.
+    private var extremes: (darkest: Color, lightest: Color, darkLum: CGFloat, lightLum: CGFloat) {
         let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-        let darkest = colors.map { luminance(of: $0) }.min() ?? 0
-        // A palette dark enough to carry light ink washes itself less; a pastel one is
-        // no longer darkened at all, because the ink inverts instead of the backing.
-        if darkest < 0.10 { return 0.16 }
-        if darkest < 0.22 { return 0.24 }
-        if darkest < 0.34 { return 0.30 }
-        return 0.02
+        let sorted = colors.sorted { luminance(of: $0) < luminance(of: $1) }
+        let darkest = sorted.first ?? .black
+        let lightest = sorted.last ?? .white
+        return (darkest, lightest, luminance(of: darkest), luminance(of: lightest))
+    }
+
+    private var washColor: Color {
+        let e = extremes
+        // Very dark artwork: lift with its own lightest tone instead of burying it.
+        return e.lightLum < 0.25 ? e.lightest : e.darkest
+    }
+
+    private var washAmount: Double {
+        let e = extremes
+        if e.lightLum < 0.25 { return 0.10 }   // dark cover: a thin veil of its pale tone
+        if e.darkLum < 0.10 { return 0.55 }    // the record darkens itself
+        if e.darkLum < 0.22 { return 0.70 }
+        if e.darkLum < 0.34 { return 0.80 }
+        return 0.92                            // pastel: its own dark tone fills the base
     }
 
     private func luminance(of color: Color) -> CGFloat {
@@ -202,7 +214,7 @@ private struct PlayerBody: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            Color.black.opacity(backgroundWash)
+            washColor.opacity(washAmount)
             // Above the wash, not below it: drawn underneath, the gradient painted
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
@@ -526,7 +538,9 @@ private struct PlayerBody: View {
                 radius: 26,
                 tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
                 strength: route == .lyrics
-                    ? (Glass.enabled ? 0.16 : 0.70)
+                    ? (Glass.enabled
+                        ? CGFloat(DevOptions.shared.lyricsPanelTint)
+                        : CGFloat(min(1, DevOptions.shared.lyricsPanelTint + 0.5)))
                     : (Glass.enabled ? 0.30 : 0.96)
             ))
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
