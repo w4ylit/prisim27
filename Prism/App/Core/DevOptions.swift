@@ -44,7 +44,7 @@ final class DevOptions: ObservableObject {
         static let motion = "prism.dev.motion"
         static let scrub = "prism.dev.scrub"
         static let lyrics = "prism.dev.lyrics"
-        static let bold = "prism.dev.boldCurrent"
+        static let bold = "prism.dev.boldCurrent.v2"
         static let blur = "prism.dev.blur"
         static let field = "prism.dev.fieldOpacity"
         static let drag = "prism.dev.drag"
@@ -55,7 +55,8 @@ final class DevOptions: ObservableObject {
         motion = d.object(forKey: Keys.motion) as? Double ?? 1
         scrubSpeed = d.object(forKey: Keys.scrub) as? Double ?? 1
         lyricScale = d.object(forKey: Keys.lyrics) as? Double ?? 1
-        boldCurrent = d.object(forKey: Keys.bold) as? Bool ?? true
+        // Off by default: the owner's call. The current line is brighter, not heavier.
+        boldCurrent = d.object(forKey: Keys.bold) as? Bool ?? false
         backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 18
         fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 0.9
         sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
@@ -72,7 +73,7 @@ final class DevOptions: ObservableObject {
     }
 
     func reset() {
-        motion = 1; scrubSpeed = 1; lyricScale = 1; boldCurrent = true
+        motion = 1; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
         backdropBlur = 18; fieldOpacity = 0.9; sheetDragThreshold = 90
     }
 }
