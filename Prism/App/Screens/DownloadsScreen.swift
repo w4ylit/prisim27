@@ -13,6 +13,22 @@ struct DownloadsScreen: View {
 
     @State private var confirmRemoveAll = false
 
+    /// One presentation slot for both sheets — the export and a single kept file — because two
+    /// `.sheet` modifiers on one view is a documented way to lose one of them.
+    private enum Sheet: Identifiable {
+        case export
+        case share(URL)
+
+        var id: String {
+            switch self {
+            case .export: return "export"
+            case .share(let url): return url.path
+            }
+        }
+    }
+
+    @State private var sheet: Sheet?
+
     private var totalBytes: Int64 {
         downloads.tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }
     }
@@ -39,6 +55,14 @@ struct DownloadsScreen: View {
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Offline")
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $sheet) { kind in
+            switch kind {
+            case .export:
+                ExportSheet()
+            case .share(let url):
+                ShareSheet(items: [url])
+            }
+        }
         .alert(isPresented: $confirmRemoveAll) {
             Alert(
                 title: Text("Remove all downloads?"),
@@ -79,6 +103,31 @@ struct DownloadsScreen: View {
                     player.playAll(downloads.tracks, shuffled: true)
                 }
             }
+            // The one thing this page could not do: get the files out.
+            Button {
+                sheet = .export
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "arrow.up.square")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("Export all…")
+                        .font(Theme.detail(13))
+                    Spacer(minLength: 0)
+                    Text(Fmt.bytes(totalBytes))
+                        .font(Theme.mono(9))
+                        .foregroundColor(Theme.textTertiary)
+                }
+                .foregroundColor(Theme.textPrimary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Theme.panelLift)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous)
+                        .strokeBorder(Theme.edgeStrong, lineWidth: 1)
+                )
+            }
+            .buttonStyle(PressShrinkStyle())
         }
         .padding(12)
         .panel(radius: Theme.corner)
@@ -96,6 +145,11 @@ struct DownloadsScreen: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
+                    Button {
+                        sheet = .share(track.url)
+                    } label: {
+                        Label("Export this file…", systemImage: "square.and.arrow.up")
+                    }
                     Button {
                         downloads.remove(track)
                     } label: {

@@ -1628,3 +1628,24 @@ YouTube Music's own audio.
 `StreamCache.prefetchArtwork` now downloads the cover for a whole queue (and for the radio's
 next-up list) into the cache `Track.artwork` reads, and album/artist rows inherit the page's
 cover when their own row had none.
+
+## Build log 11 — export
+
+Downloads are stored under hashed names in `Application Support`, which is right for a player
+and useless to anything else. `Core/ExportStore` stages a copy in `Caches/Export/<date>/` —
+never `Documents`, because the library scanner reads that folder and an export would come
+back as a second copy of everything — and names the files the way a person and every other
+player expect:
+
+- `Artist/Album/Title.m4a` (toggleable to a flat folder),
+- `cover.jpg` per record, not per track,
+- the `.lrc` sidecar that was kept with it,
+- `Prism Export.m3u8` in order, with relative paths so the folder can be moved,
+- `Prism Export.json` with the same facts as text.
+
+Every copy runs on a detached task, one file at a time: `copyItem` on a 40 MB recording is a
+visible stall on the main thread. Closing the sheet mid-copy cancels and deletes the staging
+folder rather than finishing for a screen that is gone. `Screens/ExportSheet` is the screen —
+three arrangements, a progress readout, and the system share sheet, which already knows how to
+save a folder to Files or AirDrop it. Single files can be exported from a download's context
+menu without going through the sheet.
