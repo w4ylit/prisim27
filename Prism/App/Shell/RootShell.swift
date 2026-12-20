@@ -14,8 +14,7 @@ struct RootShell: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        let _ = PlaybackClock.fullPlayerVisible = app.showPlayer
-        return ZStack(alignment: .bottom) {
+        ZStack(alignment: .bottom) {
             Theme.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
@@ -48,6 +47,12 @@ struct RootShell: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 4)
             .animation(.spring(response: 0.32, dampingFraction: 0.9), value: player.current?.id)
+            // 20 redraws a second for the open player, two for the mini dock's bar.
+            .onChange(of: app.showPlayer) { open in
+                if player.isPlaying {
+                    PlaybackClock.shared.start(interval: open ? 1.0 / 20.0 : 1.0 / 2.0)
+                }
+            }
 
             // The player is mounted once and never removed. Closing it used to
             // unmount a view that owns the very DragGesture being used, which

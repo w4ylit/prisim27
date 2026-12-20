@@ -1,27 +1,43 @@
 import Foundation
+import Combine
 
-/// How often the elapsed time is allowed to reach the interface.
+/// The clock the interface renders from, separate from the player's state.
 ///
-/// `LocalPlayer` ticks five times a second, and every publish of `currentTime`
-/// invalidates every view observing the player — cover, panel, lyrics, scrubbers, the
-/// mini dock — whether or not any of them shows time. That is the frame cost the owner
-/// feels as "less than 60fps".
+/// `LocalPlayer` runs at five ticks a second to keep audio position honest, and every
+/// `@Published` change on it invalidates every view observing it: cover, panel, lyrics,
+/// scrubbers, mini dock. Time does not belong in that set — a cover does not change
+/// when a second passes.
 ///
-/// The clock therefore throttles *publication* rather than accuracy: the player still
-/// integrates time every 0.2s, but the value reaches the views at 20 Hz while the player
-/// is open, and at 2 Hz while only the mini dock is on screen — where the progress bar
-/// moves one point every few seconds and nothing else reads the time at all.
-enum PlaybackClock {
-    /// Set by the shell: true while the full player is on screen.
-    static var fullPlayerVisible = false
+/// So time moved out. The player integrates position silently, and this object publishes
+/// a bare tick at the rate the *display* needs. Views that show time read `tick`; views
+/// that show artwork never hear about it.
+final class PlaybackClock: ObservableObject {
+    static let shared = PlaybackClock()
 
-    /// The minimum gap between published times.
-    static var publishInterval: TimeInterval {
-        fullPlayerVisible ? 0.05 : 0.5
+    /// Incremented at the display rate while playing. Read it to depend on time.
+    @Published private(set) var tick: UInt64 = 0
+
+    private var timer: Timer?
+    private var interval: TimeInterval = 1.0 / 20.0
+
+    private init() {}
+
+    /// Called when playback starts. `interval` is the redraw rate for time-dependent
+    /// views: 20 Hz open, 2 Hz for a progress bar nobody is touching.
+    func start(interval: TimeInterval) {
+        guard timer == nil || abs(self.interval - interval) > 0.001 else { return }
+        stop()
+        self.interval = interval
+        let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            self?.tick &+= 1
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+        tick &+= 1
     }
 
-    /// True when a tick's time is different enough to be worth a redraw.
-    static func shouldPublish(previous: TimeInterval, next: TimeInterval) -> Bool {
-        next < previous || next - previous >= publishInterval || next >= 1e9
+    func stop() {
+        timer?.invalidate()
+        timer = nil
     }
 }

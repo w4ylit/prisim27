@@ -236,6 +236,10 @@ private struct PlayerBody: View {
     /// right, a hairline between them and no knob to grab. A knob that small was
     /// never hittable anyway; the whole line is the target.
     private var scrubber: some View {
+        // Reading the tick is what makes this view depend on time. Without it the
+        // bar would freeze the moment the player stopped publishing every fifth of a
+        // second — which is the cost this replaces.
+        _ = PlaybackClock.shared.tick
         let position = scrubFraction ?? player.progress
         return LiquidScrubber(
             value: position,

@@ -31,7 +31,9 @@ final class LocalPlayer: ObservableObject {
 
     @Published private(set) var current: Track?
     @Published private(set) var isPlaying = false
-    @Published private(set) var currentTime: TimeInterval = 0
+    /// Not published: five publishes a second invalidated every view showing the player.
+    /// `PlaybackClock` carries the redraw signal for anything that displays time.
+    private(set) var currentTime: TimeInterval = 0
     @Published private(set) var duration: TimeInterval = 0
     @Published private(set) var queue: [Track] = []
     @Published private(set) var queueIndex = 0
@@ -830,11 +832,13 @@ final class LocalPlayer: ObservableObject {
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        PlaybackClock.shared.start(interval: 1.0 / 20.0)
     }
 
     private func stopClock() {
         timer?.invalidate()
         timer = nil
+        PlaybackClock.shared.stop()
     }
 
     private func tick() {
@@ -854,9 +858,7 @@ final class LocalPlayer: ObservableObject {
             }
             // Publishing is throttled, not the integration: a seek backwards must land
             // immediately, everything else waits for the clock's interval.
-            if PlaybackClock.shouldPublish(previous: currentTime, next: next) {
-                currentTime = next
-            }
+            currentTime = next
         }
 
         if let ends = sleepEndsAt, Date() >= ends {
