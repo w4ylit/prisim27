@@ -13,7 +13,10 @@ struct ColorField: View {
     @ObservedObject private var dev = DevOptions.shared
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        // A backdrop does not need the display's refresh rate. Asking for 30 costs
+        // half the frames and leaves the other half to the interface, which is where
+        // a 5 Hz clock and a transitioning sheet are both competing.
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             GeometryReader { geo in
                 let w = geo.size.width
