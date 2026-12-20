@@ -60,6 +60,7 @@ struct LiquidScrubber: View {
     /// The fill colour at rest. The cover's accent, when the player passes one.
     var accent: Color = Theme.textPrimary
 
+    @ObservedObject private var dev = DevOptions.shared
     @State private var dragFraction: Double?
     @State private var dragging = false
 
@@ -81,7 +82,7 @@ struct LiquidScrubber: View {
                 // A single interpolating spring for thickness and colour: the GIF's
                 // growth is one motion, not three that happen to start together.
                 .animation(
-                    .interpolatingSpring(stiffness: 260 * DevOptions.shared.scrubSpeed, damping: 26),
+                    .interpolatingSpring(stiffness: 260 * dev.scrubSpeed, damping: 26),
                     value: dragging
                 )
                 .contentShape(Rectangle())
@@ -114,7 +115,7 @@ struct LiquidScrubber: View {
                 .font(.system(size: dragging ? 13 : 11, weight: .semibold, design: .rounded))
                 .foregroundColor(dragging ? Theme.textPrimary : Theme.textTertiary)
                 .animation(
-                    .interpolatingSpring(stiffness: 260 * DevOptions.shared.scrubSpeed, damping: 26),
+                    .interpolatingSpring(stiffness: 260 * dev.scrubSpeed, damping: 26),
                     value: dragging
                 )
             }

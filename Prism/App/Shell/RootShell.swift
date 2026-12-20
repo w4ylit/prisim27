@@ -23,7 +23,6 @@ struct RootShell: View {
                 }
                 content
             }
-                .padding(.bottom, overlaySpace)
                 .safeAreaInset(edge: .bottom) {
                     // The dock and the tab bar sit over every screen, and the mini
                     // player adds another row above them. Reserving only the first
