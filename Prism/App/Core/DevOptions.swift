@@ -45,8 +45,6 @@ final class DevOptions: ObservableObject {
     @Published var inkForce: Int { didSet { save() } }
     /// How far the lyrics dissolve at the top and bottom of the list, in points.
     @Published var lyricsEdgeFade: Double { didSet { save() } }
-    /// Frost over those same edges, so a half-line is soft rather than cut. 0 is off.
-    @Published var lyricsEdgeBlur: Double { didSet { save() } }
 
     /// Draw the frame counter over everything.
     @Published var showFPS: Bool { didSet { save() } }
@@ -72,7 +70,6 @@ final class DevOptions: ObservableObject {
         static let lyricsPanel = "prism.dev.lyricsPanel"
         static let inkForce = "prism.dev.inkForce.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
-        static let lyricsEdgeBlur = "prism.dev.lyricsEdgeBlur.v1"
     }
 
     private init() {
@@ -92,7 +89,6 @@ final class DevOptions: ObservableObject {
         lyricsPanelTint = d.object(forKey: Keys.lyricsPanel) as? Double ?? 0.16
         inkForce = d.object(forKey: Keys.inkForce) as? Int ?? 0
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
-        lyricsEdgeBlur = d.object(forKey: Keys.lyricsEdgeBlur) as? Double ?? 8
     }
 
     private func save() {
@@ -109,14 +105,13 @@ final class DevOptions: ObservableObject {
         defaults.set(lyricsPanelTint, forKey: Keys.lyricsPanel)
         defaults.set(inkForce, forKey: Keys.inkForce)
         defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
-        defaults.set(lyricsEdgeBlur, forKey: Keys.lyricsEdgeBlur)
     }
 
     func reset() {
         motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
         backdropBlur = 18; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
-        inkForce = 0; lyricsEdgeFade = 44; lyricsEdgeBlur = 8
+        inkForce = 0; lyricsEdgeFade = 44
     }
 }
 
@@ -155,7 +150,6 @@ struct DevSection: View {
             row("Backdrop blur", value: dev.backdropBlur, range: 0...60, suffix: "pt") { dev.backdropBlur = $0 }
 
             row("Lyrics edge fade", value: dev.lyricsEdgeFade, range: 0...120, suffix: "pt") { dev.lyricsEdgeFade = $0 }
-            row("Lyrics edge blur", value: dev.lyricsEdgeBlur, range: 0...20, suffix: "pt") { dev.lyricsEdgeBlur = $0 }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Player ink")

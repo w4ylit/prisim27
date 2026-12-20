@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 /// Lyrics the way Apple Music draws them: one column, large bold lines, the line
 /// being sung at full strength and everything else stepped back until it is
@@ -64,8 +63,9 @@ struct LyricsPanelView: View {
                 .animation(.easeOut(duration: 0.3), value: liveFocus)
             }
             // A half-line at the rim is the one genuinely ugly thing on this screen: the
-            // panel's corner cuts it mid-glyph. Dissolving the last few points hides the
-            // cut instead of framing it.
+            // panel's corner cuts it mid-glyph. Dissolving the last few points of the
+            // column hides the cut instead of framing it — and it dissolves *only* the
+            // column, so the record behind it stays as it was.
             .mask(edgeFade)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6)
@@ -80,11 +80,6 @@ struct LyricsPanelView: View {
                 scrollToFocus(proxy, animated: true)
             }
         }
-        // Frost over the same edges, so what is left of a clipped line is soft. Static
-        // material, not a `.blur` on the scrolling column: one composited pass instead of
-        // one per frame.
-        .overlay(alignment: .top) { edgeBlurBand(edge: .top) }
-        .overlay(alignment: .bottom) { edgeBlurBand(edge: .bottom) }
         .overlay(alignment: .bottomTrailing) {
             if isBrowsing {
                 Button(action: {
@@ -135,8 +130,9 @@ struct LyricsPanelView: View {
             .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
     }
 
-    /// The rim dissolve. Both heights come from the workbench, because 44 points of fade
-    /// is a guess and this is a screen you have to look at to tune.
+    /// The rim dissolve, and the only thing at the rim: the text goes, the artwork behind
+    /// it does not. The height comes from the workbench, because 44 points is a guess and
+    /// this is a screen you have to look at to tune.
     private var edgeFade: some View {
         let height = max(0.001, CGFloat(dev.lyricsEdgeFade))
         return VStack(spacing: 0) {
@@ -156,33 +152,6 @@ struct LyricsPanelView: View {
         }
     }
 
-    @ViewBuilder
-    private func edgeBlurBand(edge: VerticalEdge) -> some View {
-        let radius = dev.lyricsEdgeBlur
-        if radius > 0.5 {
-            EdgeBlur(style: blurStyle(for: radius))
-                .frame(height: max(CGFloat(dev.lyricsEdgeFade), CGFloat(radius) * 3))
-                // Strong at the rim, gone by the time the first whole line starts.
-                .mask(
-                    LinearGradient(
-                        colors: edge == .top
-                            ? [Color.black.opacity(0.9), Color.black.opacity(0)]
-                            : [Color.black.opacity(0), Color.black.opacity(0.9)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .allowsHitTesting(false)
-        }
-    }
-
-    /// Materials have no radius of their own, so the knob picks the nearest weight.
-    private func blurStyle(for radius: Double) -> UIBlurEffect.Style {
-        if radius < 6 { return .systemUltraThinMaterial }
-        if radius < 13 { return .systemThinMaterial }
-        return .systemMaterial
-    }
-
     private func scrollToFocus(_ proxy: ScrollViewProxy, animated: Bool) {
         guard let index = liveFocus else { return }
         if animated {
@@ -192,24 +161,5 @@ struct LyricsPanelView: View {
         } else {
             proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
         }
-    }
-}
-
-/// A material over a band of the pane, so a clipped line is soft rather than cut.
-///
-/// `UIVisualEffectView` blurs whatever is drawn behind it in the window, which is the only
-/// way to blur live content without a snapshot.
-private struct EdgeBlur: UIViewRepresentable {
-    let style: UIBlurEffect.Style
-
-    func makeUIView(context: Context) -> UIVisualEffectView {
-        let view = UIVisualEffectView(effect: UIBlurEffect(style: style))
-        view.backgroundColor = .clear
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ uiView: UIVisualEffectView, context: Context) {
-        uiView.effect = UIBlurEffect(style: style)
     }
 }
