@@ -84,7 +84,10 @@ struct LyricsPanelView: View {
         let opacity: Double = active ? 1 : (distance == 1 ? 0.55 : (distance == 2 ? 0.38 : 0.24))
 
         return Text(line.text)
-            .font(.system(size: 23, weight: active ? .bold : .semibold))
+            .font(.system(
+                size: 23 * DevOptions.shared.lyricScale,
+                weight: (active && DevOptions.shared.boldCurrent) ? .bold : .semibold
+            ))
             .foregroundColor(active ? Theme.textPrimary : Theme.textSecondary)
             .opacity(opacity)
             .scaleEffect(active ? 1 : 0.972, anchor: .leading)

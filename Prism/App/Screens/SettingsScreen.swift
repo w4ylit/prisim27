@@ -10,6 +10,7 @@ struct SettingsScreen: View {
     @EnvironmentObject private var downloads: DownloadStore
     @State private var showSignIn = false
     @State private var showDeviceSignIn = false
+    @State private var showDev = false
     @ObservedObject private var session = YouTubeSession.shared
 
     var body: some View {
@@ -307,6 +308,13 @@ struct SettingsScreen: View {
                     .padding(12)
                     .panel(radius: Theme.corner)
 
+                    if showDev {
+                        SectionLabel(text: "Workbench")
+                        DevSection()
+                            .padding(12)
+                            .panel(radius: Theme.corner)
+                    }
+
                     SectionLabel(text: "Importing")
                     Text("Copy audio into the app's folder in the Files app (On My iPhone → Prism), then tap Rescan. FLAC, ALAC, WAV, AIFF, CAF, MP3 and AAC are decoded natively at their own sample rate.")
                         .font(Theme.body(13))
@@ -328,6 +336,7 @@ struct SettingsScreen: View {
                     .panel(radius: Theme.corner)
 
                     Text("v0.1 · iOS 15")
+                        .onLongPressGesture { showDev.toggle() }
                         .font(Theme.mono(10))
                         .foregroundColor(Theme.textTertiary)
                 }

@@ -1,0 +1,114 @@
+import SwiftUI
+
+/// Knobs that exist to be turned while looking at the screen.
+///
+/// Everything here is a number I have had to guess at least once: how far the
+/// backdrop drifts, how quickly the sliders swell, how large lyrics are, whether the
+/// current line is bold. None of it belongs in the main settings — it is a workbench,
+/// revealed by long-pressing the version number, and every value is persisted so a
+/// tuning session survives a rebuild.
+final class DevOptions: ObservableObject {
+    static let shared = DevOptions()
+
+    /// Multiplier on the colour field's travel. 1.0 is the shape as written.
+    @Published var motion: Double { didSet { save() } }
+    /// Multiplier on the sliders' spring stiffness. 1.0 is the default feel.
+    @Published var scrubSpeed: Double { didSet { save() } }
+    /// Multiplier on lyric type size.
+    @Published var lyricScale: Double { didSet { save() } }
+    /// The current line bold, or merely brighter.
+    @Published var boldCurrent: Bool { didSet { save() } }
+    /// Blur radius for the cached backdrop.
+    @Published var backdropBlur: Double { didSet { save() } }
+    /// How strongly the field is blended over the wash.
+    @Published var fieldOpacity: Double { didSet { save() } }
+    /// Trail the sheets' dismissal by this much, to feel the difference.
+    @Published var sheetDragThreshold: Double { didSet { save() } }
+
+    private let defaults = UserDefaults.standard
+
+    private enum Keys {
+        static let motion = "prism.dev.motion"
+        static let scrub = "prism.dev.scrub"
+        static let lyrics = "prism.dev.lyrics"
+        static let bold = "prism.dev.boldCurrent"
+        static let blur = "prism.dev.blur"
+        static let field = "prism.dev.fieldOpacity"
+        static let drag = "prism.dev.drag"
+    }
+
+    private init() {
+        let d = UserDefaults.standard
+        motion = d.object(forKey: Keys.motion) as? Double ?? 1
+        scrubSpeed = d.object(forKey: Keys.scrub) as? Double ?? 1
+        lyricScale = d.object(forKey: Keys.lyrics) as? Double ?? 1
+        boldCurrent = d.object(forKey: Keys.bold) as? Bool ?? true
+        backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 18
+        fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 0.9
+        sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
+    }
+
+    private func save() {
+        defaults.set(motion, forKey: Keys.motion)
+        defaults.set(scrubSpeed, forKey: Keys.scrub)
+        defaults.set(lyricScale, forKey: Keys.lyrics)
+        defaults.set(boldCurrent, forKey: Keys.bold)
+        defaults.set(backdropBlur, forKey: Keys.blur)
+        defaults.set(fieldOpacity, forKey: Keys.field)
+        defaults.set(sheetDragThreshold, forKey: Keys.drag)
+    }
+
+    func reset() {
+        motion = 1; scrubSpeed = 1; lyricScale = 1; boldCurrent = true
+        backdropBlur = 18; fieldOpacity = 0.9; sheetDragThreshold = 90
+    }
+}
+
+/// The workbench itself.
+struct DevSection: View {
+    @ObservedObject private var dev = DevOptions.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            row("Backdrop travel", value: dev.motion, range: 0...3, suffix: "×") { dev.motion = $0 }
+            row("Slider spring", value: dev.scrubSpeed, range: 0.4...2.5, suffix: "×") { dev.scrubSpeed = $0 }
+            row("Lyric size", value: dev.lyricScale, range: 0.8...1.6, suffix: "×") { dev.lyricScale = $0 }
+            row("Field opacity", value: dev.fieldOpacity, range: 0...1, suffix: "") { dev.fieldOpacity = $0 }
+            row("Backdrop blur", value: dev.backdropBlur, range: 4...48, suffix: "pt") { dev.backdropBlur = $0 }
+
+            Toggle("Bold current line", isOn: $dev.boldCurrent)
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textPrimary)
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+            Button("Reset workbench") { dev.reset() }
+                .font(Theme.detail(12))
+                .foregroundColor(Theme.accent)
+        }
+    }
+
+    private func row(
+        _ title: String,
+        value: Double,
+        range: ClosedRange<Double>,
+        suffix: String,
+        set: @escaping (Double) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textPrimary)
+                Spacer()
+                Text(String(format: "%.2f%@", value, suffix))
+                    .font(Theme.mono(10))
+                    .foregroundColor(Theme.textTertiary)
+            }
+            Slider(
+                value: Binding(get: { value }, set: set),
+                in: range
+            )
+            .accentColor(Theme.accent)
+        }
+    }
+}

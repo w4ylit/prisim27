@@ -80,7 +80,10 @@ struct LiquidScrubber: View {
                 .frame(width: width, height: 20, alignment: .leading)
                 // A single interpolating spring for thickness and colour: the GIF's
                 // growth is one motion, not three that happen to start together.
-                .animation(.interpolatingSpring(stiffness: 260, damping: 26), value: dragging)
+                .animation(
+                    .interpolatingSpring(stiffness: 260 * DevOptions.shared.scrubSpeed, damping: 26),
+                    value: dragging
+                )
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
@@ -110,7 +113,10 @@ struct LiquidScrubber: View {
                 // under the finger.
                 .font(.system(size: dragging ? 13 : 11, weight: .semibold, design: .rounded))
                 .foregroundColor(dragging ? Theme.textPrimary : Theme.textTertiary)
-                .animation(.interpolatingSpring(stiffness: 260, damping: 26), value: dragging)
+                .animation(
+                    .interpolatingSpring(stiffness: 260 * DevOptions.shared.scrubSpeed, damping: 26),
+                    value: dragging
+                )
             }
         }
     }

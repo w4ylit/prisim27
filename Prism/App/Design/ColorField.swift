@@ -50,14 +50,16 @@ struct ColorField: View {
         let travel: CGFloat
     }
 
+    private var travel: CGFloat { CGFloat(DevOptions.shared.motion) }
+
     private func blobs(for width: CGFloat, h height: CGFloat) -> [Blob] {
         let set = colors.isEmpty ? LocalPlayer.fallbackPalette : colors
         func tone(_ index: Int) -> Color { set[index % set.count] }
         return [
-            Blob(color: tone(0), size: width * 1.20, x: -width * 0.30, y: -height * 0.22, travel: width * 0.20),
-            Blob(color: tone(1), size: width * 1.00, x: width * 0.40, y: height * 0.04, travel: width * 0.16),
-            Blob(color: tone(2), size: width * 1.10, x: -width * 0.05, y: height * 0.38, travel: width * 0.22),
-            Blob(color: tone(3), size: width * 0.80, x: width * 0.32, y: -height * 0.38, travel: width * 0.14),
+            Blob(color: tone(0), size: width * 1.20, x: -width * 0.30, y: -height * 0.22, travel: width * 0.20 * travel),
+            Blob(color: tone(1), size: width * 1.00, x: width * 0.40, y: height * 0.04, travel: width * 0.16 * travel),
+            Blob(color: tone(2), size: width * 1.10, x: -width * 0.05, y: height * 0.38, travel: width * 0.22 * travel),
+            Blob(color: tone(3), size: width * 0.80, x: width * 0.32, y: -height * 0.38, travel: width * 0.14 * travel),
         ]
     }
 }
