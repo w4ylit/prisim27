@@ -23,6 +23,9 @@ struct RootShell: View {
                 }
                 content
             }
+                .overlay(alignment: .bottom) {
+                    Color.clear
+                }
                 .safeAreaInset(edge: .bottom) {
                     // The dock and the tab bar sit over every screen, and the mini
                     // player adds another row above them. Reserving only the first
@@ -146,6 +149,12 @@ struct RootShell: View {
     private func tab<Content: View>(_ view: Content, _ which: ShellTab) -> some View {
         let selected = app.selectedTab == which
         return view
+            // Applied to the screen itself, not to the container that holds it: a
+            // ScrollView inside a NavigationView honours the inset of its own root,
+            // which is why one declared a level higher did nothing.
+            .safeAreaInset(edge: .bottom) {
+                Color.clear.frame(height: overlaySpace)
+            }
             .opacity(selected ? 1 : 0)
             .allowsHitTesting(selected)
             .accessibilityHidden(!selected)
