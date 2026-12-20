@@ -843,13 +843,19 @@ final class LocalPlayer: ObservableObject {
         lastTick = now
 
         if isPlaying {
+            let next: TimeInterval
             if fallback.isLoaded {
                 // AVAudioPlayer owns the position; the wall clock would drift.
-                currentTime = min(duration, fallback.currentTime)
+                next = min(duration, fallback.currentTime)
             } else {
                 // Wall-clock advance: playback is real-time, and this survives
                 // the node's sample counter spanning several segments.
-                currentTime = min(duration, currentTime + delta)
+                next = min(duration, currentTime + delta)
+            }
+            // Publishing is throttled, not the integration: a seek backwards must land
+            // immediately, everything else waits for the clock's interval.
+            if PlaybackClock.shouldPublish(previous: currentTime, next: next) {
+                currentTime = next
             }
         }
 

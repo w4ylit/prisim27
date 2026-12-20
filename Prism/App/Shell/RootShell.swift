@@ -14,7 +14,8 @@ struct RootShell: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        ZStack(alignment: .bottom) {
+        let _ = PlaybackClock.fullPlayerVisible = app.showPlayer
+        return ZStack(alignment: .bottom) {
             Theme.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
