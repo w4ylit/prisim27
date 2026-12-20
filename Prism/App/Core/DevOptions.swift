@@ -33,6 +33,11 @@ final class DevOptions: ObservableObject {
     @Published var measuredChrome: CGFloat = 0
     @Published var measuredInset: CGFloat = 0
 
+    /// How far the artwork recedes when the lyrics take the screen.
+    @Published var lyricsScaleDown: Double { didSet { save() } }
+    /// How long that recede takes.
+    @Published var lyricsFade: Double { didSet { save() } }
+
     /// Draw the frame counter over everything.
     @Published var showFPS: Bool { didSet { save() } }
 
@@ -52,6 +57,8 @@ final class DevOptions: ObservableObject {
         static let field = "prism.dev.fieldOpacity.v2"
         static let drag = "prism.dev.drag"
         static let fps = "prism.dev.fps"
+        static let lyricsScaleDown = "prism.dev.lyricsScaleDown"
+        static let lyricsFade = "prism.dev.lyricsFade"
     }
 
     private init() {
@@ -66,6 +73,8 @@ final class DevOptions: ObservableObject {
         fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 1
         sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
         showFPS = d.object(forKey: Keys.fps) as? Bool ?? false
+        lyricsScaleDown = d.object(forKey: Keys.lyricsScaleDown) as? Double ?? 0.94
+        lyricsFade = d.object(forKey: Keys.lyricsFade) as? Double ?? 0.35
     }
 
     private func save() {
@@ -77,11 +86,14 @@ final class DevOptions: ObservableObject {
         defaults.set(fieldOpacity, forKey: Keys.field)
         defaults.set(sheetDragThreshold, forKey: Keys.drag)
         defaults.set(showFPS, forKey: Keys.fps)
+        defaults.set(lyricsScaleDown, forKey: Keys.lyricsScaleDown)
+        defaults.set(lyricsFade, forKey: Keys.lyricsFade)
     }
 
     func reset() {
         motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
         backdropBlur = 18; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
+        lyricsScaleDown = 0.94; lyricsFade = 0.35
     }
 }
 
@@ -93,6 +105,8 @@ struct DevSection: View {
         VStack(alignment: .leading, spacing: 14) {
             row("Backdrop travel", value: dev.motion, range: 0...3, suffix: "×") { dev.motion = $0 }
             row("Slider spring", value: dev.scrubSpeed, range: 0.4...2.5, suffix: "×") { dev.scrubSpeed = $0 }
+            row("Lyrics recede", value: dev.lyricsScaleDown, range: 0.80...1.0, suffix: "×") { dev.lyricsScaleDown = $0 }
+            row("Lyrics fade", value: dev.lyricsFade, range: 0.10...1.0, suffix: "s") { dev.lyricsFade = $0 }
             row("Lyric size", value: dev.lyricScale, range: 0.8...1.6, suffix: "×") { dev.lyricScale = $0 }
             row("Field opacity", value: dev.fieldOpacity, range: 0...1, suffix: "") { dev.fieldOpacity = $0 }
             row("Backdrop blur", value: dev.backdropBlur, range: 4...48, suffix: "pt") { dev.backdropBlur = $0 }

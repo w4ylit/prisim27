@@ -103,14 +103,17 @@ private struct PlayerBody: View {
                             panel(track, compact: compact)
                         }
                         .opacity(immersiveLyrics ? 0 : 1)
-                        .scaleEffect(immersiveLyrics ? 0.94 : 1)
+                        .scaleEffect(immersiveLyrics ? CGFloat(DevOptions.shared.lyricsScaleDown) : 1)
                         .allowsHitTesting(!immersiveLyrics)
 
                         Spacer(minLength: 0)
                         footer(compact: compact)
                             .opacity(immersiveLyrics ? 0.35 : 1)
                     }
-                    .animation(.easeInOut(duration: 0.35), value: immersiveLyrics)
+                    .animation(
+                        .easeInOut(duration: DevOptions.shared.lyricsFade),
+                        value: immersiveLyrics
+                    )
                     .padding(.horizontal, side)
                     .padding(.top, insets.top)
                     .padding(.bottom, max(4, insets.bottom * 0.3))
@@ -142,6 +145,26 @@ private struct PlayerBody: View {
     /// The tint was doing the work alone before; the blur gives it something to
     /// sit on, so the top of the screen belongs to the record instead of to a
     /// flat gradient.
+    /// How much black the backdrop needs.
+    ///
+    /// A palette that already contains a real dark tone darkens itself; adding a wash on
+    /// top of it buries the record under dirt. A palette made only of mid and light
+    /// tones needs the opposite — something to hold the lyrics apart from the colour —
+    /// so the wash is the only lever that should move, not the palette itself.
+    private var backgroundWash: Double {
+        let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+        let darkest = colors.map { luminance(of: $0) }.min() ?? 0
+        if darkest < 0.10 { return 0.16 }
+        if darkest < 0.22 { return 0.28 }
+        return 0.46
+    }
+
+    private func luminance(of color: Color) -> CGFloat {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
     private var background: some View {
         let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
         let blurred = app.playerBackdropBlur
@@ -172,7 +195,7 @@ private struct PlayerBody: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            Color.black.opacity(0.28)
+            Color.black.opacity(backgroundWash)
             // Above the wash, not below it: drawn underneath, the gradient painted
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
@@ -450,7 +473,9 @@ private struct PlayerBody: View {
     @ViewBuilder
     private func sheet(_ route: Route, height: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
-            Color.black.opacity(0.22)
+            // Over lyrics the field is the picture, so the scrim and the glass step
+            // back rather than smothering it.
+            Color.black.opacity(route == .lyrics ? 0.10 : 0.22)
                 .ignoresSafeArea()
                 .onTapGesture { dismissSheet() }
 
@@ -486,7 +511,13 @@ private struct PlayerBody: View {
             }
             .frame(height: height * 0.965)
             .frame(maxWidth: .infinity)
-            .background(GlassSurface(radius: 26, tint: Theme.panel, strength: Glass.enabled ? 0.30 : 0.96))
+            .background(GlassSurface(
+                radius: 26,
+                tint: Theme.panel,
+                strength: route == .lyrics
+                    ? (Glass.enabled ? 0.16 : 0.70)
+                    : (Glass.enabled ? 0.30 : 0.96)
+            ))
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .offset(y: sheetDrag)
             .gesture(
