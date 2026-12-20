@@ -127,10 +127,11 @@ struct RootShell: View {
     /// What the dock, the tab bar and the mini player cover at the bottom of the
     /// screen. One number, used by both the padding and the inset.
     private var overlaySpace: CGFloat {
-        Theme.dockHeight
-            + Theme.tabBarHeight
+        // Exactly the chrome: the tab bar always, the mini player only while one is
+        // showing. The old +26 was slack that read as an empty band under every tab.
+        Theme.tabBarHeight
             + (player.current != nil ? Theme.dockHeight : 0)
-            + 26
+            + 10
     }
 
     private var content: some View {
