@@ -16,6 +16,7 @@ struct SettingsSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
                     listeningCard
+                    accentCard
                     looksCard
                     allSettings
                 }
@@ -67,6 +68,51 @@ struct SettingsSheet: View {
         .buttonStyle(.plain)
     }
 
+    // MARK: - The accent
+
+    /// Lily's "make it yours", reduced to the part that changes the whole app at a glance:
+    /// one colour, picked from nine, and everything that was the app's red follows it.
+    private var accentCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Accent")
+                .font(Theme.micro(9))
+                .tracking(0.9)
+                .foregroundColor(Theme.textTertiary)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Theme.accentChoices, id: \.name) { choice in
+                        let selected = app.accentName == choice.name
+                        Button {
+                            app.accentName = choice.name
+                        } label: {
+                            Circle()
+                                .fill(Color(themeHex: choice.hex))
+                                .frame(width: 30, height: 30)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(
+                                            selected ? Theme.textPrimary : Color.clear,
+                                            lineWidth: 2
+                                        )
+                                )
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                                )
+                                .accessibilityLabel(choice.name)
+                        }
+                        .buttonStyle(PressShrinkStyle())
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(13)
+        .panel(radius: Theme.corner)
+    }
+
     // MARK: - Looks
 
     /// The three switches that change what the app looks like while it plays. The full
@@ -89,6 +135,15 @@ struct SettingsSheet: View {
                 "Blurred player backdrop",
                 "The sleeve behind the player",
                 Binding(get: { app.playerBackdropBlur }, set: { app.playerBackdropBlur = $0 })
+            )
+            Divider().background(Theme.edge)
+            // The fallback: one switch, the plainest version of the app. It clears the four
+            // above rather than sitting beside them, so there is no state where "plain" and
+            // "blurred" are both true.
+            toggle(
+                "Plain player",
+                "Solid, still and cheap — no glass, no blur, no artwork colours",
+                Binding(get: { app.plainLook }, set: { app.plainLook = $0 })
             )
         }
         .padding(.horizontal, 13)

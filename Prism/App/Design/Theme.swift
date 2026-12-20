@@ -6,7 +6,49 @@ import SwiftUI
 enum Theme {
     // MARK: Colours
 
-    static let accent = Color(red: 0.98, green: 0.22, blue: 0.29)
+    // MARK: - The accent
+
+    /// The accent, as a **value** rather than a constant.
+    ///
+    /// The owner pointed at Lily's "make it yours": a handful of colours, chosen once, and the
+    /// whole app follows. That needs the accent to be readable at body-evaluation time and
+    /// changeable without a rebuild, so it is a computed property over a stored choice —
+    /// source-compatible with every `Theme.accent` already in the app, and no call site had to
+    /// learn anything. What makes the change visible is that `AppState` publishes the choice,
+    /// and almost every screen observes it.
+    static var accent: Color {
+        accentColor(for: accentChoice)
+    }
+
+    /// The nine on offer, plus the app's own. Names are the API: the choice is stored by name
+    /// so a palette can be added or reordered without invalidating what somebody picked.
+    static let accentChoices: [(name: String, hex: String)] = [
+        ("Prism", "#fa3849"),
+        ("Coral", "#ff6a3d"),
+        ("Periwinkle", "#7c8cff"),
+        ("Mint", "#2dd4a7"),
+        ("Amber", "#f5c542"),
+        ("Rose", "#ff5c8a"),
+        ("Sky", "#4cc3ff"),
+        ("Violet", "#a78bfa"),
+        ("Lime", "#a3e635"),
+    ]
+
+    private static let accentKey = "prism.accentChoice"
+
+    private(set) static var accentChoice: String =
+        UserDefaults.standard.string(forKey: accentKey) ?? "Prism"
+
+    static func setAccent(_ name: String) {
+        guard accentChoices.contains(where: { $0.name == name }) else { return }
+        accentChoice = name
+        UserDefaults.standard.set(name, forKey: accentKey)
+    }
+
+    static func accentColor(for name: String) -> Color {
+        let hex = accentChoices.first { $0.name == name }?.hex ?? "#fa3849"
+        return Color(themeHex: hex)
+    }
     static let background = Color(red: 0.035, green: 0.035, blue: 0.043)
     static let backgroundLift = Color(red: 0.06, green: 0.06, blue: 0.07)
     static let panel = Color(white: 0.10)
@@ -88,5 +130,26 @@ struct PanelBackground: ViewModifier {
 extension View {
     func panel(radius: CGFloat = Theme.corner, fill: Color = Theme.panel) -> some View {
         modifier(PanelBackground(radius: radius, fill: fill))
+    }
+}
+
+
+extension Color {
+    /// "#rrggbb" as a colour. Not a general-purpose parser: the only strings it sees are the
+    /// palette's own, and a bad one falls back rather than trapping in a view body.
+    init(themeHex hex: String) {
+        var digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        if digits.count == 3 {
+            digits = digits.map { "\($0)\($0)" }.joined()
+        }
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else {
+            self.init(red: 0.98, green: 0.22, blue: 0.29)
+            return
+        }
+        self.init(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
     }
 }

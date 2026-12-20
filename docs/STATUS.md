@@ -1688,3 +1688,40 @@ first is empty; the winner is logged with its score. A refusal falls back to You
 Verified: run 50687552156, `fa77e09`, green. Not verifiable here: whether the InnerTube
 subscribe endpoint accepts the cookie session's SAPISIDHASH — that is the one claim this build
 cannot prove, and the button reports Google's own sentence if it does not.
+
+## Build log 13 — the looks, the bar, and the numbers
+
+From the three references the owner named.
+
+**Lily's "make it yours".** The accent is a value now, not a constant: nine colours in
+`Theme.accentChoices`, stored by name, read through a computed `Theme.accent` — every existing
+`Theme.accent` in the app follows it without a call site changing. `AppState` publishes the
+choice so the swatches and the app redraw together. The three looks worth a tap are in the
+gear sheet; the full light theme is not, because `Theme.background` and its panels are static
+too and a half-converted theme is worse than one that is honest about being dark.
+
+**The reference home's shape.** Home opens on a greeting with the little settings circle on
+the right, and its recent strip is called "Listen again". The gear is on every tab, not just
+Home: that is where the owner asked for it, and where a stats page has to live.
+
+**Sticky headers.** `Design/StickyHeader`: `TabChrome` (each tab reports scroll depth, the
+shell pins a bar with its name), `StickyHero` (parallax, five-stop gradient, publishes its own
+collapse) and `StickyPageBar` (the bar that replaces the hero, with the name and a way back).
+Artist, album and playlist pages wear the pair and restore the swipe-back gesture themselves,
+because a hidden navigation bar takes it away.
+
+**The padding at the end of every page.** The chrome was reserved twice — once on the shell's
+container, once per screen — for one tab bar's height of dead space at the end of every scroll
+view. The container's inset never reached the screens anyway; it is gone.
+
+**The numbers.** `Core/PlayLog` keeps a capped, on-device log of what was played and for how
+long. `Screens/StatsScreen` sums it: hours, plays, streak, the month's rewind, thirty days, the
+hours you listen at, and the top artists, records and songs. Nothing is uploaded.
+
+**The fallback.** One switch, "Plain player": solid panels, no blurred backdrop, no motion, no
+artwork colours — the reference player's plainness and the cheapest frame the app draws. It is
+a look, not a second player: the owner's "copy its player so we have a fallback" is still the
+next piece of work, and so is the full light theme.
+
+Verified: run 50688441570 for the bars and the numbers (`692a04a`); the accent and the plain
+switch land after it.

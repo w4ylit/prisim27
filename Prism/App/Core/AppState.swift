@@ -33,6 +33,30 @@ final class AppState: ObservableObject {
     /// into the numbers. One flag, so four tabs do not each grow their own sheet.
     @Published var showSettings = false
 
+    /// The accent's name from `Theme.accentChoices`. Published because the palette is drawn
+    /// from the same value, and because everything that observes this object redraws with the
+    /// new colour when it changes.
+    @Published var accentName: String = Theme.accentChoice {
+        didSet {
+            Theme.setAccent(accentName)
+            defaults.set(accentName, forKey: Keys.accentName)
+        }
+    }
+
+    /// The fallback the owner asked for: one switch that turns the expensive half of the look
+    /// off. Solid panels, no blurred backdrop, no drifting motion, no artwork accents — which
+    /// is the reference player's plainness, and the cheapest frame the app can draw.
+    @Published var plainLook: Bool = false {
+        didSet {
+            defaults.set(plainLook, forKey: Keys.plainLook)
+            guard plainLook else { return }
+            glassEnabled = false
+            playerBackdropBlur = false
+            playerBackdropMotion = false
+            coverAccentEnabled = false
+        }
+    }
+
     @Published var glassEnabled: Bool = true {
         didSet {
             Glass.enabled = glassEnabled
@@ -58,6 +82,8 @@ final class AppState: ObservableObject {
         static let coverAccent = "prism.coverAccentEnabled"
         static let backdropBlur = "prism.playerBackdropBlur.v3"
         static let backdropMotion = "prism.playerBackdropMotion.v2"
+        static let accentName = "prism.accentName"
+        static let plainLook = "prism.plainLook"
     }
 
     init() {
@@ -78,6 +104,13 @@ final class AppState: ObservableObject {
             glassEnabled = defaults.bool(forKey: Keys.glass)
         }
         Glass.enabled = glassEnabled
+        if let stored = defaults.string(forKey: Keys.accentName) {
+            accentName = stored
+        }
+        plainLook = defaults.bool(forKey: Keys.plainLook)
+        // Restoring the accent itself: the stored choice is the one `Theme` reads, and the
+        // published copy is only for the swatches.
+        Theme.setAccent(accentName)
     }
 
     /// Called when the player starts a track: counts a play and pushes it onto
