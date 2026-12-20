@@ -832,7 +832,9 @@ final class LocalPlayer: ObservableObject {
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
-        PlaybackClock.shared.start(interval: 1.0 / 20.0)
+        // Five a second, the rate this player has always rendered at. The clock exists
+        // so that only the views showing time pay for it, not to raise the rate.
+        PlaybackClock.shared.start(interval: 1.0 / 5.0)
     }
 
     private func stopClock() {

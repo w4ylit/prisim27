@@ -29,6 +29,11 @@ private struct PlayerBody: View {
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
     @ObservedObject private var volume = SystemVolume.shared
+    /// The position row and the time labels read elapsed time, which the player no
+    /// longer publishes. Observing the clock is what makes them advance: reading
+    /// `tick` without observing the object creates no dependency, which is the bug
+    /// that had a volume nudge advancing the lyrics one line at a time.
+    @ObservedObject private var clock = PlaybackClock.shared
 
     private enum Route { case lyrics, queue }
 
@@ -239,7 +244,6 @@ private struct PlayerBody: View {
         // Reading the tick is what makes this view depend on time. Without it the
         // bar would freeze the moment the player stopped publishing every fifth of a
         // second — which is the cost this replaces.
-        _ = PlaybackClock.shared.tick
         let position = scrubFraction ?? player.progress
         return LiquidScrubber(
             value: position,

@@ -50,7 +50,7 @@ struct RootShell: View {
             // 20 redraws a second for the open player, two for the mini dock's bar.
             .onChange(of: app.showPlayer) { open in
                 if player.isPlaying {
-                    PlaybackClock.shared.start(interval: open ? 1.0 / 20.0 : 1.0 / 2.0)
+                    PlaybackClock.shared.start(interval: open ? 1.0 / 5.0 : 1.0 / 2.0)
                 }
             }
 
