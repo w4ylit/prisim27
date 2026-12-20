@@ -129,6 +129,69 @@ reader to infer it from a stale table.
 Nothing in the code changes because of this. The work that was waiting on the
 freeze is the queue model (below).
 
+## The owner's backlog, as asked for
+
+Recorded so nothing lives only in a conversation. Status as of `3315043`.
+
+**Shipped:** local blocks in Library (offline-only, then always); no refetch across
+pages (feed cache, account cache, mounted tabs, artwork URLCache); BitChord-style web
+sign-in; line-level lyrics with Apple Music proportions (equal size, current line
+lifted); lyrics and queue as bottom sheets with drag and tap dismissal; liquid-glass
+panels with a switch; cover-derived accent with a switch and a legibility floor; volume
+slider in the route pill; grow-on-scrub sliders; glow removed for performance; cached
+blurred backdrop with a motion switch; downloads page, orphan adoption, `.lrc` beside
+kept files; account screens (liked songs, albums, playlists, artists, history).
+
+**Open, in build order:**
+
+1. **Batch A — player layout.** Panel taller and lower, less blank gap above the
+   footer; cover bigger and lower with equal gaps; both scrubbers thicker; position bar
+   higher with its labels following; like/dislike circles at title height.
+2. **Batch B — those circles.** Thumb up / thumb down from YouTube's current set, white
+   and bold at rest, accent when pressed with a settle animation; a single favourite for
+   downloaded and offline tracks; a Settings switch to skip after a dislike.
+3. **Batch C — backdrop.** Palette-driven colour field (MeshGradients / ColorfulX /
+   Aurora shapes) instead of one gradient; gradient-blur for the player. Requires
+   `ColorExtraction` to yield more than two colours first.
+4. **Chrome pass.** Collapsing large title, blurred top bar with the settings circle,
+   dock and tab bar as one card, bottom inset reserved app-wide.
+5. **PlaybackClock.** The 5 Hz position split out of `LocalPlayer`.
+6. **YouTube Music JSON fallback.** `visitorData` + PO token; acceptance: a song
+   BitChord plays, Prism plays.
+7. **Lyrics embedding** into tags, after sidecars are proven on real files.
+
+**Deliberately dropped:** device-flow login (four builds, Google refuses the grant);
+player finger-following swipe (breaks the gesture's own view, twice); a heart key for
+favourites that do not exist.
+
+## Can downloads survive a reinstall?
+
+**Not from inside the app, and no app on iOS can change that.** Deleting an app deletes
+its container — Documents, Application Support, caches, the lot. "On My iPhone → Prism"
+*is* that container, so the Files folder disappears with the app. iCloud's ubiquity
+container does not help either: it is scoped to the app and is cleaned up after
+deletion.
+
+Three things genuinely survive deletion:
+
+- **the Keychain** — which is why the sign-in session and a reinstall get along;
+- **the user's own folders** outside the container, reached through a document picker
+  with a security-scoped bookmark;
+- whatever the user copies out by hand.
+
+So the design that works — and it is worth more than downloads, because the whole
+library benefits:
+
+1. The owner picks a folder once ("On My iPhone → Prism Library", or an iCloud Drive
+   folder) through `UIDocumentPickerViewController`.
+2. The security-scoped bookmark is stored in the **Keychain**, not UserDefaults.
+3. On launch, the app resolves the bookmark and rescans. After a reinstall the keychain
+   item is still there, so the folder is found without asking again.
+
+That makes the library and its kept files outlive the app. Until it exists,
+`recoverOrphans()` remains worth having: it recovers the *update* case (container kept,
+archive lost), which is the one that actually happens most.
+
 ## The swipe is reverted, and the hard list
 
 Following the finger with an `.offset` broke the player — again, and for the same reason
