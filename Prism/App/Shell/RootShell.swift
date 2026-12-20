@@ -226,6 +226,15 @@ struct TabBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressShrinkStyle())
+                // The workbench is a long press away from wherever you are, including
+                // from the Library tab — no trip into Settings to reach it.
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                        if tab == .library {
+                            DevOptions.shared.workbenchOpen.toggle()
+                        }
+                    }
+                )
                 .accessibilityLabel(tab.title)
                 .accessibilityAddTraits(selected ? [.isSelected] : [])
             }

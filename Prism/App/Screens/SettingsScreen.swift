@@ -10,7 +10,7 @@ struct SettingsScreen: View {
     @EnvironmentObject private var downloads: DownloadStore
     @State private var showSignIn = false
     @State private var showDeviceSignIn = false
-    @State private var showDev = false
+    @ObservedObject private var dev = DevOptions.shared
     @ObservedObject private var session = YouTubeSession.shared
 
     var body: some View {
@@ -308,7 +308,7 @@ struct SettingsScreen: View {
                     .padding(12)
                     .panel(radius: Theme.corner)
 
-                    if showDev {
+                    if dev.workbenchOpen {
                         SectionLabel(text: "Workbench")
                         DevSection()
                             .padding(12)
@@ -324,7 +324,7 @@ struct SettingsScreen: View {
                     SectionLabel(text: "About")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Prism")
-                            .onLongPressGesture { showDev.toggle() }
+                            .onLongPressGesture { dev.workbenchOpen.toggle() }
                             .font(Theme.title(15))
                             .foregroundColor(Theme.textPrimary)
                         Text("Personal offline player. Built on AVAudioEngine, with the BitChord queue vendored in.")
@@ -337,7 +337,7 @@ struct SettingsScreen: View {
                     .panel(radius: Theme.corner)
 
                     Text("v0.1 · iOS 15")
-                        .onLongPressGesture { showDev.toggle() }
+                        .onLongPressGesture { dev.workbenchOpen.toggle() }
                         .font(Theme.mono(10))
                         .foregroundColor(Theme.textTertiary)
                 }

@@ -33,6 +33,11 @@ final class DevOptions: ObservableObject {
     @Published var measuredChrome: CGFloat = 0
     @Published var measuredInset: CGFloat = 0
 
+    /// Whether the workbench is showing. Shared, because it is now opened from more
+    /// than one place: the version number, the Prism title, and a long press on the
+    /// Library tab.
+    @Published var workbenchOpen = false
+
     private let defaults = UserDefaults.standard
 
     private enum Keys {
