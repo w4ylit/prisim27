@@ -40,10 +40,13 @@ struct RootShell: View {
             VStack(spacing: 8) {
                 if player.current != nil && !app.showPlayer {
                     MiniDock()
+                        .background(Measure(key: "dock", out: \.measuredDock))
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 TabBar()
+                    .background(Measure(key: "tabs", out: \.measuredTabs))
             }
+            .background(Measure(key: "chrome", out: \.measuredChrome))
             .padding(.horizontal, 12)
             .padding(.bottom, 4)
             .animation(.spring(response: 0.32, dampingFraction: 0.9), value: player.current?.id)
@@ -130,6 +133,12 @@ struct RootShell: View {
     /// What the dock, the tab bar and the mini player cover at the bottom of the
     /// screen. One number, used by both the padding and the inset.
     private var overlaySpace: CGFloat {
+        let measured = DevOptions.shared.measuredChrome
+        if measured > 20 { return measured + 12 }
+        return declaredSpace
+    }
+
+    private var declaredSpace: CGFloat {
         // Exactly the chrome: the tab bar always, the mini player only while one is
         // showing. The old +26 was slack that read as an empty band under every tab.
         Theme.tabBarHeight
@@ -153,7 +162,9 @@ struct RootShell: View {
             // ScrollView inside a NavigationView honours the inset of its own root,
             // which is why one declared a level higher did nothing.
             .safeAreaInset(edge: .bottom) {
-                Color.clear.frame(height: overlaySpace)
+                Color.clear
+                    .frame(height: overlaySpace)
+                    .background(Measure(key: "inset", out: \.measuredInset))
             }
             .opacity(selected ? 1 : 0)
             .allowsHitTesting(selected)
@@ -166,6 +177,30 @@ struct RootShell: View {
 
 /// Crest's bar: uppercase, letter-spaced labels under 18pt glyphs, the active
 /// one in the accent colour, sitting in a rounded panel.
+/// Reports a view's real height into the workbench and to the console.
+///
+/// `Theme.dockHeight` and `Theme.tabBarHeight` are declarations about layout; this is
+/// what the views actually measure to. When the two disagree, the reserved space is
+/// wrong and every screen pays for it.
+struct Measure: View {
+    let key: String
+    let out: ReferenceWritableKeyPath<DevOptions, CGFloat>
+
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear
+                .onAppear { report(proxy.size.height) }
+                .onChange(of: proxy.size.height) { report($0) }
+        }
+    }
+
+    private func report(_ height: CGFloat) {
+        guard abs(DevOptions.shared[keyPath: out] - height) > 0.5 else { return }
+        DevOptions.shared[keyPath: out] = height
+        print("chrome.\(key) h=\(Int(height))")
+    }
+}
+
 struct TabBar: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var network: NetworkStatus

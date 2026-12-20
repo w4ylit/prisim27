@@ -25,6 +25,14 @@ final class DevOptions: ObservableObject {
     /// Trail the sheets' dismissal by this much, to feel the difference.
     @Published var sheetDragThreshold: Double { didSet { save() } }
 
+    // Measured, not declared. These are read out of the live view hierarchy and shown
+    // in the workbench, so a layout argument can be settled by a screenshot instead of
+    // another guess about which view owns the space.
+    @Published var measuredDock: CGFloat = 0
+    @Published var measuredTabs: CGFloat = 0
+    @Published var measuredChrome: CGFloat = 0
+    @Published var measuredInset: CGFloat = 0
+
     private let defaults = UserDefaults.standard
 
     private enum Keys {
@@ -80,6 +88,18 @@ struct DevSection: View {
                 .font(Theme.body(13))
                 .foregroundColor(Theme.textPrimary)
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Measured chrome")
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textPrimary)
+                Text(String(
+                    format: "dock %.0f · tabs %.0f · chrome %.0f · inset %.0f",
+                    dev.measuredDock, dev.measuredTabs, dev.measuredChrome, dev.measuredInset
+                ))
+                    .font(Theme.mono(10))
+                    .foregroundColor(Theme.accent)
+            }
 
             Button("Reset workbench") { dev.reset() }
                 .font(Theme.detail(12))
