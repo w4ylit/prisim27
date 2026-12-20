@@ -320,6 +320,15 @@ enum InnerTube {
         return total > 0 ? total : nil
     }
 
+    /// Google's image service encodes the size in the URL (`=w60-h60-l90`). Asking for
+    /// the size the server happened to send is why covers looked soft; rewriting the
+    /// suffix asks for the size the screen actually needs.
+    static func upgradedThumbnail(_ url: String) -> String {
+        guard url.contains("googleusercontent") || url.contains("ggpht") else { return url }
+        guard let range = url.range(of: "=w[0-9]+-h[0-9]+.*", options: .regularExpression) else { return url }
+        return url.replacingCharacters(in: range, with: "=w1200-h1200-l99-k-nd")
+    }
+
     private static func largestThumbnail(in render: [String: Any]) -> URL? {
         var best: (width: Int, url: String)?
         func walk(_ node: Any) {
@@ -338,7 +347,7 @@ enum InnerTube {
         }
         walk(render)
         guard let urlString = best?.url else { return nil }
-        return URL(string: urlString)
+        return URL(string: Self.upgradedThumbnail(urlString))
     }
 }
 

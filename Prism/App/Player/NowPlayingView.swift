@@ -151,7 +151,12 @@ private struct PlayerBody: View {
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
             if app.playerBackdropMotion {
-                ColorField(colors: CoverPalette(colors).field)
+                ColorField(
+                    colors: DominantColors.set(
+                        for: player.current?.artworkData,
+                        key: player.current?.id ?? ""
+                    )
+                )
                     .opacity(0.9)
                     .blendMode(.plusLighter)
             }
