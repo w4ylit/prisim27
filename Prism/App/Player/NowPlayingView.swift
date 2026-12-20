@@ -137,6 +137,10 @@ private struct PlayerBody: View {
                     .opacity(0.62)
                     .modifier(SlowDrift(active: app.playerBackdropMotion))
             }
+            if app.playerBackdropMotion {
+                ColorField(colors: CoverPalette(colors).field)
+                    .opacity(0.75)
+            }
             LinearGradient(
                 colors: [
                     colors[0].opacity(0.55),
