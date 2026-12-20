@@ -133,8 +133,12 @@ struct RootShell: View {
     /// What the dock, the tab bar and the mini player cover at the bottom of the
     /// screen. One number, used by both the padding and the inset.
     private var overlaySpace: CGFloat {
+        // Exactly the chrome, to the point. The measured figure already includes the
+        // bar's own bottom padding; adding slack to it is the band the owner keeps
+        // seeing, and combined with SE's zero bottom safe area there is nothing else
+        // left to explain a gap of that size.
         let measured = DevOptions.shared.measuredChrome
-        if measured > 20 { return measured + 12 }
+        if measured > 20 { return measured }
         return declaredSpace
     }
 
@@ -143,7 +147,6 @@ struct RootShell: View {
         // showing. The old +26 was slack that read as an empty band under every tab.
         Theme.tabBarHeight
             + (player.current != nil ? Theme.dockHeight : 0)
-            + 10
     }
 
     private var content: some View {
