@@ -123,7 +123,11 @@ private struct PlayerBody: View {
     private var background: some View {
         let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
         let blurred = app.playerBackdropBlur
-            ? BlurredArt.image(for: player.current?.artworkData, key: player.current?.id ?? "")
+            ? BlurredArt.image(
+                for: player.current?.artworkData,
+                key: player.current?.id ?? "",
+                radius: CGFloat(DevOptions.shared.backdropBlur)
+            )
             : nil
         return ZStack {
             // Opaque first, always. The player used to be a translucent card over
@@ -157,7 +161,7 @@ private struct PlayerBody: View {
                         key: player.current?.id ?? ""
                     )
                 )
-                    .opacity(0.9)
+                    .opacity(DevOptions.shared.fieldOpacity)
                     .blendMode(.plusLighter)
             }
         }
@@ -487,7 +491,9 @@ private struct PlayerBody: View {
                         sheetDrag = max(0, value.translation.height)
                     }
                     .onEnded { value in
-                        if value.translation.height > 90 || value.predictedEndTranslation.height > 150 {
+                        let threshold = DevOptions.shared.sheetDragThreshold
+                        if Double(value.translation.height) > threshold
+                            || Double(value.predictedEndTranslation.height) > threshold * 1.7 {
                             dismissSheet()
                         } else {
                             withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { sheetDrag = 0 }

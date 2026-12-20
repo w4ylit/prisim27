@@ -10,9 +10,12 @@ import UIKit
 enum BlurredArt {
     private static let cache = NSCache<NSString, UIImage>()
 
-    static func image(for artwork: Data?, key: String) -> UIImage? {
+    static func image(for artwork: Data?, key: String, radius: CGFloat = 18) -> UIImage? {
         guard let artwork else { return nil }
-        if let cached = cache.object(forKey: key as NSString) { return cached }
+        // The radius is part of the key: turning the workbench slider must produce a
+        // new render, not return the old one from the cache.
+        let cacheKey = "\(key)-\(Int(radius))" as NSString
+        if let cached = cache.object(forKey: cacheKey) { return cached }
 
         guard let source = UIImage(data: artwork) else { return nil }
         // Small first: a 300pt backdrop does not need a 3000pt source, and the
@@ -21,8 +24,8 @@ enum BlurredArt {
         let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
             source.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
-        guard let blurred = square.blurred(radius: 18) else { return square }
-        cache.setObject(blurred, forKey: key as NSString)
+        guard let blurred = square.blurred(radius: radius) else { return square }
+        cache.setObject(blurred, forKey: cacheKey)
         return blurred
     }
 }
