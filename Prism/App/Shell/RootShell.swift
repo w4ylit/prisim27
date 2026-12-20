@@ -24,7 +24,15 @@ struct RootShell: View {
                 content
             }
                 .safeAreaInset(edge: .bottom) {
-                    Color.clear.frame(height: Theme.dockHeight + Theme.tabBarHeight + 18)
+                    // The dock and the tab bar sit over every screen, and the mini
+                    // player adds another row above them. Reserving only the first
+                    // two is how a settings row ends up unreachable under the bar.
+                    Color.clear.frame(
+                        height: Theme.dockHeight
+                            + Theme.tabBarHeight
+                            + (player.current != nil ? Theme.dockHeight : 0)
+                            + 24
+                    )
                 }
 
             VStack(spacing: 8) {

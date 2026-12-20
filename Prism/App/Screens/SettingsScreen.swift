@@ -324,6 +324,7 @@ struct SettingsScreen: View {
                     SectionLabel(text: "About")
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Prism")
+                            .onLongPressGesture { showDev.toggle() }
                             .font(Theme.title(15))
                             .foregroundColor(Theme.textPrimary)
                         Text("Personal offline player. Built on AVAudioEngine, with the BitChord queue vendored in.")
