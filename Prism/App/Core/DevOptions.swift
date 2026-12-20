@@ -57,8 +57,8 @@ final class DevOptions: ObservableObject {
         static let field = "prism.dev.fieldOpacity.v2"
         static let drag = "prism.dev.drag"
         static let fps = "prism.dev.fps"
-        static let lyricsScaleDown = "prism.dev.lyricsScaleDown"
-        static let lyricsFade = "prism.dev.lyricsFade"
+        static let lyricsScaleDown = "prism.dev.lyricsScaleDown.v2"
+        static let lyricsFade = "prism.dev.lyricsFade.v2"
     }
 
     private init() {
@@ -73,8 +73,8 @@ final class DevOptions: ObservableObject {
         fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 1
         sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
         showFPS = d.object(forKey: Keys.fps) as? Bool ?? false
-        lyricsScaleDown = d.object(forKey: Keys.lyricsScaleDown) as? Double ?? 0.94
-        lyricsFade = d.object(forKey: Keys.lyricsFade) as? Double ?? 0.35
+        lyricsScaleDown = d.object(forKey: Keys.lyricsScaleDown) as? Double ?? 1.0
+        lyricsFade = d.object(forKey: Keys.lyricsFade) as? Double ?? 0.7
     }
 
     private func save() {
@@ -93,7 +93,7 @@ final class DevOptions: ObservableObject {
     func reset() {
         motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
         backdropBlur = 18; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
-        lyricsScaleDown = 0.94; lyricsFade = 0.35
+        lyricsScaleDown = 1.0; lyricsFade = 0.7
     }
 }
 

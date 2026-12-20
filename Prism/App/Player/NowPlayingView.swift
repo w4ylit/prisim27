@@ -25,6 +25,7 @@ struct NowPlayingView: View {
 // MARK: - Body
 
 private struct PlayerBody: View {
+    @Environment(\.playerInk) private var ink
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
@@ -52,6 +53,9 @@ private struct PlayerBody: View {
         // it must not redraw five times a second for nobody.
         if app.showPlayer || isClosing {
             content
+                .environment(\.playerInk, PlayerInk.forPalette(
+                    player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+                ))
         } else {
             Color.clear
         }
@@ -123,7 +127,7 @@ private struct PlayerBody: View {
                     VStack(spacing: 10) {
                         Text("Nothing Playing")
                             .font(Theme.title(17))
-                            .foregroundColor(Theme.textSecondary)
+                            .foregroundColor(ink.secondary)
                         Button("Close") { close() }
                             .font(Theme.detail(13))
                             .foregroundColor(Theme.accent)
@@ -154,9 +158,12 @@ private struct PlayerBody: View {
     private var backgroundWash: Double {
         let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
         let darkest = colors.map { luminance(of: $0) }.min() ?? 0
+        // A palette dark enough to carry light ink washes itself less; a pastel one is
+        // no longer darkened at all, because the ink inverts instead of the backing.
         if darkest < 0.10 { return 0.16 }
-        if darkest < 0.22 { return 0.28 }
-        return 0.46
+        if darkest < 0.22 { return 0.24 }
+        if darkest < 0.34 { return 0.30 }
+        return 0.02
     }
 
     private func luminance(of color: Color) -> CGFloat {
@@ -240,20 +247,20 @@ private struct PlayerBody: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
                     .font(.system(size: compact ? 22 : 28, weight: .bold))
-                    .foregroundColor(Theme.textPrimary)
+                    .foregroundColor(ink.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 HStack(spacing: 5) {
                     Text(track.artistKey)
                         .font(.system(size: compact ? 12.5 : 15, weight: .bold))
-                        .foregroundColor(Theme.textSecondary)
+                        .foregroundColor(ink.secondary)
                     if !track.album.isEmpty {
                         Text("—")
                             .font(.system(size: compact ? 12.5 : 15, weight: .bold))
-                            .foregroundColor(Theme.textTertiary)
+                            .foregroundColor(ink.tertiary)
                         Text(track.album)
                             .font(.system(size: compact ? 12.5 : 15, weight: .bold))
-                            .foregroundColor(Theme.textTertiary)
+                            .foregroundColor(ink.tertiary)
                     }
                 }
                 .lineLimit(1)
@@ -269,7 +276,11 @@ private struct PlayerBody: View {
         .padding(.bottom, compact ? 8 : 12)
         .frame(maxWidth: .infinity)
         .background(
-            GlassSurface(radius: 22, tint: Theme.panel, strength: Glass.enabled ? 0.26 : 0.94)
+            GlassSurface(
+                radius: 22,
+                tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
+                strength: Glass.enabled ? 0.26 : 0.94
+            )
         )
     }
 
@@ -364,7 +375,7 @@ private struct PlayerBody: View {
             } label: {
                 Image(systemName: downloads.isDownloaded(track) ? "arrow.down.circle.fill" : "arrow.down.circle")
                     .font(.system(size: 21, weight: .regular))
-                    .foregroundColor(downloads.isDownloaded(track) ? accent : Theme.textSecondary)
+                    .foregroundColor(downloads.isDownloaded(track) ? accent : ink.secondary)
                     .frame(width: compact ? 36 : 44, height: compact ? 32 : 38)
                     .contentShape(Rectangle())
             }
@@ -398,7 +409,7 @@ private struct PlayerBody: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 21, weight: .regular))
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(ink.secondary)
                     .frame(width: compact ? 36 : 44, height: compact ? 32 : 38)
                     .contentShape(Rectangle())
             }
@@ -421,7 +432,7 @@ private struct PlayerBody: View {
             Button(action: close) {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 21, weight: .semibold))
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(ink.secondary)
                     .frame(width: 64, height: 44)
                     .contentShape(Rectangle())
             }
@@ -443,7 +454,7 @@ private struct PlayerBody: View {
     private func footerKey(_ symbol: String, active: Bool) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 19, weight: .regular))
-            .foregroundColor(active ? accent : Theme.textSecondary)
+            .foregroundColor(active ? accent : ink.secondary)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
     }
@@ -452,7 +463,7 @@ private struct PlayerBody: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(active ? Theme.background : Theme.textSecondary)
+                .foregroundColor(active ? Theme.background : ink.secondary)
                 .frame(width: size, height: size)
                 .background(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -492,7 +503,7 @@ private struct PlayerBody: View {
                 HStack(spacing: 8) {
                     Text(route == .lyrics ? "Lyrics" : "Queue")
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(Theme.textPrimary)
+                        .foregroundColor(ink.primary)
                     Spacer()
                     if route == .queue, !player.upNext.isEmpty {
                         Button("Clear") { player.clearUpNext() }
@@ -513,7 +524,7 @@ private struct PlayerBody: View {
             .frame(maxWidth: .infinity)
             .background(GlassSurface(
                 radius: 26,
-                tint: Theme.panel,
+                tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
                 strength: route == .lyrics
                     ? (Glass.enabled ? 0.16 : 0.70)
                     : (Glass.enabled ? 0.30 : 0.96)
@@ -565,15 +576,15 @@ private struct PlayerBody: View {
             VStack(spacing: 8) {
                 Image(systemName: "quote.bubble")
                     .font(.system(size: 24))
-                    .foregroundColor(Theme.textTertiary)
+                    .foregroundColor(ink.tertiary)
                 Text("No lyrics for this track")
                     .font(Theme.title(15))
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(ink.secondary)
                 Text(player.onlineLyricsEnabled
                      ? "Embedded lyrics, a .lrc beside the audio, or LRCLIB when the network is up."
                      : "Embedded lyrics and .lrc files only. Online lyrics are switched off.")
                     .font(Theme.body(12))
-                    .foregroundColor(Theme.textTertiary)
+                    .foregroundColor(ink.tertiary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
 
@@ -587,7 +598,7 @@ private struct PlayerBody: View {
                             .foregroundColor(Theme.accent)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .panel(radius: 8, fill: Theme.panel)
+                            .panel(radius: 8, fill: ink.isLight ? Color(white: 0.90) : Theme.panel)
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 6)
@@ -617,17 +628,17 @@ private struct PlayerBody: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title)
                     .font(Theme.title(14))
-                    .foregroundColor(isCurrent ? Theme.accent : Theme.textPrimary)
+                    .foregroundColor(isCurrent ? Theme.accent : ink.primary)
                     .lineLimit(1)
                 Text(track.artistKey)
                     .font(Theme.body(11))
-                    .foregroundColor(Theme.textTertiary)
+                    .foregroundColor(ink.tertiary)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
             Text(Fmt.time(track.duration))
                 .font(Theme.mono(9))
-                .foregroundColor(Theme.textTertiary)
+                .foregroundColor(ink.tertiary)
             if isCurrent {
                 Image(systemName: "waveform")
                     .font(.system(size: 11))
@@ -638,7 +649,7 @@ private struct PlayerBody: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(Theme.textTertiary)
+                        .foregroundColor(ink.tertiary)
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
@@ -710,14 +721,14 @@ private struct PlayerBody: View {
 struct AudioRouteButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
-        view.tintColor = UIColor(Theme.textSecondary)
+        view.tintColor = UIColor(ink.secondary)
         view.activeTintColor = UIColor(Theme.accent)
         view.prioritizesVideoDevices = false
         return view
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
-        uiView.tintColor = UIColor(Theme.textSecondary)
+        uiView.tintColor = UIColor(ink.secondary)
         uiView.activeTintColor = UIColor(Theme.accent)
     }
 }
