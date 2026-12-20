@@ -156,6 +156,12 @@ struct SystemVolumeAnchor: UIViewRepresentable {
         host.alpha = 0.02
         host.isUserInteractionEnabled = false
         let volume = SystemVolume.shared.routeView
+        // We only want the slider inside it, to drive the hardware volume. Its own
+        // route button and track were being drawn anyway — that stray circle and the
+        // second airplay glyph the owner kept seeing near the volume pill.
+        volume.showsRouteButton = false
+        volume.clipsToBounds = true
+        volume.alpha = 0.01
         volume.frame = host.bounds
         host.addSubview(volume)
         return host

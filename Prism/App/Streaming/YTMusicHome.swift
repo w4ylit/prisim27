@@ -249,6 +249,6 @@ enum YTMusicHome {
         }
         walk(render)
         guard let urlString = best?.url else { return nil }
-        return URL(string: urlString)
+        return URL(string: InnerTube.upgradedThumbnail(urlString))
     }
 }
