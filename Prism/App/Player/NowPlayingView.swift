@@ -206,8 +206,25 @@ private struct PlayerBody: View {
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 
+    /// The backdrop's gradient, taken from as much of the palette as the record offers.
+    /// Two stops of a six-tone set is the same two colours drawn twice, which is why every
+    /// sleeve moved the same amount: nowhere.
+    private var backdropStops: [Color] {
+        let sorted = (player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette)
+            .sorted { luminance(of: $0) < luminance(of: $1) }
+        let count = min(4, sorted.count)
+        var stops: [Color] = []
+        for index in 0..<count {
+            let position = count <= 1
+                ? 0
+                : Double(index) * Double(sorted.count - 1) / Double(count - 1)
+            let source = sorted[min(sorted.count - 1, Int(position.rounded()))]
+            stops.append(source.opacity(index == 0 ? 0.62 : 0.74))
+        }
+        return stops + [Theme.background.opacity(0.96)]
+    }
+
     private var background: some View {
-        let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
         let blurred = app.playerBackdropBlur
             ? BlurredArt.image(
                 for: player.current?.artworkData,
@@ -228,11 +245,7 @@ private struct PlayerBody: View {
                     .modifier(SlowDrift(active: app.playerBackdropMotion))
             }
             LinearGradient(
-                colors: [
-                    colors[0].opacity(0.55),
-                    colors[1].opacity(0.72),
-                    Theme.background.opacity(0.96),
-                ],
+                colors: backdropStops,
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -241,11 +254,10 @@ private struct PlayerBody: View {
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
             if app.playerBackdropMotion {
+                // The field follows the same palette as the gradient now: it used to
+                // bucket the artwork itself, so the two could disagree about the record.
                 ColorField(
-                    colors: DominantColors.set(
-                        for: player.current?.artworkData,
-                        key: player.current?.id ?? ""
-                    )
+                    colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
                 )
                     .opacity(DevOptions.shared.fieldOpacity)
                     .blendMode(.plusLighter)
@@ -488,11 +500,13 @@ private struct PlayerBody: View {
     /// Chips that read on either panel: a hush of white on a dark one, of black on a
     /// pastel one. Hard-coded white was invisible the moment the ink inverted.
     private var chipFill: Color {
-        ink.isLight ? Color.black.opacity(0.06) : Color.white.opacity(0.08)
+        let strength = DevOptions.shared.pillTint
+        return ink.isLight ? Color.black.opacity(strength) : Color.white.opacity(strength)
     }
 
     private var chipStroke: Color {
-        ink.isLight ? Color.black.opacity(0.08) : Color.white.opacity(0.10)
+        let strength = min(1, DevOptions.shared.pillTint + 0.02)
+        return ink.isLight ? Color.black.opacity(strength) : Color.white.opacity(strength)
     }
 
     private func footerKey(_ symbol: String, active: Bool) -> some View {

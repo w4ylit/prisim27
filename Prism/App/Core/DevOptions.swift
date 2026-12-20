@@ -42,7 +42,13 @@ final class DevOptions: ObservableObject {
 
     /// 0 auto, 1 force dark ink, 2 force light ink. Not a preference — a way to settle
     /// whether the inversion is being computed at all, in one build instead of three.
+    /// Dark by default: the player is a dark room, and a pale panel was the thing that
+    /// looked wrong.
     @Published var inkForce: Int { didSet { save() } }
+    /// Which colours the background takes from the record. See `PaletteSource`.
+    @Published var paletteSource: Int { didSet { save() } }
+    /// How strongly the route pill and the mode chips are filled.
+    @Published var pillTint: Double { didSet { save() } }
     /// How far the lyrics dissolve at the top and bottom of the list, in points.
     @Published var lyricsEdgeFade: Double { didSet { save() } }
 
@@ -69,6 +75,8 @@ final class DevOptions: ObservableObject {
         static let lyricsFade = "prism.dev.lyricsFade.v2"
         static let lyricsPanel = "prism.dev.lyricsPanel"
         static let inkForce = "prism.dev.inkForce.v1"
+        static let paletteSource = "prism.dev.paletteSource.v1"
+        static let pillTint = "prism.dev.pillTint.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
     }
 
@@ -87,7 +95,9 @@ final class DevOptions: ObservableObject {
         lyricsScaleDown = d.object(forKey: Keys.lyricsScaleDown) as? Double ?? 1.0
         lyricsFade = d.object(forKey: Keys.lyricsFade) as? Double ?? 0.7
         lyricsPanelTint = d.object(forKey: Keys.lyricsPanel) as? Double ?? 0.16
-        inkForce = d.object(forKey: Keys.inkForce) as? Int ?? 0
+        inkForce = d.object(forKey: Keys.inkForce) as? Int ?? 1
+        paletteSource = d.object(forKey: Keys.paletteSource) as? Int ?? 0
+        pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.08
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
     }
 
@@ -104,6 +114,8 @@ final class DevOptions: ObservableObject {
         defaults.set(lyricsFade, forKey: Keys.lyricsFade)
         defaults.set(lyricsPanelTint, forKey: Keys.lyricsPanel)
         defaults.set(inkForce, forKey: Keys.inkForce)
+        defaults.set(paletteSource, forKey: Keys.paletteSource)
+        defaults.set(pillTint, forKey: Keys.pillTint)
         defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
     }
 
@@ -111,7 +123,8 @@ final class DevOptions: ObservableObject {
         motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
         backdropBlur = 18; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
-        inkForce = 0; lyricsEdgeFade = 44
+        inkForce = 1; lyricsEdgeFade = 44
+        paletteSource = PaletteSource.darkTint.rawValue; pillTint = 0.08
     }
 }
 
@@ -150,6 +163,27 @@ struct DevSection: View {
             row("Backdrop blur", value: dev.backdropBlur, range: 0...60, suffix: "pt") { dev.backdropBlur = $0 }
 
             row("Lyrics edge fade", value: dev.lyricsEdgeFade, range: 0...120, suffix: "pt") { dev.lyricsEdgeFade = $0 }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Palette from artwork")
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textPrimary)
+                Picker("Palette from artwork", selection: $dev.paletteSource) {
+                    ForEach(PaletteSource.allCases) { source in
+                        Text(source.title).tag(source.rawValue)
+                    }
+                }
+                .pickerStyle(MenuPickerStyle())
+                Text(PaletteSource(rawValue: dev.paletteSource)?.detail ?? "")
+                    .font(Theme.mono(10))
+                    .foregroundColor(Theme.textSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The colours are computed once per track, so choosing a source has to ask the
+            // picture again — otherwise the picker only takes effect on the next song.
+            .onChange(of: dev.paletteSource) { _ in player.refreshPalette() }
+
+            row("Pill tint", value: dev.pillTint, range: 0...0.35, suffix: "") { dev.pillTint = $0 }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Player ink")

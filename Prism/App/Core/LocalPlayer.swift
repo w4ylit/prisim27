@@ -201,7 +201,7 @@ final class LocalPlayer: ObservableObject {
         isPlaying = false
         isPreparing = true
         lastError = nil
-        palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
+        palette = ArtworkPalette.colors(for: track.artworkData, key: track.id)
         Trace.mark("remote.prepare")
     }
 
@@ -480,7 +480,7 @@ final class LocalPlayer: ObservableObject {
         current = track
         duration = track.duration
         currentTime = time
-        palette = track.artwork?.prismDominantColors() ?? Self.fallbackPalette
+        palette = ArtworkPalette.colors(for: track.artworkData, key: track.id)
         loadLyrics(for: track)
 
         // The node is stopped — it must be, to drop what it was scheduling —
@@ -756,7 +756,7 @@ final class LocalPlayer: ObservableObject {
             current = queue[nextIndex]
             duration = queue[nextIndex].duration
             currentTime = 0
-            palette = queue[nextIndex].artwork?.prismDominantColors() ?? Self.fallbackPalette
+            palette = ArtworkPalette.colors(for: queue[nextIndex].artworkData, key: queue[nextIndex].id)
             if let file = try? AVAudioFile(forReading: OpusMP4.playableURL(for: queue[nextIndex].url)) {
                 audioFile = file
             }
@@ -980,6 +980,14 @@ final class LocalPlayer: ObservableObject {
             stopClock()
             persistPosition()
         }
+    }
+
+    /// Re-derives the palette from the artwork that is loaded. The workbench's palette
+    /// picker calls this: the colours are computed once per track, so choosing another
+    /// source has to ask the picture again.
+    func refreshPalette() {
+        guard let track = current else { return }
+        palette = ArtworkPalette.colors(for: track.artworkData, key: track.id)
     }
 
     static let fallbackPalette: [Color] = [
