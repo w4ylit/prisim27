@@ -65,10 +65,10 @@ enum ArtworkPalette {
     // MARK: - Sources
 
     private static func vibrant(_ artwork: Data) -> [Color] {
-        guard let image = UIImage(data: artwork), let cgImage = image.cgImage else {
-            return LocalPlayer.fallbackPalette
-        }
-        return cgImage.prismDominantColors()
+        guard let image = UIImage(data: artwork) else { return LocalPlayer.fallbackPalette }
+        // The extractor is a `UIImage` extension, not a `CGImage` one — the donor kept the
+        // whole pipeline on the decoded image.
+        return image.prismDominantColors()
     }
 
     /// Four steps of one dark tone. Not "the palette made dark" — the point is that the
