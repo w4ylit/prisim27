@@ -58,7 +58,9 @@ final class StreamingSearch: ObservableObject {
             // The card is asked for while the list is being fetched, not after it: it is a
             // second request by necessity, and waiting for one answer before starting the
             // other would feel like two searches.
-            let cardTask = wantsTop
+            // The type is written out: a ternary over `Task { }` and `nil` is the kind of
+            // expression inference gets wrong once and then costs a build.
+            let cardTask: Task<YouTubeTopResult?, Never>? = wantsTop
                 ? Task { try? await YouTubeTop.result(for: trimmed) }
                 : nil
             do {
