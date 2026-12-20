@@ -23,6 +23,8 @@ struct ArtistScreen: View {
     @State private var isLoading = false
     @State private var error: String?
 
+    @State private var collapse: CGFloat = 0
+    @Environment(\.presentationMode) private var presentation
     @State private var subscribed = false
     @State private var subscribing = false
     @State private var subscribeNote: String?
@@ -42,7 +44,7 @@ struct ArtistScreen: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
-                PageHero(image: hero, tint: Theme.background, height: 340) {
+                StickyHero(image: hero, tint: Theme.background, height: 340, space: "artist") {
                     VStack(alignment: .leading, spacing: 4) {
                         // A long artist name moves rather than being cut in half — the same
                         // rule as the player's title.
@@ -81,10 +83,18 @@ struct ArtistScreen: View {
                     .padding(.top, 14)
             }
             .padding(.bottom, 20)
+            .onHeroCollapse { collapse = $0 }
         }
+        .coordinateSpace(name: "artist")
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(name)
-        .navigationBarTitleDisplayMode(.inline)
+        // The photograph is the header until it is gone, and then the bar is.
+        .overlay(alignment: .top) {
+            StickyPageBar(title: name, collapse: collapse) {
+                presentation.wrappedValue.dismiss()
+            }
+        }
+        .navigationBarHidden(true)
+        .keepsSwipeBack()
         .onAppear {
             subscribed = SubscribedChannels.contains(browseID)
             load()

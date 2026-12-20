@@ -59,9 +59,14 @@ struct SearchScreen: View {
     var body: some View {
         NavigationView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Search")
-                    .font(Theme.display(30))
-                    .foregroundColor(Theme.textPrimary)
+                HStack(alignment: .center) {
+                    Text("Search")
+                        .font(Theme.display(30))
+                        .foregroundColor(Theme.textPrimary)
+                    Spacer(minLength: 0)
+                    SettingsGear(size: 30)
+                }
+                .padding(.top, 4)
 
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -146,6 +151,7 @@ struct SearchScreen: View {
                         }
                     }
                     .padding(.bottom, 12)
+                    .reportsScrollDepth(.search)
                 }
             }
             .padding(.horizontal, Theme.gutter)

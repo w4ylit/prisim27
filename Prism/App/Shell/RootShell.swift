@@ -12,6 +12,8 @@ struct RootShell: View {
     @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var downloads: DownloadStore
     @Environment(\.scenePhase) private var scenePhase
+    /// How far the selected tab has scrolled. The bar at the top reads it.
+    @StateObject private var chrome = TabChrome.shared
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -22,17 +24,20 @@ struct RootShell: View {
                     offlineBanner
                 }
                 content
+                    // The sticky strip: transparent at rest, the tab's name once the
+                    // screen's own title has scrolled away.
+                    .overlay(alignment: .top) {
+                        StickyTabBar(title: app.selectedTab.title, depth: chrome.depth)
+                    }
             }
-                .safeAreaInset(edge: .bottom) {
-                    // The dock and the tab bar sit over every screen, and the mini
-                    // player adds another row above them. Reserving only the first
-                    // two is how a settings row ends up unreachable under the bar.
-                    // `safeAreaInset` alone did not move the screens' own scroll views,
-                    // which is why the build looked unchanged. This is belt and braces:
-                    // the container is padded *and* the inset is declared, so either
-                    // mechanism reaching the scroll view is enough.
-                    Color.clear.frame(height: overlaySpace)
-                }
+            // **One** reservation, not two.
+            //
+            // The chrome was being insetted twice — once on this container and once on each
+            // screen inside it — which bought every scroll view in the app an empty band of
+            // exactly one tab bar's height at the end. `safeAreaInset` on the container never
+            // reached the screens' own scroll views anyway (that was the original bug), so
+            // the duplicate bought nothing and cost a band. The per-screen inset in `tab(_:_:)`
+            // is the one that works; this is the one that went.
 
             VStack(spacing: 8) {
                 if player.current != nil && !app.showPlayer {
@@ -112,9 +117,16 @@ struct RootShell: View {
         .sheet(item: $app.page) { request in
             PageSheet(request: request)
         }
+        .sheet(isPresented: $app.showSettings) {
+            SettingsSheet()
+        }
+        .onAppear { chrome.focus(app.selectedTab) }
+        .onChange(of: app.selectedTab) { tab in
+            chrome.focus(tab)
+        }
         .onChange(of: player.isPlaying) { playing in
             if !playing, let current = player.current {
-                app.recordListening(min(player.currentTime, current.duration))
+                app.recordListening(min(player.currentTime, current.duration), track: current)
             }
         }
     }

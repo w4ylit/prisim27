@@ -20,14 +20,36 @@ struct HomeScreen: View {
         app.recentlyPlayed(in: library.tracks)
     }
 
+    /// The greeting the reference home opens with, from the phone's clock.
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        if hour < 5 { return "Good night" }
+        if hour < 12 { return "Good morning" }
+        if hour < 17 { return "Good afternoon" }
+        return "Good evening"
+    }
+
     var body: some View {
         NavigationView {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Home")
-                        .font(Theme.display(30))
-                        .foregroundColor(Theme.textPrimary)
-                        .padding(.top, 4)
+                    // The greeting, the way the reference home opens: a large title that is
+                    // about the person rather than the screen, with the little circle on the
+                    // right. The gear is the only permanent piece of chrome on the tab.
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(greeting)
+                                .font(Theme.display(30))
+                                .foregroundColor(Theme.textPrimary)
+                            Text(Fmt.count(library.tracks.count, "song") + " on this phone")
+                                .font(Theme.micro(9))
+                                .tracking(0.6)
+                                .foregroundColor(Theme.textTertiary)
+                        }
+                        Spacer(minLength: 0)
+                        SettingsGear(size: 34)
+                    }
+                    .padding(.top, 4)
 
                     if network.isOnline {
                         onlineHalf
@@ -64,7 +86,7 @@ struct HomeScreen: View {
                     }
 
                     if !recent.isEmpty {
-                        SectionLabel(text: "Recently played")
+                        SectionLabel(text: "Listen again")
                         recentShelf(recent)
                     }
 
@@ -75,6 +97,8 @@ struct HomeScreen: View {
                 }
                 .padding(.horizontal, Theme.gutter)
                 .padding(.bottom, 12)
+                // The shell's sticky bar needs to know when this tab's title has gone.
+                .reportsScrollDepth(.home)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)
@@ -287,6 +311,8 @@ struct AlbumDetailScreen: View {
 
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
+    @State private var collapse: CGFloat = 0
+    @Environment(\.presentationMode) private var presentation
 
     /// The record's colour, or white when that colour is too dark to carry a dark glyph.
     private var keyTint: Color {
@@ -310,7 +336,7 @@ struct AlbumDetailScreen: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
-                PageHero(image: hero, tint: accent, height: 300) {
+                StickyHero(image: hero, tint: accent, height: 300, space: "album") {
                     facts
                 }
 
@@ -323,17 +349,17 @@ struct AlbumDetailScreen: View {
                     .padding(.top, 16)
             }
             .padding(.bottom, 20)
+            .onHeroCollapse { collapse = $0 }
         }
+        .coordinateSpace(name: "album")
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(group.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Button(app.pinnedAlbumKey == group.id ? "Unpin" : "Pin") {
-                app.pinnedAlbumKey = app.pinnedAlbumKey == group.id ? nil : group.id
+        .overlay(alignment: .top) {
+            StickyPageBar(title: group.title, collapse: collapse) {
+                presentation.wrappedValue.dismiss()
             }
-            .font(Theme.detail(13))
-            .foregroundColor(Theme.accent)
         }
+        .navigationBarHidden(true)
+        .keepsSwipeBack()
         .onAppear(perform: loadHero)
     }
 
@@ -405,6 +431,15 @@ struct AlbumDetailScreen: View {
             ) { player.playAll(group.tracks) }
             RoundIconButton(systemImage: "shuffle", accessibility: "Mix") {
                 player.playAll(group.tracks, shuffled: true)
+            }
+            // Pin lived in the navigation bar until the page grew its own. A record you can
+            // pin from the page you are looking at is the only version of this that makes
+            // sense, so the key moved into the row with the other two.
+            RoundIconButton(
+                systemImage: app.pinnedAlbumKey == group.id ? "pin.fill" : "pin",
+                accessibility: app.pinnedAlbumKey == group.id ? "Unpin" : "Pin"
+            ) {
+                app.pinnedAlbumKey = app.pinnedAlbumKey == group.id ? nil : group.id
             }
         }
     }

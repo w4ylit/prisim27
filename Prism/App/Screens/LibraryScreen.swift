@@ -44,6 +44,7 @@ struct LibraryScreen: View {
                         }
                         .buttonStyle(PressShrinkStyle())
                         .accessibilityLabel("Add music files")
+                        SettingsGear(size: 30)
                     }
                     .padding(.top, 4)
 
@@ -112,6 +113,7 @@ struct LibraryScreen: View {
                 }
                 .padding(.horizontal, Theme.gutter)
                 .padding(.bottom, 12)
+                .reportsScrollDepth(.library)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)

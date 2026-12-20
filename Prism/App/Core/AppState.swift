@@ -29,6 +29,9 @@ final class AppState: ObservableObject {
     /// an overlay, not a screen, so tapping the artist in it cannot push — it asks the
     /// shell, and the shell presents the page.
     @Published var page: PageRequest?
+    /// The little circle at the top of every screen opens this: the quick looks, and the way
+    /// into the numbers. One flag, so four tabs do not each grow their own sheet.
+    @Published var showSettings = false
 
     @Published var glassEnabled: Bool = true {
         didSet {
@@ -86,6 +89,8 @@ final class AppState: ObservableObject {
         playCount += 1
         defaults.set(playCount, forKey: Keys.plays)
 
+        PlayLog.shared.recordPlay(of: track)
+
         recentTrackIDs.removeAll { $0 == track.id }
         recentTrackIDs.insert(track.id, at: 0)
         if recentTrackIDs.count > 20 { recentTrackIDs = Array(recentTrackIDs.prefix(20)) }
@@ -93,10 +98,14 @@ final class AppState: ObservableObject {
     }
 
     /// Called on pause/close with the elapsed time actually listened to.
-    func recordListening(_ seconds: Double) {
+    ///
+    /// The track is passed as well as the time: a total cannot answer "which artist", and the
+    /// log is where the answers live.
+    func recordListening(_ seconds: Double, track: Track? = nil) {
         guard seconds > 1 else { return }
         listeningSeconds += seconds
         defaults.set(listeningSeconds, forKey: Keys.listening)
+        if let track { PlayLog.shared.recordListening(of: track, seconds: seconds) }
     }
 
     func recentlyPlayed(in library: [Track]) -> [Track] {

@@ -23,6 +23,8 @@ struct CollectionScreen: View {
     @State private var header: CollectionHeader?
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
+    @State private var collapse: CGFloat = 0
+    @Environment(\.presentationMode) private var presentation
     @State private var isLoading = false
     @State private var error: String?
 
@@ -34,7 +36,7 @@ struct CollectionScreen: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
-                PageHero(image: hero, tint: accent, height: 300) {
+                StickyHero(image: hero, tint: accent, height: 300, space: "collection") {
                     facts
                 }
 
@@ -49,10 +51,17 @@ struct CollectionScreen: View {
                     .padding(.top, 14)
             }
             .padding(.bottom, 20)
+            .onHeroCollapse { collapse = $0 }
         }
+        .coordinateSpace(name: "collection")
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(header?.title ?? title)
-        .navigationBarTitleDisplayMode(.inline)
+        .overlay(alignment: .top) {
+            StickyPageBar(title: header?.title ?? title, collapse: collapse) {
+                presentation.wrappedValue.dismiss()
+            }
+        }
+        .navigationBarHidden(true)
+        .keepsSwipeBack()
         .onAppear(perform: load)
     }
 
