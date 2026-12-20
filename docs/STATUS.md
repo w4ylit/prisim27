@@ -1649,3 +1649,42 @@ folder rather than finishing for a screen that is gone. `Screens/ExportSheet` is
 three arrangements, a progress readout, and the system share sheet, which already knows how to
 save a folder to Files or AirDrop it. Single files can be exported from a download's context
 menu without going through the sheet.
+
+## Build log 12 — what the owner found on the phone
+
+Seven notes, two root causes.
+
+**The marquee rewound.** It scrolled right, then back — triangle wave, paced like a shuttle.
+`Design/Marquee` draws the line twice with a gap and travels left for ever; the offset wraps at
+exactly `width + gap`, where the second copy stands on the first one's mark, so the wrap cannot
+be seen and the direction never changes. 60 fps, constant speed.
+
+**The second artist opened the first.** One string, one link. `Core/ArtistCredits` splits a
+credit into names and every name is its own button — player line, album page. `&` splits (a duo
+loses, collaborations win); `/` does not (AC/DC).
+
+**An album opened the artist, and a playlist opened its owner.** One bug: a row's target was the
+first endpoint found anywhere in it, and a row carries a second set of links in its subtitle —
+the album's artist, the playlist's owner. Swift's `Dictionary` order is not stable, so the wrong
+one won on some launches. `InnerTube.endpoints(in:)` now reads the row's own
+`navigationEndpoint` first, then its play button, then a walk with the text runs removed; card
+thumbnails follow the same rule, and so does the top-result card the player's links resolve
+through.
+
+**The album view was the last old screen.** `AlbumDetailScreen` is now the artist page's shape:
+`PageHero` with the blurred sleeve into the record's colour, small square, bold name, count and
+running time, every credit a link, keep on the left, play and mix on the right.
+
+**Subscribe said it required credentials, while signed in.** It was right, and the app had
+caused it: the Data API is the wrong server for a web session's SAPISIDHASH cookies. It calls
+`music.youtube.com/youtubei/v1/subscription/{subscribe,unsubscribe}` with the same headers as
+every other call, and the bearer token works there too.
+
+**JioSaavn kept picking the wrong version.** Exact title + exact length from another singer
+scored 0.66 against a 0.62 floor. The artist is a gate now (overlap ≥ 0.34 or refused), as is a
+length that disagrees by more than 40 s; both queries are pooled rather than only asked when the
+first is empty; the winner is logged with its score. A refusal falls back to YouTube Music.
+
+Verified: run 50687552156, `fa77e09`, green. Not verifiable here: whether the InnerTube
+subscribe endpoint accepts the cookie session's SAPISIDHASH — that is the one claim this build
+cannot prove, and the button reports Google's own sentence if it does not.
