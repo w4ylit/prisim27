@@ -33,6 +33,14 @@ private struct PlayerBody: View {
 
     private enum Route { case lyrics, queue }
 
+    /// True while the lyrics page covers the player. Written as a pattern match rather
+    /// than `route == .lyrics` so it reads as a Bool without asking the enum to be
+    /// Equatable, and so the animation key is a plain value.
+    private var immersiveLyrics: Bool {
+        if case .lyrics = route { return true }
+        return false
+    }
+
     @State private var route: Route?
     @State private var sheetDrag: CGFloat = 0
     @State private var scrubFraction: Double?
@@ -83,13 +91,26 @@ private struct PlayerBody: View {
                     // shell already owns the geometry, and a second opinion
                     // inside it fought the transition.
                     VStack(spacing: 0) {
-                        grabBand(height: grabHeight)
-                        cover(track, side: coverSide)
-                        Spacer(minLength: compact ? 10 : 14)
-                        panel(track, compact: compact)
+                        // Lyrics are the one screen where the artwork answers a
+                        // question nobody is asking. It fades rather than vanishes —
+                        // the field behind it is already the record, abstracted — and
+                        // it stops taking touches while invisible, so a tap on empty
+                        // space cannot seek a hidden scrubber.
+                        Group {
+                            grabBand(height: grabHeight)
+                            cover(track, side: coverSide)
+                            Spacer(minLength: compact ? 10 : 14)
+                            panel(track, compact: compact)
+                        }
+                        .opacity(immersiveLyrics ? 0 : 1)
+                        .scaleEffect(immersiveLyrics ? 0.94 : 1)
+                        .allowsHitTesting(!immersiveLyrics)
+
                         Spacer(minLength: 0)
                         footer(compact: compact)
+                            .opacity(immersiveLyrics ? 0.35 : 1)
                     }
+                    .animation(.easeInOut(duration: 0.35), value: immersiveLyrics)
                     .padding(.horizontal, side)
                     .padding(.top, insets.top)
                     .padding(.bottom, max(4, insets.bottom * 0.3))
