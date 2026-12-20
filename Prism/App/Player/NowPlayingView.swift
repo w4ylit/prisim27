@@ -312,37 +312,41 @@ private struct PlayerBody: View {
 
     // MARK: - Pages
 
-    /// One line of the panel, as a link when the library can answer it.
+    /// One line of the panel, as a link to its page.
+    ///
+    /// The artist and the album are links whether or not this device owns them: a catalogue
+    /// track's artist is still an artist with a page, and a local file's artist is a name
+    /// that YouTube Music can be asked about. The library's own page is handed along as the
+    /// fallback for when the catalogue has nothing.
     private func pageLink(
         _ text: String,
         size: CGFloat,
         tone: Color,
-        request: PageRequest?
+        action: @escaping () -> Void
     ) -> some View {
-        Button {
-            if let request { app.page = request }
-        } label: {
+        Button(action: action) {
             Text(text)
                 .font(.system(size: size, weight: .bold))
                 .foregroundColor(tone)
-                .underline(request != nil)
+                .underline()
         }
         .buttonStyle(.plain)
-        .disabled(request == nil)
     }
 
-    private func artistPage(for track: Track) -> PageRequest? {
-        guard let group = library.artists.first(where: { $0.id == track.artistKey }) else {
-            return nil
-        }
-        return PageRequest(title: group.title, group: group)
+    private func openArtist(_ track: Track) {
+        app.page = PageRequest(
+            title: track.artistKey,
+            group: library.artists.first { $0.id == track.artistKey },
+            lookup: .artist(track.artistKey)
+        )
     }
 
-    private func albumPage(for track: Track) -> PageRequest? {
-        guard let group = library.albums.first(where: { $0.id == track.albumKey }) else {
-            return nil
-        }
-        return PageRequest(title: group.title, group: group)
+    private func openAlbum(_ track: Track) {
+        app.page = PageRequest(
+            title: track.albumKey,
+            group: library.albums.first { $0.id == track.albumKey },
+            lookup: .album(artist: track.artistKey, album: track.albumKey)
+        )
     }
 
     // MARK: - Panel
@@ -358,15 +362,11 @@ private struct PlayerBody: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                 HStack(spacing: 5) {
-                    // Underlined only when there is a page behind it, and only the record
-                    // you own has one: a catalogue track's artist is a string, not a group
-                    // in the library, and pretending otherwise would open an empty page.
                     pageLink(
                         track.artistKey,
                         size: compact ? 12.5 : 15,
-                        tone: ink.secondary,
-                        request: artistPage(for: track)
-                    )
+                        tone: ink.secondary
+                    ) { openArtist(track) }
                     if !track.album.isEmpty {
                         Text("—")
                             .font(.system(size: compact ? 12.5 : 15, weight: .bold))
@@ -374,9 +374,8 @@ private struct PlayerBody: View {
                         pageLink(
                             track.album,
                             size: compact ? 12.5 : 15,
-                            tone: ink.tertiary,
-                            request: albumPage(for: track)
-                        )
+                            tone: ink.tertiary
+                        ) { openAlbum(track) }
                     }
                 }
                 .lineLimit(1)

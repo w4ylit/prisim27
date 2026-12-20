@@ -10,6 +10,28 @@ struct RemoteTrack: Identifiable, Hashable {
     let artworkURL: URL?
 }
 
+/// What a catalogue search row is. Songs play; the rest open a page. Before this existed
+/// every row was assumed to be a song, which is why the Albums and Artists scopes could not
+/// work even as filters — there was nothing to hold an album in.
+enum RemoteKind: String, Hashable {
+    case song, album, artist, playlist, unknown
+}
+
+/// One row of a catalogue search.
+struct RemoteSearchItem: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let artworkURL: URL?
+    let kind: RemoteKind
+    /// Set for songs: the whole row, artist and duration included, ready for the player.
+    let track: RemoteTrack?
+    /// Set for everything that opens a page.
+    let browseID: String?
+
+    var isPlayable: Bool { track != nil }
+}
+
 /// The smallest useful InnerTube client: anonymous WEB_REMIX, search only.
 ///
 /// No credentials, no account, no sign-in — which is also why it cannot touch
@@ -57,9 +79,32 @@ enum InnerTube {
     /// without the video noise that makes a music search feel wrong.
     static let songsFilter = "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"
 
+    /// `params` per scope: the same base64 protobufs the web client sends. An empty
+    /// `params` is the unfiltered answer, which is what "All" is.
+    static let albumFilter = "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"
+    static let artistFilter = "EgWKAQIgAWoKEAkQBBANEAUQBA%3D%3D"
+
+    /// Songs only. Kept as its own entry point because it is the one call the playback
+    /// path uses.
     static func search(_ query: String, limit: Int = 30) async throws -> [RemoteTrack] {
+        let json = try await searchJSON(query, filter: songsFilter)
+        return Array(parseTrackRenders(in: json).prefix(limit))
+    }
+
+    /// A search as rows of mixed kinds: songs that play, albums and artists that open a
+    /// page. The scopes in the Search screen are this, with a filter.
+    static func searchItems(
+        _ query: String,
+        filter: String?,
+        limit: Int = 40
+    ) async throws -> [RemoteSearchItem] {
+        let json = try await searchJSON(query, filter: filter)
+        return parseSearchItems(in: json, limit: limit)
+    }
+
+    private static func searchJSON(_ query: String, filter: String?) async throws -> [String: Any] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
+        guard !trimmed.isEmpty else { return [:] }
 
         var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/search?key=\(apiKey)")!)
         request.httpMethod = "POST"
@@ -70,7 +115,7 @@ enum InnerTube {
             request.setValue(value, forHTTPHeaderField: field)
         }
 
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "context": [
                 "client": [
                     "clientName": "WEB_REMIX",
@@ -80,8 +125,8 @@ enum InnerTube {
                 ],
             ],
             "query": trimmed,
-            "params": songsFilter,
         ]
+        if let filter { body["params"] = filter }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -91,7 +136,113 @@ enum InnerTube {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw InnerTubeError.malformed
         }
-        return Array(parseTrackRenders(in: json).prefix(limit))
+        return json
+    }
+
+    // MARK: - Search rows
+
+    /// Both shapes in the order they appear: `musicTwoRowItemRenderer` for albums, artists
+    /// and playlists, `musicResponsiveListItemRenderer` for songs. De-duplicated by id,
+    /// because the same album can appear in a shelf and in the top result card.
+    static func parseSearchItems(in json: [String: Any], limit: Int = 40) -> [RemoteSearchItem] {
+        var found: [RemoteSearchItem] = []
+        collectSearchItems(in: json, into: &found)
+
+        var seen = Set<String>()
+        var unique: [RemoteSearchItem] = []
+        for item in found where seen.insert(item.id).inserted {
+            unique.append(item)
+            if unique.count >= limit { break }
+        }
+        return unique
+    }
+
+    private static func collectSearchItems(in node: Any, into found: inout [RemoteSearchItem]) {
+        if let dictionary = node as? [String: Any] {
+            if let render = dictionary["musicResponsiveListItemRenderer"] as? [String: Any] {
+                if let item = searchItem(fromList: render) { found.append(item) }
+            } else if let render = dictionary["musicTwoRowItemRenderer"] as? [String: Any] {
+                if let item = searchItem(fromCard: render) { found.append(item) }
+            }
+            for value in dictionary.values { collectSearchItems(in: value, into: &found) }
+        } else if let array = node as? [Any] {
+            for value in array { collectSearchItems(in: value, into: &found) }
+        }
+    }
+
+    private static func searchItem(fromList render: [String: Any]) -> RemoteSearchItem? {
+        guard let track = track(from: render) else { return nil }
+        return RemoteSearchItem(
+            id: track.id,
+            title: track.title,
+            subtitle: [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · "),
+            artworkURL: track.artworkURL,
+            kind: .song,
+            track: track,
+            browseID: nil
+        )
+    }
+
+    private static func searchItem(fromCard render: [String: Any]) -> RemoteSearchItem? {
+        guard let title = text(of: render["title"]), !title.isEmpty else { return nil }
+
+        var subtitle = ""
+        if let runs = (render["subtitle"] as? [String: Any])?["runs"] as? [[String: Any]] {
+            subtitle = runs
+                .compactMap { $0["text"] as? String }
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty && $0 != "•" && $0 != "·" }
+                .joined(separator: " · ")
+        }
+
+        var videoID: String?
+        var browseID: String?
+        var pageType = ""
+        walkEndpoints(render) { endpoint in
+            if videoID == nil, let id = endpoint["videoId"] as? String, !id.isEmpty { videoID = id }
+            if browseID == nil, let id = endpoint["browseId"] as? String, !id.isEmpty { browseID = id }
+            if pageType.isEmpty,
+               let configs = endpoint["browseEndpointContextSupportedConfigs"] as? [String: Any],
+               let music = configs["browseEndpointContextMusicConfig"] as? [String: Any],
+               let type = music["pageType"] as? String {
+                pageType = type
+            }
+        }
+        guard let id = browseID ?? videoID else { return nil }
+
+        return RemoteSearchItem(
+            id: id,
+            title: title,
+            subtitle: subtitle,
+            artworkURL: largestThumbnail(in: render),
+            kind: kind(pageType: pageType, browseID: browseID, videoID: videoID),
+            track: nil,
+            browseID: browseID
+        )
+    }
+
+    /// The page type YouTube Music states, and the id as the second opinion. Albums are
+    /// `MPRE…`, channels `UC…`, playlists `VL…` — the same prefixes the router uses.
+    private static func kind(pageType: String, browseID: String?, videoID: String?) -> RemoteKind {
+        if pageType.contains("ALBUM") { return .album }
+        if pageType.contains("ARTIST") { return .artist }
+        if pageType.contains("PLAYLIST") { return .playlist }
+        if pageType.contains("SONG") || pageType.contains("VIDEO") { return .song }
+        guard let browseID else { return videoID == nil ? .unknown : .song }
+        if browseID.hasPrefix("UC") { return .artist }
+        if browseID.hasPrefix("MPRE") { return .album }
+        if browseID.hasPrefix("VL") { return .playlist }
+        return .unknown
+    }
+
+    private static func walkEndpoints(_ node: Any, visit: ([String: Any]) -> Void) {
+        if let dictionary = node as? [String: Any] {
+            if let watch = dictionary["watchEndpoint"] as? [String: Any] { visit(watch) }
+            if let browse = dictionary["browseEndpoint"] as? [String: Any] { visit(browse) }
+            for value in dictionary.values { walkEndpoints(value, visit: visit) }
+        } else if let array = node as? [Any] {
+            for value in array { walkEndpoints(value, visit: visit) }
+        }
     }
 
     // MARK: - Parsing (pure, and tested)
@@ -329,7 +480,7 @@ enum InnerTube {
         return url.replacingCharacters(in: range, with: "=w1200-h1200-l99-k-nd")
     }
 
-    private static func largestThumbnail(in render: [String: Any]) -> URL? {
+    static func largestThumbnail(in render: [String: Any]) -> URL? {
         var best: (width: Int, url: String)?
         func walk(_ node: Any) {
             if let dictionary = node as? [String: Any] {

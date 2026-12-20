@@ -40,6 +40,66 @@ struct CollectionHeader: Hashable {
     let artworkURL: URL?
 }
 
+/// The header's two lines, as facts. YouTube Music writes them as runs separated by dots —
+/// "Album • Radiohead • 2016" and "12 songs • 51 minutes" — and a page needs the parts, not
+/// the sentence: the artist above the title, the year beside the count.
+extension CollectionHeader {
+    private var parts: [String] {
+        subtitle.components(separatedBy: "•")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    private var detailParts: [String] {
+        detail.components(separatedBy: "•")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    private static let albumKinds = ["album", "single", "ep", "mixtape"]
+
+    /// "Album", "Single", "EP", "Playlist" — YouTube Music states it first.
+    var kindLabel: String {
+        guard let first = parts.first else { return "" }
+        let lower = first.lowercased()
+        if CollectionHeader.albumKinds.contains(lower) { return first.capitalized }
+        if lower == "playlist" { return first.capitalized }
+        return ""
+    }
+
+    /// True for the shapes that get the album treatment: a small square cover, an artist's
+    /// name, a year.
+    var isAlbum: Bool {
+        CollectionHeader.albumKinds.contains(kindLabel.lowercased())
+    }
+
+    /// The artist, which is whatever sits between the kind and the year.
+    var artistName: String {
+        guard isAlbum else { return "" }
+        return parts.first {
+            $0.range(of: #"^\d{4}$"#, options: .regularExpression) == nil
+                && !CollectionHeader.albumKinds.contains($0.lowercased())
+        } ?? ""
+    }
+
+    var year: String {
+        parts.first { $0.range(of: #"^\d{4}$"#, options: .regularExpression) != nil } ?? ""
+    }
+
+    /// "12 songs" — the count, not the running time: the running time of an album is a fact
+    /// about the phone's clock, the count is a fact about the record.
+    var songCount: String {
+        detailParts.first { $0.lowercased().contains("song") }
+            ?? detailParts.first { $0.lowercased().contains("item") }
+            ?? ""
+    }
+
+    /// "2016 · 12 songs", or whichever half exists.
+    var yearAndCount: String {
+        [year, songCount].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
 /// A browsed page: its header, when the response has one, and the tracks.
 ///
 /// The header used to be thrown away, which is why every album page was a bare list of

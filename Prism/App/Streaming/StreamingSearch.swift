@@ -5,6 +5,11 @@ import SwiftUI
 /// One request per pause in typing, cancelled the moment the query moves on, so
 /// a slow answer can never overwrite a newer one. Local results stay instant —
 /// this only fills the section underneath them.
+///
+/// The scope is part of the query now. Changing between All, Songs, Albums and Artists
+/// used to re-filter a list that had already been narrowed to songs, which is why the
+/// other three tabs were empty; the scope is sent to YouTube Music as a search filter, so
+/// each one answers with what it was asked for.
 @MainActor
 final class StreamingSearch: ObservableObject {
     enum State: Equatable {
@@ -15,24 +20,27 @@ final class StreamingSearch: ObservableObject {
     }
 
     @Published private(set) var state: State = .idle
-    @Published private(set) var results: [RemoteTrack] = []
+    @Published private(set) var results: [RemoteSearchItem] = []
     /// The card YouTube Music puts above everything else: the one thing it considers the
     /// answer to the query, which is usually the artist or the album and not a song.
     /// Asked for separately because the song search is filtered to songs, and the card
-    /// does not survive that filter.
+    /// does not survive that filter. Only shown in "All".
     @Published private(set) var top: YouTubeTopResult?
 
     private var task: Task<Void, Never>?
-    private var lastQuery = ""
+    /// Query, filter and whether the card was wanted, as one key: a scope change has to
+    /// look like a different search, or the debounce swallows it.
+    private var lastKey = ""
 
     /// Short queries are not worth a round trip; two characters is where
     /// YouTube Music itself starts returning anything useful.
     static let minimumLength = 2
 
-    func update(query: String) {
+    func update(query: String, filter: String? = nil, kind: RemoteKind? = nil, wantsTop: Bool = true) {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed != lastQuery else { return }
-        lastQuery = trimmed
+        let key = trimmed + "|" + (filter ?? "-") + "|" + (wantsTop ? "card" : "list")
+        guard key != lastKey else { return }
+        lastKey = key
         task?.cancel()
 
         guard trimmed.count >= Self.minimumLength else {
@@ -47,23 +55,27 @@ final class StreamingSearch: ObservableObject {
             // Debounce: the network is only touched once typing pauses.
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
+            // The card is asked for while the list is being fetched, not after it: it is a
+            // second request by necessity, and waiting for one answer before starting the
+            // other would feel like two searches.
+            let cardTask = wantsTop
+                ? Task { try? await YouTubeTop.result(for: trimmed) }
+                : nil
             do {
                 // The catalogue is YouTube Music: that is what the owner wants
                 // to browse. Playback is a separate step — see SourceMatcher.
-                //
-                // The card is asked for at the same time, not after: it is a second
-                // request by necessity, and a search that waited for one answer before
-                // starting the other would feel like two.
-                async let songs = InnerTube.search(trimmed)
-                async let card = YouTubeTop.result(for: trimmed)
-                let found = try await songs
-                // A card that fails is not a search that failed: the list is the answer,
-                // the card is the better answer, and it is allowed to be missing.
-                var topResult: YouTubeTopResult?
-                do { topResult = try await card } catch { topResult = nil }
+                var items = try await InnerTube.searchItems(trimmed, filter: filter)
+                // An empty filtered answer is more likely a filter YouTube Music has
+                // stopped honouring than a query with no matches, so it is asked again
+                // unfiltered and narrowed here instead.
+                if items.isEmpty, filter != nil {
+                    let unfiltered = try await InnerTube.searchItems(trimmed, filter: nil)
+                    items = kind.map { wanted in unfiltered.filter { $0.kind == wanted } } ?? unfiltered
+                }
+                let card = await cardTask?.value ?? nil
                 guard !Task.isCancelled else { return }
-                self?.results = found
-                self?.top = topResult
+                self?.results = items
+                self?.top = card
                 self?.state = .loaded
             } catch {
                 guard !Task.isCancelled else { return }
@@ -77,7 +89,7 @@ final class StreamingSearch: ObservableObject {
     func clear() {
         task?.cancel()
         task = nil
-        lastQuery = ""
+        lastKey = ""
         results = []
         top = nil
         state = .idle

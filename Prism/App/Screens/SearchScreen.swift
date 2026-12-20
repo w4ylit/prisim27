@@ -152,9 +152,10 @@ struct SearchScreen: View {
             .padding(.top, 4)
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)
-            .onChange(of: query) { value in
-                streaming.update(query: value)
-            }
+            .onChange(of: query) { _ in refreshSearch() }
+            // Changing the scope is a different search, not a different filter over the
+            // songs list: it is sent to YouTube Music, and the list is asked for again.
+            .onChange(of: scope) { _ in refreshSearch() }
         }
         .navigationViewStyle(.stack)
     }
@@ -175,19 +176,12 @@ struct SearchScreen: View {
             if !streaming.results.isEmpty {
                 HStack(spacing: 6) {
                     SectionLabel(text: "YouTube Music")
-                    Text(Fmt.count(streaming.results.count, "track"))
+                    Text(Fmt.count(streaming.results.count, "result"))
                         .font(Theme.micro(9))
                         .foregroundColor(Theme.textTertiary)
                 }
-                ForEach(streaming.results) { remote in
-                    Button {
-                        play(remote)
-                    } label: {
-                        RemoteTrackRow(track: remote, isBusy: cache.isBusy(remote.id))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(cache.isBusy(remote.id))
-                    .opacity(cache.isBusy(remote.id) ? 0.6 : 1)
+                ForEach(streaming.results) { item in
+                    remoteRow(item)
                 }
                 if let error = cache.lastError {
                     Text(error)
@@ -209,6 +203,82 @@ struct SearchScreen: View {
                 .padding(.top, 10)
             }
         }
+    }
+
+    // MARK: - Catalogue rows
+
+    /// A song plays; an album, artist or playlist opens. Same row, two behaviours, decided
+    /// by what YouTube Music said the thing was.
+    @ViewBuilder
+    private func remoteRow(_ item: RemoteSearchItem) -> some View {
+        if let track = item.track {
+            Button {
+                play(track)
+            } label: {
+                RemoteTrackRow(track: track, isBusy: cache.isBusy(track.id))
+            }
+            .buttonStyle(.plain)
+            .disabled(cache.isBusy(track.id))
+            .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+        } else if let browseID = item.browseID {
+            NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) {
+                catalogueRow(item)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func catalogueRow(_ item: RemoteSearchItem) -> some View {
+        HStack(spacing: 12) {
+            RemoteArtwork(url: item.artworkURL, size: 44, radius: item.kind == .artist ? 22 : 8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(Theme.title(15))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(item.subtitle.isEmpty ? item.kind.rawValue.capitalized : item.subtitle)
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.textTertiary)
+        }
+        .padding(.vertical, 5)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - What the scope asks for
+
+    private var remoteFilter: String? {
+        switch scope {
+        case .all: return nil
+        case .songs: return InnerTube.songsFilter
+        case .albums: return InnerTube.albumFilter
+        case .artists: return InnerTube.artistFilter
+        }
+    }
+
+    private var remoteKind: RemoteKind? {
+        switch scope {
+        case .all: return nil
+        case .songs: return .song
+        case .albums: return .album
+        case .artists: return .artist
+        }
+    }
+
+    private func refreshSearch() {
+        streaming.update(
+            query: query,
+            filter: remoteFilter,
+            kind: remoteKind,
+            // The card is the answer to "All". In a scope it would be the one thing that
+            // is not what was asked for.
+            wantsTop: scope == .all
+        )
     }
 
     /// The player opens on the tap, not on the first sound. Resolving a remote

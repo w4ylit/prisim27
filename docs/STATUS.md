@@ -1559,3 +1559,34 @@ veil back off.
 
 **Not verified:** nothing here has been built or seen. The thresholds, the header shapes
 and the `UC` prefix are the parts most likely to be wrong.
+
+## Build log 9 — the pages get their own look, and search gets its scopes
+
+**Reachable from the player.** The artist and album lines are links whether or not the
+record is owned. A track's artist and album are text, so `PageLookup` asks YouTube Music the
+question a person would have typed (top result first, then a filtered search), remembers the
+answer for the session, and never remembers a miss — a network that was down must not kill
+the link. The library's own page is carried along as the fallback, so a lookup that finds
+nothing still opens something.
+
+**Search scopes refetch.** `InnerTube` now has `searchJSON` (filter as a parameter),
+`albumFilter` / `artistFilter`, and a `RemoteSearchItem` model for mixed rows: songs play,
+albums/artists/playlists open a page. `StreamingSearch` keys its debounce on query *and*
+scope, so changing scope is a new search. If a filter comes back empty it is retried
+unfiltered and narrowed client-side — a filter YouTube Music stops honouring should not
+empty a tab.
+
+**The look.**
+- `PageHero` + `RoundIconButton` + `SubscribeButton` in `Screens/PageChrome.swift`.
+  Artist: photograph, gradient to black, name over it, then subscribe on the left and
+  play/mix on the right. Album: the cover blurred, gradient to the album's accent, a small
+  sharp square of the same cover, the name, "2016 · 12 songs", the artist in bold.
+- `PageAccent` picks the page's colour out of the cover's own clusters (most saturated,
+  luminance above 0.16) and falls back to the app's accent; `isReadable` keeps a dark
+  accent from carrying a dark glyph.
+- `CollectionHeader` gained `artistName` / `year` / `songCount` / `yearAndCount`, split out
+  of the "Album • Artist • 2016" runs.
+
+**Not verified:** the two new filter params, the subscribe endpoint and its error body, and
+whether a name lookup lands on the right artist. All three are guesses the next run has to
+answer.

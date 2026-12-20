@@ -13,14 +13,33 @@ enum RemoteLink {
     }
 }
 
-/// One page, as asked for. Either a group already in the library — an artist or an album —
-/// or a catalogue page behind a browse id.
+/// One page, as asked for.
+///
+/// Either a group already in the library, a catalogue page behind a browse id, or a name
+/// that has to become an id first — which is what the player has: a track's artist and album
+/// are text, and a local file has no ids at all.
 struct PageRequest: Identifiable, Hashable {
+    enum Lookup: Hashable {
+        case artist(String)
+        case album(artist: String, album: String)
+    }
+
     let title: String
     var group: TrackGroup?
     var browseID: String?
+    var lookup: Lookup?
 
-    var id: String { browseID ?? group?.id ?? title }
+    var id: String {
+        if let browseID { return browseID }
+        if let lookup {
+            switch lookup {
+            case .artist(let name): return "artist:" + name
+            case .album(let artist, let album): return "album:" + artist + ":" + album
+            }
+        }
+        if let group { return group.id }
+        return title
+    }
 }
 
 /// A link to a catalogue page, picking the screen the id needs.
@@ -37,12 +56,83 @@ struct RemoteDestination: View {
     }
 }
 
+/// A page that has to be found before it can be shown.
+///
+/// The name is sent to YouTube Music the way a person would have typed it, and the answer is
+/// remembered. When nothing comes back and the library knows the artist or the album anyway,
+/// the library's own page is shown instead — a link that opens something is worth more than
+/// a link that opens "not found".
+struct LookupScreen: View {
+    let request: PageRequest
+
+    @State private var browseID: String?
+    @State private var isLoading = true
+    @State private var message: String?
+
+    var body: some View {
+        Group {
+            if let browseID {
+                RemoteDestination(title: request.title, browseID: browseID)
+            } else if isLoading {
+                // Loading comes before the group fallback: otherwise a page that owns the
+                // album would show it for the half-second before the catalogue answers,
+                // and then replace it with a different page.
+                VStack(spacing: 10) {
+                    ProgressView()
+                    Text("Finding this page…")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textTertiary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.background.ignoresSafeArea())
+            } else if let group = request.group {
+                AlbumDetailScreen(group: group)
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: "questionmark.circle")
+                        .font(.system(size: 22, weight: .regular))
+                        .foregroundColor(Theme.textTertiary)
+                    Text(message ?? "No page found for this.")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 28)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.background.ignoresSafeArea())
+            }
+        }
+        .onAppear(perform: resolve)
+    }
+
+    private func resolve() {
+        guard let lookup = request.lookup, browseID == nil else { return }
+        isLoading = true
+        message = nil
+        Task {
+            var found: String?
+            switch lookup {
+            case .artist(let name):
+                found = await PageLookup.artistID(named: name)
+            case .album(let artist, let album):
+                found = await PageLookup.albumID(artist: artist, album: album)
+            }
+            if found == nil, request.group == nil {
+                message = "YouTube Music had no page for this one."
+            }
+            browseID = found
+            isLoading = false
+        }
+    }
+}
+
 /// A page opened from somewhere with no stack of its own: the player.
 ///
 /// The player is not a screen — it is an overlay mounted outside every tab, so it has
 /// nowhere to push. It asks the shell instead, and the shell presents this. The sheet keeps
-/// a navigation stack of its own, so a page inside it can still open another page, which
-/// is what makes the artist page's album tiles work when they arrive.
+/// a navigation stack of its own, so a page inside it can still open another page, which is
+/// what makes an album tile on an artist page work.
 struct PageSheet: View {
     let request: PageRequest
     @EnvironmentObject private var app: AppState
@@ -52,6 +142,8 @@ struct PageSheet: View {
             Group {
                 if let browseID = request.browseID {
                     RemoteDestination(title: request.title, browseID: browseID)
+                } else if request.lookup != nil {
+                    LookupScreen(request: request)
                 } else if let group = request.group {
                     AlbumDetailScreen(group: group)
                 } else {
