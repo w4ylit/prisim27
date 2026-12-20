@@ -21,9 +21,17 @@ struct ColorField: View {
                 ZStack {
                     ForEach(Array(blobs(for: w, h: h).enumerated()), id: \.offset) { index, blob in
                         Circle()
-                            .fill(blob.color)
+                            // A radial falloff, not a blur filter. Four full-width
+                            // circles blurred at ~150pt every frame is the same cost
+                            // that was deliberately removed from the backdrop; a
+                            // gradient is the same picture for nothing.
+                            .fill(RadialGradient(
+                                colors: [blob.color, blob.color.opacity(0)],
+                                center: .center,
+                                startRadius: blob.size * 0.10,
+                                endRadius: blob.size * 0.50
+                            ))
                             .frame(width: blob.size, height: blob.size)
-                            .blur(radius: blob.size * 0.35)
                             .offset(
                                 x: blob.x + CGFloat(cos(t * blob.speed + Double(index) * 1.3)) * blob.travel,
                                 y: blob.y + CGFloat(sin(t * blob.speed * 0.8 + Double(index))) * blob.travel
@@ -32,7 +40,6 @@ struct ColorField: View {
                     }
                 }
                 .frame(width: w, height: h)
-                .compositingGroup()
             }
             .ignoresSafeArea()
         }
