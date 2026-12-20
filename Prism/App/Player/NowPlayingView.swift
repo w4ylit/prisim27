@@ -736,16 +736,19 @@ private struct PlayerBody: View {
 /// to one, belong to iOS. Wrapping it is the difference between a button that
 /// works everywhere and a menu that pretends to.
 struct AudioRouteButton: UIViewRepresentable {
+    /// A `UIViewRepresentable` cannot read the ink environment cheaply from
+    /// `makeUIView`, and a route glyph does not need to invert: it sits on the panel,
+    /// which already follows the ink, so the app's own secondary tone is correct here.
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
-        view.tintColor = UIColor(ink.secondary)
+        view.tintColor = UIColor(Theme.textSecondary)
         view.activeTintColor = UIColor(Theme.accent)
         view.prioritizesVideoDevices = false
         return view
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
-        uiView.tintColor = UIColor(ink.secondary)
+        uiView.tintColor = UIColor(Theme.textSecondary)
         uiView.activeTintColor = UIColor(Theme.accent)
     }
 }
