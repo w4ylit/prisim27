@@ -24,3 +24,6 @@ xcuserdata/
 # Python bytecode from the repo tools
 __pycache__/
 *.pyc
+
+# YouTube Music captures (tools/capture_ytmusic.py): shared by hand, not committed
+captures/
