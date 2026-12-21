@@ -1862,3 +1862,32 @@ Codemagic, on the owner's side, after the push. The workflow now does what `code
 Prism workflow does: `xcodegen generate` inside `Prism/`, `xcodebuild build -project
 Prism/Prism.xcodeproj -scheme Prism`, package `Prism.ipa`, tests advisory at the end. From here a
 red run means the app does not compile, which is the only thing a push needs to tell us.
+
+## Build log 18 — one sticky header, as a modifier
+
+The owner sent a `ViewModifier` + zero-height tracker and asked for it to be integrated rather
+than pasted. Taken, because it fixes a real structural problem: the hand-off used to live in
+each page — a `@State collapse`, an `.onHeroCollapse`, and a bar in an overlay — so "does this
+page have a back button" was a question of whether the author remembered three lines. It is now
+one modifier and one tracker.
+
+What was kept from the owner's version: the tracker as the first item inside the scroll content,
+the offset read through a `PreferenceKey`, a single pinned bar drawn over the page, the chevron
+in a translucent black circle whose fill fades as the material arrives, the name rising a few
+points as it settles in, and the fade expressed as two numbers the page chooses.
+
+What was adapted, and why:
+
+- **No key-window lookup and no `ignoresSafeArea`.** The bar is drawn inside the page's safe
+  area, which is where the app's pages already sit; reaching into `UIApplication.shared` for the
+  notch height would disagree with what the scroll view under it is doing.
+- **The ramp matches the hero.** The suggested values (180/250, 240/310, 200/270) would have left
+  a gap on every page, because `StickyHero` fades its own facts between `height - 140` and
+  `height - 75` points. The pages pass those same two numbers, so the name and the bar hand over
+  on one curve: 240 → 305 on an artist's 380-point photograph, 160 → 225 on a record's 300.
+- **Two overloads, not one defaulted `@ViewBuilder`.** A generic parameter cannot be inferred
+  from a default argument, so the no-trailing form is a plain function.
+- **The name stays 16 points bold**, the rule from two batches ago, rather than `.headline`.
+- **`StickyPageBar` and `onHeroCollapse` are gone.** `StickyHero` is now only a picture: pinned,
+  stretchy, with the reference gradient and its own fade. All the `presentationMode`s that the
+  pages no longer need went with it.

@@ -24,8 +24,6 @@ struct CollectionScreen: View {
     @State private var header: CollectionHeader?
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
-    @State private var collapse: CGFloat = 0
-    @Environment(\.presentationMode) private var presentation
     @State private var isLoading = false
     @State private var error: String?
     /// The album key's two halves: the work while it happens, and the fact once it is done.
@@ -40,6 +38,8 @@ struct CollectionScreen: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
+                StickyScrollTracker(space: "collection")
+
                 StickyHero(image: hero, tint: accent, height: 300, space: "collection") {
                     facts
                 }
@@ -54,16 +54,18 @@ struct CollectionScreen: View {
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 14)
             }
-            .onHeroCollapse { collapse = $0 }
         }
         .bottomContentInset()
-        .coordinateSpace(name: "collection")
         .background(Theme.background.ignoresSafeArea())
-        .overlay(alignment: .top) {
-            StickyPageBar(title: header?.title ?? title, collapse: collapse) {
-                presentation.wrappedValue.dismiss()
-            }
-        }
+        // The hero is 300 points tall, so its facts go between 160 and 225 — and the bar has
+        // the same two numbers, which is what keeps the hand-off seamless.
+        .prismStickyHeader(
+            title: header?.title ?? title,
+            subtitle: header?.artistName,
+            space: "collection",
+            fadeStart: 160,
+            fadeEnd: 225
+        )
         .navigationBarHidden(true)
         .keepsSwipeBack()
         .onAppear(perform: load)

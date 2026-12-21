@@ -123,21 +123,6 @@ struct StickyTabBar: View {
 
 // MARK: - The hero that collapses
 
-private struct HeroCollapseKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-/// A picture at the top of a page that stays with the page, and the fraction of it that has
-/// scrolled away.
-///
-/// The picture is pinned: the page travels under it, so a page feels like it has a photograph
-/// rather than a banner, and the gradient over it is the one from the reference — five stops
-/// whose opacities are already dark at rest, so the name is legible on any cover. The collapse
-/// is published as a preference rather than through a binding because it is computed during
-/// layout, and writing state during layout is how a view ends up redrawing itself forever.
 struct StickyHero<Content: View>: View {
     let image: UIImage?
     /// What the gradient lands on before the page's background.
@@ -216,85 +201,8 @@ struct StickyHero<Content: View>: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height + stretch)
             .offset(y: minY > 0 ? -minY : 0)
-            .preference(key: HeroCollapseKey.self, value: progress)
         }
         .frame(height: height)
-    }
-}
-
-extension View {
-    /// Reads the hero's collapse: 0 at rest, 1 once the facts have gone.
-    func onHeroCollapse(_ action: @escaping (CGFloat) -> Void) -> some View {
-        onPreferenceChange(HeroCollapseKey.self) { action($0) }
-    }
-}
-
-/// The bar a page wears once its hero has gone: back on the left, the name after it, the
-/// material behind all three fading in with the scroll.
-///
-/// Two things here are the owner's, and both were wrong before. The **back button is always
-/// there** — at the top of the page it is a white chevron in a translucent black circle over the
-/// photograph, and it does not wait for the bar to arrive, because a page you cannot leave at the
-/// top is a page with no back button. And the name is **the same size and weight as the chevron
-/// reads**, 16 points bold, so the bar is one line of text rather than a glyph above a label.
-struct StickyPageBar: View {
-    let title: String
-    /// The hero's own progress, 0 at rest. No second ramp: the hero already decided when the
-    /// name leaves, and this follows it.
-    let collapse: CGFloat
-    var onBack: () -> Void
-
-    private var shown: CGFloat {
-        min(1, max(0, collapse))
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(shown > 0.6 ? Theme.textPrimary : .white)
-                        .frame(width: 34, height: 34)
-                        .background(
-                            Circle()
-                                .fill(Color.black.opacity(0.34 * (1 - shown)))
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressShrinkStyle())
-                .accessibilityLabel("Back")
-
-                Text(title)
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(1)
-                    .opacity(Double(shown))
-                    // A few points of rise as it arrives, which is the reference's own
-                    // gesture: the name settles into the bar instead of appearing in it.
-                    .offset(y: (1 - shown) * 6)
-
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Theme.gutter)
-            .frame(height: 48)
-
-            Rectangle()
-                .fill(Theme.edge)
-                .frame(height: 1)
-                .opacity(Double(shown))
-        }
-        .background(
-            ZStack {
-                if Glass.enabled {
-                    GlassSurface(radius: 0, tint: Theme.background, strength: 0.55)
-                } else {
-                    Theme.background.opacity(0.96)
-                }
-            }
-            .opacity(Double(shown))
-        )
-        .animation(.easeOut(duration: 0.12), value: shown)
     }
 }
 

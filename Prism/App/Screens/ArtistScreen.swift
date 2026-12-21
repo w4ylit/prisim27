@@ -23,12 +23,10 @@ struct ArtistScreen: View {
     @EnvironmentObject private var player: LocalPlayer
     @EnvironmentObject private var library: LocalLibrary
     @StateObject private var cache = StreamCache.shared
-    @Environment(\.presentationMode) private var presentation
 
     @State private var page: RemoteArtist?
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
-    @State private var collapse: CGFloat = 0
     @State private var isLoading = false
     @State private var error: String?
     @State private var showingAllSongs = false
@@ -61,6 +59,8 @@ struct ArtistScreen: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
+                StickyScrollTracker(space: "artist")
+
                 StickyHero(image: hero, tint: Theme.background, height: 380, space: "artist") {
                     VStack(alignment: .leading, spacing: 4) {
                         Marquee(resetID: name) {
@@ -98,16 +98,19 @@ struct ArtistScreen: View {
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 18)
             }
-            .onHeroCollapse { collapse = $0 }
         }
         .bottomContentInset()
-        .coordinateSpace(name: "artist")
         .background(Theme.background.ignoresSafeArea())
-        .overlay(alignment: .top) {
-            StickyPageBar(title: name, collapse: collapse) {
-                presentation.wrappedValue.dismiss()
-            }
-        }
+        // The two numbers are the hero's own: it starts fading its facts at 240 and has gone by
+        // 305, and the bar fades in on exactly those, so the name is one thing moving rather
+        // than two things cross-fading.
+        .prismStickyHeader(
+            title: name,
+            subtitle: page?.subtitle,
+            space: "artist",
+            fadeStart: 240,
+            fadeEnd: 305
+        )
         .navigationBarHidden(true)
         .keepsSwipeBack()
         .sheet(isPresented: $showingAllSongs) {

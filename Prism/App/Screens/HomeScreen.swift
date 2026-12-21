@@ -311,9 +311,6 @@ struct AlbumDetailScreen: View {
 
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
-    @State private var collapse: CGFloat = 0
-    @Environment(\.presentationMode) private var presentation
-
     /// The record's colour, or white when that colour is too dark to carry a dark glyph.
     private var keyTint: Color {
         PageAccent.isReadable(accent) ? accent : .white
@@ -332,6 +329,8 @@ struct AlbumDetailScreen: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
+                StickyScrollTracker(space: "album")
+
                 StickyHero(image: hero, tint: accent, height: 300, space: "album") {
                     facts
                 }
@@ -344,16 +343,16 @@ struct AlbumDetailScreen: View {
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 16)
             }
-            .onHeroCollapse { collapse = $0 }
         }
         .bottomContentInset()
-        .coordinateSpace(name: "album")
         .background(Theme.background.ignoresSafeArea())
-        .overlay(alignment: .top) {
-            StickyPageBar(title: group.title, collapse: collapse) {
-                presentation.wrappedValue.dismiss()
-            }
-        }
+        .prismStickyHeader(
+            title: group.title,
+            subtitle: credits.first,
+            space: "album",
+            fadeStart: 160,
+            fadeEnd: 225
+        )
         .navigationBarHidden(true)
         .keepsSwipeBack()
         .onAppear(perform: loadHero)
