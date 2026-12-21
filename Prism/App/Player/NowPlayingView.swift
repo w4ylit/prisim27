@@ -76,6 +76,7 @@ private struct PlayerBody: View {
     @State private var showingInfo = false
     /// The which-recording question, when the catalogue offered more than one answer.
     @ObservedObject private var chooser = CandidateChooser.shared
+    @ObservedObject private var ratings = TrackRatings.shared
     @State private var sheetDrag: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
@@ -389,13 +390,42 @@ private struct PlayerBody: View {
             VStack(alignment: .leading, spacing: 3) {
                 // A title too long for the panel moves rather than loses its end, which is
                 // what every reference app does and what `.lineLimit(1)` was hiding.
-                Marquee(resetID: track.id) {
-                    Text(track.title)
-                        .font(.system(size: compact ? 22 : 28, weight: .bold))
-                        .foregroundColor(ink.primary)
-                        .lineLimit(1)
+                HStack(alignment: .center, spacing: 10) {
+                    Marquee(resetID: track.id) {
+                        Text(track.title)
+                            .font(.system(size: compact ? 22 : 28, weight: .bold))
+                            .foregroundColor(ink.primary)
+                            .lineLimit(1)
+                    }
+                    .frame(height: (compact ? 22 : 28) * 1.3)
+
+                    Spacer(minLength: 4)
+
+                    RatingButton(
+                        symbol: ratings.isLiked(track.id) ? "hand.thumbsup.fill" : "hand.thumbsup",
+                        active: ratings.isLiked(track.id),
+                        tint: accent,
+                        accessibility: "Like"
+                    ) {
+                        ratings.toggle(.like, for: track.id)
+                    }
+
+                    RatingButton(
+                        symbol: ratings.isDisliked(track.id) ? "hand.thumbsdown.fill" : "hand.thumbsdown",
+                        active: ratings.isDisliked(track.id),
+                        tint: accent,
+                        accessibility: "Dislike"
+                    ) {
+                        let previous = ratings.toggle(.dislike, for: track.id)
+                        if app.skipOnDislike && DislikeSkipPolicy.shouldSkip(
+                            previous: previous,
+                            targetID: track.id,
+                            currentID: player.current?.id
+                        ) {
+                            player.next()
+                        }
+                    }
                 }
-                .frame(height: (compact ? 22 : 28) * 1.3)
 
                 let creditSize: CGFloat = compact ? 12.5 : 15
                 let artists = ArtistCredits.names(in: track.artistKey)
@@ -933,6 +963,29 @@ struct AudioRouteButton: UIViewRepresentable {
 /// second to move two labels and a four-point bar. This view is the only thing that pays
 /// for a tick now: when the time froze (nothing observing the clock) the app was visibly
 /// smoother for exactly that reason — the redraw, not the arithmetic, was the cost.
+/// Like or dislike beside the title. The active one takes the artwork's colour and settles in.
+private struct RatingButton: View {
+    let symbol: String
+    let active: Bool
+    let tint: Color
+    let accessibility: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundColor(active ? tint : .white)
+                .scaleEffect(active ? 1.12 : 1.0)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressShrinkStyle())
+        .animation(.spring(response: 0.28, dampingFraction: 0.62), value: active)
+        .accessibilityLabel(accessibility)
+    }
+}
+
 private struct TimeScrubber: View {
     @EnvironmentObject private var player: LocalPlayer
     @ObservedObject private var clock = PlaybackClock.shared

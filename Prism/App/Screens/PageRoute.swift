@@ -42,6 +42,49 @@ struct PageRequest: Identifiable, Hashable {
     }
 }
 
+/// The page bar for a lookup that has not yet become a page: a back chevron and the title.
+/// Once a page is found, its own bar takes over and the system bar is restored. The view
+/// tree is the same either way, so the page underneath is not rebuilt when that happens.
+private struct LookupBarIfNeeded: ViewModifier {
+    let title: String
+    let active: Bool
+
+    @Environment(\.presentationMode) private var presentation
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if active {
+                    HStack(spacing: 8) {
+                        Button {
+                            presentation.wrappedValue.dismiss()
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundColor(Theme.textPrimary)
+                                .frame(width: 34, height: 34)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressShrinkStyle())
+                        .accessibilityLabel("Back")
+
+                        Text(title)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(Theme.textPrimary)
+                            .lineLimit(1)
+
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Theme.gutter)
+                    .frame(height: 48)
+                    .background(Theme.background)
+                }
+            }
+            .navigationBarHidden(active)
+            .keepsSwipeBack()
+    }
+}
+
 /// A link to a catalogue page, picking the screen the id needs.
 struct RemoteDestination: View {
     let title: String
@@ -103,8 +146,10 @@ struct LookupScreen: View {
                 .background(Theme.background.ignoresSafeArea())
             }
         }
-        .navigationTitle(request.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .modifier(LookupBarIfNeeded(
+            title: request.title,
+            active: browseID == nil && (isLoading || request.group == nil)
+        ))
         .onAppear(perform: resolve)
     }
 

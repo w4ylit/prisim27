@@ -54,6 +54,12 @@ struct SettingsScreen: View {
                             .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
                         }
                         Divider().background(Theme.edge)
+                        row(title: "Skip on dislike", detail: app.skipOnDislike ? "Next track" : "Off") {
+                            Toggle("", isOn: $app.skipOnDislike)
+                                .labelsHidden()
+                                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                        }
+                        Divider().background(Theme.edge)
                         row(title: "Sleep timer", detail: sleepDetail) {
                             Menu {
                                 Button("Off") { player.clearSleepTimer() }

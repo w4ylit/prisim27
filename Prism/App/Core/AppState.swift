@@ -21,6 +21,10 @@ final class AppState: ObservableObject {
     @Published var playerBackdropMotion: Bool = true {
         didSet { defaults.set(playerBackdropMotion, forKey: Keys.backdropMotion) }
     }
+    /// Skip to the next track when a dislike is set on the one playing.
+    @Published var skipOnDislike: Bool = false {
+        didSet { defaults.set(skipOnDislike, forKey: Keys.skipOnDislike) }
+    }
     /// Buttons take their colour from the artwork, or from the app.
     @Published var coverAccentEnabled: Bool = true {
         didSet { defaults.set(coverAccentEnabled, forKey: Keys.coverAccent) }
@@ -84,6 +88,7 @@ final class AppState: ObservableObject {
         static let backdropMotion = "prism.playerBackdropMotion.v2"
         static let accentName = "prism.accentName"
         static let plainLook = "prism.plainLook"
+        static let skipOnDislike = "prism.skipOnDislike"
     }
 
     init() {
@@ -108,6 +113,9 @@ final class AppState: ObservableObject {
             accentName = stored
         }
         plainLook = defaults.bool(forKey: Keys.plainLook)
+        if defaults.object(forKey: Keys.skipOnDislike) != nil {
+            skipOnDislike = defaults.bool(forKey: Keys.skipOnDislike)
+        }
         // Restoring the accent itself: the stored choice is the one `Theme` reads, and the
         // published copy is only for the swatches.
         Theme.setAccent(accentName)
