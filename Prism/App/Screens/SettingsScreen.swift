@@ -342,8 +342,8 @@ struct SettingsScreen: View {
                         .foregroundColor(Theme.textTertiary)
                 }
                 .padding(.horizontal, Theme.gutter)
-                .padding(.bottom, 12)
             }
+            .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)
         }

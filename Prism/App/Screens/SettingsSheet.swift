@@ -22,8 +22,8 @@ struct SettingsSheet: View {
                 }
                 .padding(.horizontal, Theme.gutter)
                 .padding(.top, 8)
-                .padding(.bottom, 24)
             }
+            .bottomContentInset(breath: 20)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

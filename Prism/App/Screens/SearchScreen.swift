@@ -150,9 +150,9 @@ struct SearchScreen: View {
                             remoteSection
                         }
                     }
-                    .padding(.bottom, 12)
                     .reportsScrollDepth(.search)
                 }
+                .bottomContentInset()
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 4)

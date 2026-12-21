@@ -96,10 +96,10 @@ struct HomeScreen: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .padding(.bottom, 12)
                 // The shell's sticky bar needs to know when this tab's title has gone.
                 .reportsScrollDepth(.home)
             }
+            .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)
         }
@@ -348,9 +348,9 @@ struct AlbumDetailScreen: View {
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 16)
             }
-            .padding(.bottom, 20)
             .onHeroCollapse { collapse = $0 }
         }
+        .bottomContentInset()
         .coordinateSpace(name: "album")
         .background(Theme.background.ignoresSafeArea())
         .overlay(alignment: .top) {

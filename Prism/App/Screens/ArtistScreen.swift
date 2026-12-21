@@ -82,9 +82,9 @@ struct ArtistScreen: View {
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 14)
             }
-            .padding(.bottom, 20)
             .onHeroCollapse { collapse = $0 }
         }
+        .bottomContentInset()
         .coordinateSpace(name: "artist")
         .background(Theme.background.ignoresSafeArea())
         // The photograph is the header until it is gone, and then the bar is.

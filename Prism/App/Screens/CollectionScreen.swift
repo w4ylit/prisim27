@@ -50,9 +50,9 @@ struct CollectionScreen: View {
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 14)
             }
-            .padding(.bottom, 20)
             .onHeroCollapse { collapse = $0 }
         }
+        .bottomContentInset()
         .coordinateSpace(name: "collection")
         .background(Theme.background.ignoresSafeArea())
         .overlay(alignment: .top) {

@@ -733,7 +733,7 @@ private struct PlayerBody: View {
                 onSeek: { player.seek(to: $0) }
             )
             .padding(.horizontal, 22)
-            .padding(.bottom, 10)
+            .bottomContentInset(.fullBleed, breath: 10)
             .frame(maxHeight: .infinity, alignment: .top)
         } else {
             VStack(spacing: 8) {
@@ -780,8 +780,8 @@ private struct PlayerBody: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
-            .padding(.bottom, 20)
         }
+        .bottomContentInset(.fullBleed, breath: 20)
     }
 
     private func queueRow(track: Track, index: Int) -> some View {

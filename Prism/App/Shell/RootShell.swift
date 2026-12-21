@@ -24,6 +24,11 @@ struct RootShell: View {
                     offlineBanner
                 }
                 content
+                    // What the chrome actually covers, handed to every page so each one can
+                    // reserve it itself. `+ BottomInset.float` is the 4pt the bar floats above
+                    // the safe-area boundary — applied after the height is measured, so it is
+                    // invisible to `Measure` and has to be added here.
+                    .environment(\.shellChromeHeight, overlaySpace + BottomInset.float)
                     // The sticky strip: transparent at rest, the tab's name once the
                     // screen's own title has scrolled away.
                     .overlay(alignment: .top) {
@@ -187,14 +192,10 @@ struct RootShell: View {
     private func tab<Content: View>(_ view: Content, _ which: ShellTab) -> some View {
         let selected = app.selectedTab == which
         return view
-            // Applied to the screen itself, not to the container that holds it: a
-            // ScrollView inside a NavigationView honours the inset of its own root,
-            // which is why one declared a level higher did nothing.
-            .safeAreaInset(edge: .bottom) {
-                Color.clear
-                    .frame(height: overlaySpace)
-                    .background(Measure(key: "inset", out: \.measuredInset))
-            }
+            // No reservation here any more. It lived on the screen, which meant a page pushed
+            // from the screen did not always inherit it — and it was the second attempt at the
+            // same idea. Every page reserves its own bottom now (`bottomContentInset`), from the
+            // height the shell publishes above.
             .opacity(selected ? 1 : 0)
             .allowsHitTesting(selected)
             .accessibilityHidden(!selected)

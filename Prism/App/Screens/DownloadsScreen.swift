@@ -50,8 +50,8 @@ struct DownloadsScreen: View {
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 8)
-            .padding(.bottom, 16)
         }
+        .bottomContentInset()
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Offline")
         .navigationBarTitleDisplayMode(.inline)

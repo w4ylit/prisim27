@@ -39,8 +39,8 @@ struct AccountScreen: View {
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 8)
-            .padding(.bottom, 12)
         }
+        .bottomContentInset()
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("YouTube Music")
         .navigationBarTitleDisplayMode(.inline)

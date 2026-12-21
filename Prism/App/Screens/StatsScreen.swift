@@ -42,8 +42,8 @@ struct StatsScreen: View {
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 6)
-            .padding(.bottom, 28)
         }
+        .bottomContentInset(breath: 20)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Listening")
         .navigationBarTitleDisplayMode(.inline)

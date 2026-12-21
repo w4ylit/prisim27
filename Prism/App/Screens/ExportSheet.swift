@@ -37,7 +37,7 @@ struct ExportSheet: View {
         }
         .padding(.horizontal, Theme.gutter)
         .padding(.top, 18)
-        .padding(.bottom, 20)
+        .bottomContentInset(breath: 20)
         .background(Theme.background.ignoresSafeArea())
         .onDisappear { export.discard() }
         .sheet(isPresented: $showingShare) {

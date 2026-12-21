@@ -112,9 +112,9 @@ struct LibraryScreen: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .padding(.bottom, 12)
                 .reportsScrollDepth(.library)
             }
+            .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)
         }
