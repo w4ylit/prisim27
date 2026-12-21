@@ -30,6 +30,7 @@ struct ArtistScreen: View {
     @State private var isLoading = false
     @State private var error: String?
     @State private var showingAllSongs = false
+    @State private var showingLibrary = false
 
     @State private var subscribed = false
     @State private var subscribing = false
@@ -133,6 +134,36 @@ struct ArtistScreen: View {
         )
         .navigationBarHidden(true)
         .keepsSwipeBack()
+        .sheet(isPresented: $showingLibrary) {
+            NavigationView {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(libraryTracks) { track in
+                            Button {
+                                player.play(track, in: libraryTracks)
+                                showingLibrary = false
+                            } label: {
+                                TrackRow(track: track, isCurrent: player.current?.id == track.id)
+                            }
+                            .buttonStyle(.plain)
+                            Divider().background(Theme.edge).padding(.leading, 52)
+                        }
+                    }
+                    .padding(.horizontal, Theme.gutter)
+                }
+                .background(Theme.background.ignoresSafeArea())
+                .navigationTitle("From your library")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { showingLibrary = false }
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.accent)
+                    }
+                }
+            }
+            .navigationViewStyle(.stack)
+        }
         .sheet(isPresented: $showingAllSongs) {
             NavigationView {
                 ArtistSongsScreen(name: name, songs: page?.topSongs ?? [])
@@ -266,24 +297,43 @@ struct ArtistScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Top songs as the reference draws them: a title, a \"Play all\" pill and a chevron that opens
-    /// the whole list, then the songs in columns of four rows that swipe sideways. The next
-    /// column shows at the edge, which is what tells the reader there is more.
+    /// Top songs as the reference draws them. Every song shelf on the page is this one shelf, so
+    /// \"From your library\" is the same thing with the phone's own songs in it.
     private func topSongsBlock(_ page: RemoteArtist) -> some View {
         let songs = Array(page.topSongs.prefix(20))
-        // Each column is the positions of four songs in the list, so a song keeps its place in
-        // the queue whichever column it sits in.
-        let columns: [[Int]] = stride(from: 0, to: songs.count, by: 4).map { start in
-            Array(start..<min(start + 4, songs.count))
+        return songShelf(
+            title: "Top songs",
+            count: songs.count,
+            playAll: { play(from: 0) },
+            seeAll: { showingAllSongs = true }
+        ) { index in
+            songRow(songs[index], index: index)
+        }
+    }
+
+    /// A shelf of songs: a title, a \"Play all\" pill and a chevron, then the songs in columns of
+    /// four rows that swipe sideways. The next column shows at the edge, which tells the reader
+    /// there is more.
+    private func songShelf<Row: View>(
+        title: String,
+        count: Int,
+        playAll: @escaping () -> Void,
+        seeAll: @escaping () -> Void,
+        @ViewBuilder row: @escaping (Int) -> Row
+    ) -> some View {
+        // Each column is the positions of four songs in the list, so a song keeps its place in the
+        // queue whichever column it sits in.
+        let columns: [[Int]] = stride(from: 0, to: count, by: 4).map { start in
+            Array(start..<min(start + 4, count))
         }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 10) {
-                Text("Top songs")
+                Text(title)
                     .font(Theme.title(22))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(2)
                 Spacer(minLength: 8)
-                Button { play(from: 0) } label: {
+                Button(action: playAll) {
                     Text("Play all")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(Theme.textPrimary)
@@ -292,7 +342,7 @@ struct ArtistScreen: View {
                         .background(Capsule().fill(Color.white.opacity(0.12)))
                 }
                 .buttonStyle(PressShrinkStyle())
-                Button { showingAllSongs = true } label: {
+                Button(action: seeAll) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Theme.textSecondary)
@@ -309,7 +359,7 @@ struct ArtistScreen: View {
                         ForEach(columns.indices, id: \.self) { column in
                             VStack(alignment: .leading, spacing: 12) {
                                 ForEach(columns[column], id: \.self) { position in
-                                    songRow(songs[position], index: position)
+                                    row(position)
                                 }
                             }
                             .frame(width: proxy.size.width * 0.86, alignment: .leading)
@@ -347,6 +397,32 @@ struct ArtistScreen: View {
         .buttonStyle(.plain)
         .disabled(cache.isBusy(track.id))
         .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+    }
+
+    /// The same row for a song on the phone: the same sleeve, title and artist, drawn the same way.
+    private func libraryRow(_ track: Track, index: Int) -> some View {
+        Button {
+            player.play(track, in: libraryTracks)
+        } label: {
+            HStack(spacing: 12) {
+                ArtworkView(image: track.artwork, size: 56, radius: 4)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(track.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text(track.artistKey)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(height: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// A section title at the reference's size: large and bold, with the chevron that opens the
@@ -400,25 +476,22 @@ struct ArtistScreen: View {
         }
     }
 
-    /// The bottom of the page: this artist, from the phone.
+    /// The bottom of the page: this artist, from the phone. The same shelf as Top songs.
     ///
     /// Liked songs from YouTube Music belong here too and will, once the like button exists —
     /// there is nothing honest to draw for them yet, and an empty shelf with a promise in it is
     /// worse than the local half on its own.
     @ViewBuilder
     private var libraryBlock: some View {
-        if !libraryTracks.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                sectionTitle("From your library", seeAll: false)
-                ForEach(libraryTracks.prefix(6)) { track in
-                    Button {
-                        player.play(track, in: libraryTracks)
-                    } label: {
-                        TrackRow(track: track, isCurrent: player.current?.id == track.id)
-                    }
-                    .buttonStyle(.plain)
-                    Divider().background(Theme.edge).padding(.leading, 52)
-                }
+        let tracks = Array(libraryTracks.prefix(20))
+        if !tracks.isEmpty {
+            songShelf(
+                title: "From your library",
+                count: tracks.count,
+                playAll: { player.play(tracks[0], in: tracks) },
+                seeAll: { showingLibrary = true }
+            ) { index in
+                libraryRow(tracks[index], index: index)
             }
         }
     }

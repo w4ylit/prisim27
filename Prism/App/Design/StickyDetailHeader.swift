@@ -43,14 +43,77 @@ struct StickyScrollTracker: View {
     let space: String
 
     var body: some View {
-        GeometryReader { proxy in
-            Color.clear.preference(
-                key: StickyScrollKey.self,
-                value: proxy.frame(in: .named(space)).minY
-            )
+        ScrollOffsetProbe(space: space)
+            .frame(height: 0)
+            .allowsHitTesting(false)
+    }
+}
+
+/// The name of the notification a page's scroll offset is posted under.
+enum StickyScrollOffset {
+    static func name(for space: String) -> Notification.Name {
+        Notification.Name("prism.scrollOffset." + space)
+    }
+}
+
+/// Reads how far a page has scrolled from the UIKit scroll view it sits in.
+///
+/// The SwiftUI preference route did not reach the bar on the pages that use it: the bar stayed
+/// hidden at every depth. This asks the scroll view itself, by walking up from a zero-size view
+/// placed in the page's content to the `UIScrollView` that owns it, and watching its content
+/// offset. The offset is posted for the bar of the same space to read.
+struct ScrollOffsetProbe: UIViewRepresentable {
+    let space: String
+
+    func makeUIView(context: Context) -> ProbeView {
+        ProbeView(space: space)
+    }
+
+    func updateUIView(_ view: ProbeView, context: Context) {
+        view.space = space
+        view.attach()
+    }
+
+    final class ProbeView: UIView {
+        var space: String
+        private weak var scroll: UIScrollView?
+        private var observation: NSKeyValueObservation?
+
+        init(space: String) {
+            self.space = space
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            backgroundColor = .clear
         }
-        .frame(height: 0)
-        .allowsHitTesting(false)
+
+        required init?(coder: NSCoder) {
+            fatalError("ScrollOffsetProbe is built in code only")
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            attach()
+        }
+
+        /// Finds the scroll view once, and again if the probe has moved to a different one.
+        func attach() {
+            var view: UIView? = superview
+            while let current = view, !(current is UIScrollView) {
+                view = current.superview
+            }
+            guard let found = view as? UIScrollView, found !== scroll else { return }
+            scroll = found
+            let name = StickyScrollOffset.name(for: space)
+            observation = found.observe(\.contentOffset, options: [.initial, .new]) { scrollView, _ in
+                // The content's top moves with the offset: at rest it is zero, and it goes
+                // negative as the page is pushed up — the same numbers the hero reads.
+                NotificationCenter.default.post(
+                    name: name,
+                    object: nil,
+                    userInfo: ["offset": Double(scrollView.contentOffset.y)]
+                )
+            }
+        }
     }
 }
 
@@ -107,8 +170,9 @@ struct StickyHeaderModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .coordinateSpace(name: space)
-            .onPreferenceChange(StickyScrollKey.self) { minY in
-                let next = min(1, max(0, (-minY - fadeStart) / max(fadeEnd - fadeStart, 1)))
+            .onReceive(NotificationCenter.default.publisher(for: StickyScrollOffset.name(for: space))) { note in
+                guard let offset = note.userInfo?["offset"] as? Double else { return }
+                let next = min(1, max(0, (CGFloat(-offset) - fadeStart) / max(fadeEnd - fadeStart, 1)))
                 // A point is below what the eye reads. Writing state on every pixel of a scroll
                 // is what made the old bar stutter.
                 guard abs(next - shown) > 0.005 else { return }
