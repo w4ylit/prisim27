@@ -1725,3 +1725,29 @@ next piece of work, and so is the full light theme.
 
 Verified: run 50688441570 for the bars and the numbers (`692a04a`); the accent and the plain
 switch land after it.
+
+## Build log 14 — one inset, and a scraper with a second question
+
+**The bottom of every page.** The reservation was declared once and applied in seven places: the
+shell reserved at the tab (where a pushed page only kept it if the inset survived
+`NavigationView` — twice failed, both attempts still in the comments), then every screen added
+its own air, and the 4pt the chrome floats by was never counted. `Design/PageBottomInset`
+reserves it inside the page from a height the shell publishes through the environment, so a tab
+gets chrome + 4 + 12, a sheet gets 12, and the player asks for `.fullBleed` because it ignores
+the bottom safe area and has to clear the home indicator itself.
+
+**The scraper's fallback.** The owner meant the *scraping*, not the player's looks. The
+reference app resolves audio with youtubei.js in a web view and, when a resolved address is
+refused partway, asks for a "fresh" one. The engine is not something to bolt on without bundling
+a JavaScript engine, so what was taken is the part that does not need one:
+
+- Three more client shapes behind the phone and web ones — `TVHTML5_SIMPLY_EMBEDDED_PLAYER`,
+  `MWEB` and `ANDROID` — each with its own host, because the TV and embed shapes are not
+  web-music clients.
+- A refused download now asks **again, starting from the client after the one that failed**.
+  Same question twice is a retry that does nothing; a different client is a different answer.
+  Two attempts, then the honest failure.
+
+Not taken, and named for the next pass: forcing the download over IPv4 with `Network.framework`,
+which the reference app does because YouTube binds an address to the family it was issued to.
+That is a real fix for a real symptom and it is a network stack, not a line.

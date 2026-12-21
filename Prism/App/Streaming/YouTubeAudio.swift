@@ -24,17 +24,31 @@ enum YouTubeAudio {
         let itag: Int
         let mimeType: String
         let bitrateKbps: Int
+        /// Which client answered. A refused download asks again **starting after this one**,
+        /// because asking the same client the same question twice is how a retry does nothing.
+        let client: String
     }
 
-    /// Clients tried in order. Each returns a different shape of answer, and what
-    /// one refuses another may hand over without ceremony. Newest first: the older
-    /// the client, the more often it is asked to prove itself.
-    private static let clients: [(name: String, version: String, userAgent: String, extra: [String: Any])] = [
-        (
-            "ANDROID_VR",
-            "1.60.19",
-            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip",
-            [
+    /// A client, as the player endpoint wants it.
+    private struct Client {
+        let name: String
+        let version: String
+        let userAgent: String
+        let extra: [String: Any]
+        /// `music.youtube.com` for the web-music shape, `www.youtube.com` for the rest. The TV
+        /// and embed shapes are not web-music clients and answer better on the plain host.
+        var host: String = "https://music.youtube.com"
+    }
+
+    /// Clients tried in order. Each returns a different shape of answer, and what one refuses
+    /// another may hand over without ceremony. The phone and web shapes first — they name the
+    /// album correctly — and the TV, mobile-web and Android shapes after them as the fallback.
+    private static let clients: [Client] = [
+        Client(
+            name: "ANDROID_VR",
+            version: "1.60.19",
+            userAgent: "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip",
+            extra: [
                 "deviceMake": "Oculus",
                 "deviceModel": "Quest 3",
                 "androidSdkVersion": 32,
@@ -42,30 +56,76 @@ enum YouTubeAudio {
                 "osVersion": "12",
             ]
         ),
-        (
-            "IOS",
-            "19.45.4",
-            "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
-            [
+        Client(
+            name: "IOS",
+            version: "19.45.4",
+            userAgent: "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
+            extra: [
                 "deviceMake": "Apple",
                 "deviceModel": "iPhone16,2",
                 "osName": "iPhone",
                 "osVersion": "18.1.0.22B83",
             ]
         ),
-        (
-            "WEB_REMIX",
-            "1.20240101.00.00",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
-            [:]
+        Client(
+            name: "WEB_REMIX",
+            version: "1.20240101.00.00",
+            userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+            extra: [:]
+        ),
+        // The shapes below are the fallback proper. A TV or embedded client is not asked to
+        // prove itself the way the web one is, and an embedded one has been handing out plain
+        // audio URLs long after the phone clients started demanding a token.
+        Client(
+            name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            version: "2.0",
+            userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36",
+            extra: [
+                "clientScreen": "EMBED",
+                "thirdParty": ["embedUrl": "https://www.youtube.com/"],
+            ],
+            host: "https://www.youtube.com"
+        ),
+        Client(
+            name: "MWEB",
+            version: "2.20240101.01.00",
+            userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+            extra: [:],
+            host: "https://www.youtube.com"
+        ),
+        Client(
+            name: "ANDROID",
+            version: "19.44.38",
+            userAgent: "com.google.android.youtube/19.44.38 (Linux; U; Android 14; en_US) gzip",
+            extra: [
+                "deviceMake": "Google",
+                "deviceModel": "Pixel 8",
+                "androidSdkVersion": 34,
+                "osName": "Android",
+                "osVersion": "14",
+            ]
         ),
     ]
 
-    static func audioURL(videoID: String) async throws -> Format {
+    /// The audio for a video.
+    ///
+    /// `after:` is the retry: when a resolved address is refused partway through — which is
+    /// what happens when YouTube binds a URL to a session and an address family, or to a client
+    /// it has since decided to distrust — the same question is asked again starting from the
+    /// *next* client. The reference app this app is measured against does the same thing with a
+    /// JavaScript engine and a `fresh` counter; this is the same idea without the engine.
+    static func audioURL(videoID: String, after clientName: String? = nil) async throws -> Format {
         guard !videoID.isEmpty else { throw YouTubeAudioError.unplayable("no video id") }
         var lastReason = "no client answered"
 
-        for client in clients {
+        let ordered: [Client]
+        if let clientName, let index = clients.firstIndex(where: { $0.name == clientName }) {
+            ordered = Array(clients[(index + 1)...]) + Array(clients[...index])
+        } else {
+            ordered = clients
+        }
+
+        for client in ordered {
             do {
                 let format = try await ask(client: client, videoID: videoID)
                 Trace.mark("yt.audio \(client.name) itag \(format.itag) \(format.bitrateKbps)k")
@@ -78,14 +138,11 @@ enum YouTubeAudio {
         throw YouTubeAudioError.unplayable(lastReason)
     }
 
-    private static func ask(
-        client: (name: String, version: String, userAgent: String, extra: [String: Any]),
-        videoID: String
-    ) async throws -> Format {
-        var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/player?key=\(InnerTube.apiKey)")!)
+    private static func ask(client: Client, videoID: String) async throws -> Format {
+        var request = URLRequest(url: URL(string: client.host + "/youtubei/v1/player?key=\(InnerTube.apiKey)")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        request.setValue(client.host, forHTTPHeaderField: "Origin")
         request.setValue(client.userAgent, forHTTPHeaderField: "User-Agent")
         request.timeoutInterval = 20
         for (field, value) in await YouTubeAuth.headers() {
@@ -123,10 +180,16 @@ enum YouTubeAudio {
             let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? status
             throw YouTubeAudioError.unplayable(reason)
         }
-        guard let format = bestAudio(in: json) else {
+        guard let format = bestAudio(in: json, client: client.name) else {
             throw YouTubeAudioError.unplayable("no m4a audio offer")
         }
-        return format
+        return Format(
+            url: format.url,
+            itag: format.itag,
+            mimeType: format.mimeType,
+            bitrateKbps: format.bitrateKbps,
+            client: client.name
+        )
     }
 
     // MARK: - Parsing (pure, and tested)
@@ -140,7 +203,7 @@ enum YouTubeAudio {
     /// Plain `url` entries only: an entry carrying `signatureCipher` (or `cipher`)
     /// needs the transform this deliberately does not implement, so it is passed
     /// over rather than guessed at.
-    static func bestAudio(in json: [String: Any]) -> Format? {
+    static func bestAudio(in json: [String: Any], client: String = "") -> Format? {
         guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
         var offers: [[String: Any]] = []
         for key in ["adaptiveFormats", "formats"] {
@@ -158,7 +221,7 @@ enum YouTubeAudio {
 
             let kbps = ((offer["bitrate"] as? Int) ?? 0) / 1000
             let itag = (offer["itag"] as? Int) ?? 0
-            let candidate = Format(url: url, itag: itag, mimeType: mime, bitrateKbps: kbps)
+            let candidate = Format(url: url, itag: itag, mimeType: mime, bitrateKbps: kbps, client: client)
             if best == nil || candidate.bitrateKbps > (best?.bitrateKbps ?? -1) {
                 best = candidate
             }

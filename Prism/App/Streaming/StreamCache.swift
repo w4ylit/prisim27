@@ -110,16 +110,8 @@ final class StreamCache: ObservableObject {
 
         do {
             let url = folder.appendingPathComponent("yt-\(remote.id).m4a")
-            var kbps = 0
             if !FileManager.default.fileExists(atPath: url.path) {
-                let format = try await YouTubeAudio.audioURL(videoID: remote.id)
-                kbps = format.bitrateKbps
-                let (temporary, response) = try await URLSession.shared.download(from: format.url)
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
-                guard status == 200 else { throw YouTubeAudioError.http(status) }
-                try? FileManager.default.removeItem(at: url)
-                try FileManager.default.moveItem(at: temporary, to: url)
-                bitrateFor(remote.id, kbps)
+                try await fetchAudio(remote: remote, to: url)
             }
 
             let artwork = await artworkData(url: remote.artworkURL, key: remote.id)
@@ -144,6 +136,47 @@ final class StreamCache: ObservableObject {
             Trace.mark("yt fallback failed: \(error.localizedDescription.prefix(40))")
             return nil
         }
+    }
+
+    /// Resolve an address and download it, asking again from the next client if the address is
+    /// refused.
+    ///
+    /// An address YouTube hands out is bound to a session, a client and an address family, and
+    /// a CDN that no longer likes any of that answers 403 halfway through a song. The reference
+    /// app calls the answer to that a "fresh" address; here it is one more ask, starting from
+    /// the client *after* the one that just failed, so the second attempt is a different
+    /// question rather than the same one with a new timestamp.
+    private func fetchAudio(remote: RemoteTrack, to url: URL) async throws {
+        var after: String?
+        var lastError: Error = YouTubeAudioError.unplayable("no client answered")
+
+        for attempt in 0..<2 {
+            let format: YouTubeAudio.Format
+            do {
+                format = try await YouTubeAudio.audioURL(videoID: remote.id, after: after)
+            } catch {
+                // Every client refused to name an address: a second round would ask the same
+                // clients the same question.
+                throw error
+            }
+
+            do {
+                let (temporary, response) = try await URLSession.shared.download(from: format.url)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                guard status == 200 else { throw YouTubeAudioError.http(status) }
+                try? FileManager.default.removeItem(at: url)
+                try FileManager.default.moveItem(at: temporary, to: url)
+                bitrateFor(remote.id, format.bitrateKbps)
+                return
+            } catch {
+                lastError = error
+                after = format.client
+                Trace.mark("yt.audio \(format.client) refused the download: \(error.localizedDescription.prefix(30))")
+                try? FileManager.default.removeItem(at: url)
+                if attempt == 1 { break }
+            }
+        }
+        throw lastError
     }
 
     /// Downloads (once) and returns a `Track` ready for the player.
