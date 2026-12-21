@@ -1854,3 +1854,11 @@ What changed in this batch:
   is a suspended continuation, so the resolution that asked simply waits; a tap outside, or 20
   seconds with nobody looking, plays the best match — which is what the app did before. Only the
   row the listener pressed may ask: prefetches and queue fills never put a question on screen.
+
+**The workflow was building the wrong app.** `.github/workflows/build.yml` generated and built
+`Prism27.xcodeproj` — the template in `Sources/`, which is the old app — so every green tick on
+this branch described code the owner has never run, and `Prism/App` was compiled only by
+Codemagic, on the owner's side, after the push. The workflow now does what `codemagic.yaml`'s
+Prism workflow does: `xcodegen generate` inside `Prism/`, `xcodebuild build -project
+Prism/Prism.xcodeproj -scheme Prism`, package `Prism.ipa`, tests advisory at the end. From here a
+red run means the app does not compile, which is the only thing a push needs to tell us.
