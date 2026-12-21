@@ -157,7 +157,8 @@ struct CollectionScreen: View {
             CollectionDownloadKey(
                 saving: savingAlbum,
                 saved: albumSaved,
-                tint: keyTint
+                tint: keyTint,
+                size: 46
             ) { saveAlbum() }
 
             RoundIconButton(
@@ -171,6 +172,9 @@ struct CollectionScreen: View {
             RoundIconButton(systemImage: "shuffle", size: 46, accessibility: "Mix") { mix() }
         }
         .frame(maxWidth: .infinity)
+        // One row height for the three keys, on purpose: a 44, a 58 and a 46 centred on each
+        // other is three sizes doing a job that wants two.
+        .frame(height: 58)
     }
 
     // MARK: - Rows

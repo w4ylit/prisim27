@@ -1920,3 +1920,26 @@ Not taken from the suggestion: **no engine is backported from `Lily-ios`, `yt-mu
 songs, albums and singles (`ArtistPage.swift`), and an `MPREb_…` id and returns the header, the
 facts and the rows (`YTMusicHome.swift`); there is nothing in those repositories this needs, and
 three of them require iOS 26 at runtime.
+
+## Build log 20 — five rows, and three keys on one line
+
+Two complaints, one cause each.
+
+**The grid had one row because the page only had five songs.** `songs(in:)` took a single
+`musicShelfRenderer` — the Top songs shelf, which YouTube Music fills with five rows and the rest
+behind its own "See all". So the artist page had five songs, and a grid of five rows of four
+looked like a mistake. It now reads every shelf of songs in the response, Top songs first, deduped
+by video id and capped at the twenty the grid draws — and, when the shelf carries a "See all"
+button, asks for the rest with that button's id as one extra browse. The button has moved between
+`moreContentButton`, the shelf header and `bottomEndpoint` across the shapes this app has seen;
+all three are looked for.
+
+**The keys were not aligned because they were five different heights.** Artist page: a capsule,
+then a 52 and a 58. Album pages: a 44, a 58, a 46, and a 46 pin. Every row is now one height (58),
+every secondary key one size (46), every play key one size (58) — the row is a row, not three
+centred circles of different sizes.
+
+**The subscribe capsule, again.** The type came down last batch but the capsule still read wrong,
+because the thing inside it was a sentence: "2.42M subscribers" is wider than the two circles it
+shares the row with. The noun is dropped in every language the line appears in, and the capsule
+now has a fixed 32-point height, 11.5-point type and a 10.5-point count.

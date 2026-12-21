@@ -33,6 +33,22 @@ struct RemoteArtist: Hashable {
     let albums: [RemoteAlbum]
     let singles: [RemoteAlbum]
 
+    /// The same page with a longer Top songs list. A `let` struct cannot be filled in after the
+    /// first browse, and the second browse is a detail of how the page was fetched, not a
+    /// property of the page.
+    func filling(topSongs songs: [RemoteTrack]) -> RemoteArtist {
+        RemoteArtist(
+            browseID: browseID,
+            name: name,
+            listeners: listeners,
+            subscribers: subscribers,
+            artworkURL: artworkURL,
+            topSongs: songs,
+            albums: albums,
+            singles: singles
+        )
+    }
+
     /// The line under the name: listeners if there are any, then the subscriber count.
     var subtitle: String {
         if !listeners.isEmpty { return listeners }
@@ -44,12 +60,71 @@ struct RemoteArtist: Hashable {
 enum YTArtist {
     /// The page behind a channel id. Same browse endpoint as a collection: the shape of the
     /// answer is decided by the id, not by the URL.
+    ///
+    /// **The Top songs shelf is only the first five.** YouTube Music puts five rows on the page
+    /// and the rest behind the shelf's own "See all", which is a second browse with the id that
+    /// button carries. The owner's grid is five rows of four, so a page that stopped at the
+    /// shelf had one row in it and looked broken. When the shelf is short the page asks for the
+    /// rest of it, once, and only when the button is actually there.
     static func page(browseID: String) async throws -> RemoteArtist {
         let json = try await YTMusicHome.browse(browseID)
-        guard let page = parse(json, browseID: browseID) else {
+        guard let parsed = parse(json, browseID: browseID) else {
             throw InnerTubeError.malformed
         }
-        return page
+        guard parsed.topSongs.count < 20, let more = seeAllSongsID(in: json) else {
+            return parsed
+        }
+        guard let extra = try? await YTMusicHome.browse(more) else { return parsed }
+
+        var seen = Set(parsed.topSongs.map(\.id))
+        var songs = parsed.topSongs
+        for track in InnerTube.parseTrackRenders(in: extra) where seen.insert(track.id).inserted {
+            songs.append(track)
+        }
+        Trace.mark("artist.seeall +\(songs.count - parsed.topSongs.count) songs")
+        return parsed.filling(topSongs: Array(songs.prefix(40)))
+    }
+
+    /// The id behind the Top songs shelf's "See all", wherever this response keeps it.
+    ///
+    /// The shelf has carried the button in three places across the shapes this app has seen —
+    /// its own `moreContentButton`, its header's, and a `bottomEndpoint` — so all three are
+    /// looked for rather than whichever one happened to be true the day it was written.
+    private static func seeAllSongsID(in json: [String: Any]) -> String? {
+        var shelves: [(title: String, node: [String: Any])] = []
+        collectShelves(in: json, into: &shelves)
+        let chosen = shelves.first { $0.title.lowercased().contains("song") }
+            ?? shelves.first { !InnerTube.parseTrackRenders(in: $0.node).isEmpty }
+        guard let shelf = chosen?.node else { return nil }
+
+        let candidates: [Any?] = [
+            shelf["moreContentButton"],
+            (shelf["header"] as? [String: Any])?["musicShelfBasicHeaderRenderer"],
+            shelf["bottomEndpoint"],
+        ]
+        for candidate in candidates {
+            guard let node = candidate else { continue }
+            if let id = firstBrowseID(in: node) { return id }
+        }
+        return nil
+    }
+
+    private static func firstBrowseID(in node: Any) -> String? {
+        if let dictionary = node as? [String: Any] {
+            if let endpoint = dictionary["browseEndpoint"] as? [String: Any],
+               let id = endpoint["browseId"] as? String,
+               !id.isEmpty {
+                return id
+            }
+            for value in dictionary.values {
+                if let found = firstBrowseID(in: value) { return found }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let found = firstBrowseID(in: value) { return found }
+            }
+        }
+        return nil
     }
 
     /// Pure, so the shape can be settled against a fixture instead of a build.
@@ -110,19 +185,36 @@ enum YTArtist {
 
     // MARK: - Shelves
 
-    /// The Top songs shelf. Titled shelves come first, because the album carousels in the
-    /// same response are also full of track renders and whichever is found first would
-    /// otherwise win by accident.
+    /// Every song the page is showing, Top songs first.
+    ///
+    /// It used to take one shelf, which is why the page's grid had a single row in it: the Top
+    /// songs shelf is five rows and the rest of an artist's songs live in their own shelves in
+    /// the same response. Titled shelves are read first — the album carousels are also full of
+    /// track renders and would otherwise win by accident — and the union is capped at the twenty
+    /// the grid can draw.
     private static func songs(in json: [String: Any]) -> [RemoteTrack] {
         var shelves: [(title: String, node: [String: Any])] = []
         collectShelves(in: json, into: &shelves)
 
-        let named = shelves.first { shelf in
-            shelf.title.lowercased().contains("song")
+        let ordered = shelves.sorted { rank($0.title) < rank($1.title) }
+        var seen = Set<String>()
+        var found: [RemoteTrack] = []
+        for shelf in ordered {
+            for track in InnerTube.parseTrackRenders(in: shelf.node) where seen.insert(track.id).inserted {
+                found.append(track)
+            }
+            if found.count >= 20 { break }
         }
-        let chosen = named ?? shelves.first { !InnerTube.parseTrackRenders(in: $0.node).isEmpty }
-        guard let chosen else { return [] }
-        return InnerTube.parseTrackRenders(in: chosen.node)
+        return found
+    }
+
+    /// 0 for the shelf the owner is looking for, 1 for any other shelf of songs, 2 for the rest.
+    private static func rank(_ title: String) -> Int {
+        let lower = title.lowercased()
+        if lower.contains("top song") { return 0 }
+        if lower.contains("song") { return 1 }
+        if lower.contains("video") || lower.contains("live") { return 3 }
+        return 2
     }
 
     private static func collectShelves(in node: Any, into found: inout [(title: String, node: [String: Any])]) {

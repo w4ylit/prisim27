@@ -47,6 +47,21 @@ struct ArtistScreen: View {
         PageAccent.isReadable(accent) ? accent : .white
     }
 
+    /// "2.42M subscribers" is a sentence; "2.42M" is a number that fits in a capsule. The noun
+    /// is dropped in every language this app has seen the line in.
+    private var subscriberCount: String? {
+        guard var text = page?.subscribers else { return nil }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nouns = [
+            "subscribers", "subscriber", "suscriptores", "suscriptor", "abonnés", "abonnenten",
+            "iscritti", "inscritos", "inscrito", "abonnés", "prenumeranter", "abone",
+        ]
+        for noun in nouns where text.lowercased().hasSuffix(noun) {
+            text = String(text.dropLast(noun.count)).trimmingCharacters(in: .whitespaces)
+        }
+        return text.isEmpty ? nil : text
+    }
+
     /// True while what is playing is this artist, which is what turns the play key into the
     /// photograph's colour.
     private var playingThisArtist: Bool {
@@ -137,14 +152,18 @@ struct ArtistScreen: View {
     private var keys: some View {
         HStack(alignment: .center, spacing: 12) {
             subscribeKey
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            // The same two sizes the album page uses — 46 for a secondary key, 58 for play —
+            // and one row height for all three controls. The capsule and the circles used to be
+            // three different heights, which is what read as three different rows.
             RoundIconButton(
                 systemImage: "shuffle",
-                size: 52,
+                size: 46,
                 accessibility: "Mix"
             ) { mix() }
             BigPlayKey(isPlaying: playingThisArtist, tint: keyTint) { play(from: 0) }
         }
+        .frame(height: 58)
     }
 
     /// The reference's subscribe key: a white capsule with the count inside, translucent once it
@@ -153,30 +172,32 @@ struct ArtistScreen: View {
         Button {
             toggleSubscribe()
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 if subscribing {
                     ProgressView()
-                        .scaleEffect(0.55)
-                        .frame(width: 11, height: 11)
+                        .scaleEffect(0.5)
+                        .frame(width: 10, height: 10)
                 } else {
                     Image(systemName: subscribed ? "checkmark" : "plus")
-                        .font(.system(size: 10.5, weight: .bold))
+                        .font(.system(size: 9.5, weight: .bold))
                 }
-                // The owner's note: the capsule's own text was the size of a page heading it
-                // sat next to. It is a control, not a title — 12.5 points, and the count
-                // smaller still, so the two fit in one line on a small phone.
+                // A control, not a heading: 11.5 points, and the count smaller still. The count
+                // loses its noun — "2.42M subscribers" was wider than the two circles it shares
+                // the row with, which is what made the capsule look wrong however small the
+                // type got.
                 Text(subscribed ? "Subscribed" : "Subscribe")
-                    .font(.system(size: 12.5, weight: .semibold))
-                if let count = page?.subscribers, !count.isEmpty {
+                    .font(.system(size: 11.5, weight: .semibold))
+                if let count = subscriberCount {
                     Text(count)
-                        .font(.system(size: 11, weight: .medium))
-                        .opacity(0.7)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .opacity(0.65)
                         .lineLimit(1)
                 }
             }
             .foregroundColor(subscribed ? Theme.textPrimary : Theme.background)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 8.5)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6.5)
+            .frame(height: 32)
             .background(
                 Capsule()
                     .fill(subscribed ? Color.white.opacity(0.12) : Color.white)

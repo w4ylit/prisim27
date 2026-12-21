@@ -447,12 +447,14 @@ struct AlbumDetailScreen: View {
 
             RoundIconButton(
                 systemImage: app.pinnedAlbumKey == group.id ? "pin.fill" : "pin",
+                size: 46,
                 accessibility: app.pinnedAlbumKey == group.id ? "Unpin" : "Pin"
             ) {
                 app.pinnedAlbumKey = app.pinnedAlbumKey == group.id ? nil : group.id
             }
         }
         .frame(maxWidth: .infinity)
+        .frame(height: 58)
     }
 
     /// Keeping a record is the only way an offline app has anything to play, so the control
@@ -466,7 +468,8 @@ struct AlbumDetailScreen: View {
         return CollectionDownloadKey(
             saving: downloads.isBusy && !done,
             saved: done,
-            tint: keyTint
+            tint: keyTint,
+            size: 46
         ) {
             downloads.download(group.tracks)
         }
