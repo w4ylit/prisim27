@@ -368,6 +368,11 @@ enum InnerTube {
                 duration = seconds
                 continue
             }
+            // "396 M reproducciones", "940K views", "13 M plays": a single has no album, so the
+            // row puts its play count where the album would be. Keeping it made the album
+            // "396 M reproducciones", which then went into the JioSaavn query — and a query no
+            // catalogue can answer is a song that will not play.
+            if isCount(trimmed) { continue }
             fields.append(trimmed)
         }
 
@@ -491,6 +496,21 @@ enum InnerTube {
     }
 
     private static let kindLabels: Set<String> = ["Song", "Video", "Album", "Playlist", "Single", "EP", "Artist"]
+
+    /// Words a play or view count ends with, in the languages this app has seen answers in.
+    private static let countWords = [
+        "play", "plays", "view", "views", "watch", "listener", "listeners",
+        "reproducción", "reproducciones", "visualización", "visualizaciones",
+        "vista", "vistas", "abonnés", "aufrufe", "visualizzazioni", "reproduções",
+    ]
+
+    /// True for "396 M reproducciones" and false for "KMT": a number, then one of the words
+    /// above. Deliberately narrow — an album called "Views" is a real album.
+    static func isCount(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        guard lower.rangeOfCharacter(from: .decimalDigits) != nil else { return false }
+        return countWords.contains { lower.contains($0) }
+    }
 
     /// Kinds a music list must not contain at all. `kindLabels` are dropped from the text of
     /// a row that is still a song; these rows are not songs.

@@ -1768,3 +1768,45 @@ iOS 16, and the floor here is 15. Each label is a `Text` again.
 
 Both are invisible to `tools/audit_api.py`, which knows the app's own types and not the SDK's
 availability — the same limit recorded at build log 2.
+
+## Build log 16 — the artist page, built out
+
+The owner's six screenshots were one page in six states, and the page had only ever had a
+header. What changed:
+
+- **`&` splits an artist only when a space follows it.** `R&B` is one name; `Simon & Garfunkel`
+  is two. Every other separator — comma, semicolon, slash-less "feat", the interpunct — is
+  unchanged, because the ampersand was the only one that occurs *inside* names.
+- **A play count is a count, not an album.** `musicResponsiveListItemRenderer` puts the view
+  count where a song keeps its album, so a row could be parsed with "396 M reproducciones" as
+  its record. That string was then handed to the audio source as the album to match, and the
+  match failed: the single that played nothing. `InnerTube.isCount` drops it in eight
+  languages, in `parseTrackRenders` and wherever a row's fields are read.
+- **`RemoteArtist` carries the whole page**, not just the header and the Top songs shelf: the
+  monthly-listeners line, the subscriber count from the subscribe button, and the album and
+  single carousels — the same response holds all of it, and the reference page is built from
+  all of it.
+- **The artist page is the reference page**: photograph, the name riding it at the page's own
+  speed, monthly listeners under it, the subscribe capsule on the left (white, then
+  translucent once pressed, with Google's own sentence in its place when Google refuses), the
+  two keys on the right where play takes the photograph's accent once this artist is what is
+  playing. Top songs as five rows of four with **See all**, then the singles and album rails,
+  then **From your library** — what the phone already holds by this artist. Liked songs from
+  the account belong there too and are named as missing rather than drawn empty.
+- **The hero hands off, it does not vanish.** The facts used to be slowed to 35% of the
+  scroll, which made the name drift off in a direction of its own; it now moves with the cover
+  at the cover's speed, the photograph is pinned under the scroll, and the bar's ramp is
+  written against the same fraction (0.72 → 0.88 of a hero height) so the name is nearly gone
+  exactly when the bar arrives. Scrolling up reverses it, because it is one continuous
+  function of scroll position and nothing else.
+- **The page bar is one line of bold text**: the back chevron and the name at the same 16pt
+  bold, no circle behind either. The owner's rule, exactly.
+- **The album page says `BoldArtist · Album · 2016 · 12 songs`**, keeps the artist as its own
+  link, and takes its gradient from its own sleeve's accent. Its download key is the player's
+  key at page size: grey with a turning dial while the record is being fetched, the record's
+  own colour once the last song has landed — `DownloadStore.downloadAndWait` is what makes the
+  end of that observable, and `downloadedKeys()` is how a page that has resolved nothing can
+  ask whether its songs are here.
+- **The metadata sheet exists**, base layer: the facts the file carries — duration, format,
+  resolution, size, album, file — reachable from the player's three dots and from holding any
+  song row. Credits and the label need the catalogue work and are named, not faked.

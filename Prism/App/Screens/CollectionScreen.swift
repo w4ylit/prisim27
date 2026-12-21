@@ -14,6 +14,7 @@ struct CollectionScreen: View {
 
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
+    @EnvironmentObject private var downloads: DownloadStore
     @StateObject private var cache = StreamCache.shared
 
     @State private var tracks: [RemoteTrack] = []
@@ -27,6 +28,9 @@ struct CollectionScreen: View {
     @Environment(\.presentationMode) private var presentation
     @State private var isLoading = false
     @State private var error: String?
+    /// The album key's two halves: the work while it happens, and the fact once it is done.
+    @State private var savingAlbum = false
+    @State private var didSaveAlbum = false
 
     /// The album's colour, or white when that colour is too dark to carry a dark glyph.
     private var keyTint: Color {
@@ -73,7 +77,7 @@ struct CollectionScreen: View {
         HStack(alignment: .bottom, spacing: 12) {
             RemoteArtwork(url: header?.artworkURL, size: 88, radius: 8)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Marquee(resetID: header?.title ?? title) {
                     Text(header?.title ?? title)
                         .font(.system(size: 19, weight: .bold))
@@ -82,48 +86,64 @@ struct CollectionScreen: View {
                 }
                 .frame(height: 25)
 
-                let meta = header?.yearAndCount ?? ""
-                if !meta.isEmpty {
-                    Text(meta)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white.opacity(0.62))
-                        .lineLimit(1)
-                }
-
-                // The names on an album are the way to the artists, and each one is its own
-                // way: a record credited to two people owed two links, not one that always
-                // opened whoever came first.
-                let artists = ArtistCredits.names(in: header?.artistName ?? "")
-                if !artists.isEmpty {
-                    HStack(spacing: 4) {
-                        ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
-                            if index > 0 {
-                                Text(", ")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundColor(.white.opacity(0.7))
-                            }
-                            NavigationLink(
-                                destination: LookupScreen(
-                                    request: PageRequest(title: name, lookup: .artist(name))
-                                )
-                            ) {
-                                Text(name)
-                                    .font(.system(size: 15, weight: .bold))
-                                    .foregroundColor(.white)
-                                    .lineLimit(1)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
+                factsLine
             }
             Spacer(minLength: 0)
+        }
+    }
+
+    /// The owner's line, in the owner's order: the artist in bold, a dot, then what the record
+    /// is, the year it came out, and how many songs are on it — `BoldArtist · Album · 2016 · 12
+    /// songs`. Each artist is still its own link, and still not underlined.
+    private var factsLine: some View {
+        let kind = header?.kindLabel ?? ""
+        let tail = [kind, header?.year ?? "", header?.songCount ?? ""]
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        let artists = ArtistCredits.names(in: header?.artistName ?? "")
+        return HStack(spacing: 5) {
+            ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
+                if index > 0 {
+                    Text(", ")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.5))
+                }
+                NavigationLink(
+                    destination: LookupScreen(
+                        request: PageRequest(title: name, lookup: .artist(name))
+                    )
+                ) {
+                    Text(name)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if !artists.isEmpty, !tail.isEmpty {
+                Text("·")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.45))
+            }
+
+            if !tail.isEmpty {
+                Text(tail)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.white.opacity(0.62))
+                    .lineLimit(1)
+            }
         }
     }
 
     private var controls: some View {
         HStack(spacing: 10) {
             Spacer(minLength: 0)
+            CollectionDownloadKey(
+                saving: savingAlbum,
+                saved: albumSaved,
+                tint: keyTint
+            ) { saveAlbum() }
             RoundIconButton(
                 systemImage: "play.fill",
                 filled: true,
@@ -248,11 +268,71 @@ struct CollectionScreen: View {
         Task { await RemoteAutoplay.shared.play(all, startingAt: index, player: player) }
     }
 
+    /// Whether every song on this page is already on the device. Asked by artist and title,
+    /// because that is what a page knows before it has resolved a single row.
+    private var albumSaved: Bool {
+        guard !tracks.isEmpty else { return false }
+        if didSaveAlbum { return true }
+        let wanted = Set(tracks.map { DownloadStore.key(artist: $0.artist, title: $0.title) })
+        return wanted.isSubset(of: downloads.downloadedKeys())
+    }
+
+    /// The album's key, at page size: grey while the album is being fetched, the record's own
+    /// colour once the last song has landed. Nothing else on the page changes — the owner asked
+    /// for the state to live on the key, not in a progress bar over the list.
+    private func saveAlbum() {
+        guard !savingAlbum, !tracks.isEmpty else { return }
+        guard !albumSaved else { return }
+        let placeholders = tracks.map { cache.placeholder(for: $0) }
+        savingAlbum = true
+        Task {
+            await downloads.downloadAndWait(placeholders)
+            savingAlbum = false
+            didSaveAlbum = true
+        }
+    }
+
     private func mix() {
         guard !tracks.isEmpty else { return }
         let all = tracks.shuffled()
         player.prepare(cache.placeholder(for: all[0]))
         app.showPlayer = true
         Task { await RemoteAutoplay.shared.play(all, startingAt: 0, player: player) }
+    }
+}
+
+/// An album's download key, at the size a page gives it: the player's key, larger.
+///
+/// Grey and turning while the album is being fetched — a record is a dozen matches and a dozen
+/// downloads, which is long enough that a key with no state in it reads as broken — and the
+/// album's own accent once it is done, glyph inverted so it stays legible on any cover colour.
+struct CollectionDownloadKey: View {
+    let saving: Bool
+    let saved: Bool
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(saved ? tint : Color.white.opacity(saving ? 0.18 : 0.10))
+                if saving {
+                    ProgressView()
+                        .scaleEffect(0.75)
+                        .progressViewStyle(CircularProgressViewStyle(tint: Theme.textPrimary))
+                } else {
+                    Image(systemName: saved ? "arrow.down.circle.fill" : "arrow.down.circle")
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundColor(saved ? Theme.background : Theme.textPrimary)
+                }
+            }
+            .frame(width: 50, height: 50)
+        }
+        .buttonStyle(PressShrinkStyle())
+        .animation(.easeInOut(duration: 0.22), value: saved)
+        .animation(.easeInOut(duration: 0.18), value: saving)
+        .accessibilityLabel(saved ? "Downloaded" : "Download album")
+        .disabled(saving || saved)
     }
 }

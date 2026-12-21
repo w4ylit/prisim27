@@ -1,12 +1,18 @@
 import SwiftUI
 import UIKit
 
-/// An artist's page: the photograph first, then the two keys and the songs.
+/// An artist's page, built the way the reference builds one.
 ///
-/// The picture is the page. It fills the top of the screen and dissolves into black, the
-/// name sits in the dissolving part, and everything you can press is one row underneath:
-/// subscribe on the left, play and mix on the right. The top songs follow, because that is
-/// what a page is for — pressing one thing and hearing something.
+/// The photograph fills the top and the name sits on the last of it; the name moves with the
+/// photograph rather than drifting, and when it is nearly gone a translucent bar takes it over —
+/// the same name, in the same place, so nothing jumps. Under it the monthly listeners, then the
+/// row the owner asked for: the subscribe key on the left, white until it is pressed and
+/// translucent afterwards, and the two big keys on the right, where play wears the photograph's
+/// own accent once this artist is what is playing.
+///
+/// Then the page proper: top songs as a compact grid of five rows of four with a way to see all
+/// of them, the albums and singles rails from the same response, and — at the bottom — what is
+/// already on the phone by this artist.
 struct ArtistScreen: View {
     let browseID: String
     /// What the card that opened this said the artist was called. Shown until the page's
@@ -15,16 +21,18 @@ struct ArtistScreen: View {
 
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
+    @EnvironmentObject private var library: LocalLibrary
     @StateObject private var cache = StreamCache.shared
+    @Environment(\.presentationMode) private var presentation
 
     @State private var page: RemoteArtist?
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
+    @State private var collapse: CGFloat = 0
     @State private var isLoading = false
     @State private var error: String?
+    @State private var showingAllSongs = false
 
-    @State private var collapse: CGFloat = 0
-    @Environment(\.presentationMode) private var presentation
     @State private var subscribed = false
     @State private var subscribing = false
     @State private var subscribeNote: String?
@@ -41,32 +49,40 @@ struct ArtistScreen: View {
         PageAccent.isReadable(accent) ? accent : .white
     }
 
+    /// True while what is playing is this artist, which is what turns the play key into the
+    /// photograph's colour.
+    private var playingThisArtist: Bool {
+        guard let current = player.current else { return false }
+        let wanted = Set(ArtistCredits.names(in: name).map { $0.lowercased() })
+        let playing = Set(ArtistCredits.names(in: current.artistKey).map { $0.lowercased() })
+        return !wanted.isEmpty && !playing.isDisjoint(with: wanted)
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
-                StickyHero(image: hero, tint: Theme.background, height: 340, space: "artist") {
+                StickyHero(image: hero, tint: Theme.background, height: 380, space: "artist") {
                     VStack(alignment: .leading, spacing: 4) {
-                        // A long artist name moves rather than being cut in half — the same
-                        // rule as the player's title.
                         Marquee(resetID: name) {
                             Text(name)
-                                .font(.system(size: 30, weight: .bold))
+                                .font(.system(size: 34, weight: .bold))
                                 .foregroundColor(.white)
                                 .lineLimit(1)
                         }
-                        .frame(height: 39)
+                        .frame(height: 44)
+
                         if let subtitle = page?.subtitle, !subtitle.isEmpty {
                             Text(subtitle)
-                                .font(Theme.body(12))
-                                .foregroundColor(.white.opacity(0.65))
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundColor(.white.opacity(0.66))
                                 .lineLimit(1)
                         }
                     }
                 }
 
-                controls
+                keys
                     .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 12)
+                    .padding(.top, 14)
 
                 if let subscribeNote {
                     Text(subscribeNote)
@@ -80,14 +96,13 @@ struct ArtistScreen: View {
 
                 content
                     .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 14)
+                    .padding(.top, 18)
             }
             .onHeroCollapse { collapse = $0 }
         }
         .bottomContentInset()
         .coordinateSpace(name: "artist")
         .background(Theme.background.ignoresSafeArea())
-        // The photograph is the header until it is gone, and then the bar is.
         .overlay(alignment: .top) {
             StickyPageBar(title: name, collapse: collapse) {
                 presentation.wrappedValue.dismiss()
@@ -95,6 +110,19 @@ struct ArtistScreen: View {
         }
         .navigationBarHidden(true)
         .keepsSwipeBack()
+        .sheet(isPresented: $showingAllSongs) {
+            NavigationView {
+                ArtistSongsScreen(name: name, songs: page?.topSongs ?? [])
+                    .toolbar {
+                        ToolbarItem(placement: .navigationBarTrailing) {
+                            Button("Done") { showingAllSongs = false }
+                                .font(Theme.detail(13))
+                                .foregroundColor(Theme.accent)
+                        }
+                    }
+            }
+            .navigationViewStyle(.stack)
+        }
         .onAppear {
             subscribed = SubscribedChannels.contains(browseID)
             load()
@@ -103,77 +131,215 @@ struct ArtistScreen: View {
 
     // MARK: - Keys
 
-    private var controls: some View {
-        HStack(spacing: 10) {
-            SubscribeButton(subscribed: subscribed, isBusy: subscribing) {
-                toggleSubscribe()
-            }
+    private var keys: some View {
+        HStack(alignment: .center, spacing: 12) {
+            subscribeKey
             Spacer(minLength: 0)
             RoundIconButton(
-                systemImage: "play.fill",
-                filled: true,
-                tint: keyTint,
-                accessibility: "Play"
-            ) { play(from: 0) }
-            RoundIconButton(systemImage: "shuffle", accessibility: "Mix") { mix() }
+                systemImage: "shuffle",
+                size: 52,
+                accessibility: "Mix"
+            ) { mix() }
+            BigPlayKey(isPlaying: playingThisArtist, tint: keyTint) { play(from: 0) }
         }
     }
 
-    // MARK: - Songs
+    /// The reference's subscribe key: a white capsule with the count inside, translucent once it
+    /// has been pressed — never a redraw from scratch, so the count stays where it was.
+    private var subscribeKey: some View {
+        Button {
+            toggleSubscribe()
+        } label: {
+            HStack(spacing: 7) {
+                if subscribing {
+                    ProgressView()
+                        .scaleEffect(0.6)
+                        .frame(width: 12, height: 12)
+                } else {
+                    Image(systemName: subscribed ? "checkmark" : "plus")
+                        .font(.system(size: 12, weight: .bold))
+                }
+                Text(subscribed ? "Subscribed" : "Subscribe")
+                    .font(.system(size: 14, weight: .semibold))
+                if let count = page?.subscribers, !count.isEmpty {
+                    Text(count)
+                        .font(.system(size: 13, weight: .medium))
+                        .opacity(0.7)
+                        .lineLimit(1)
+                }
+            }
+            .foregroundColor(subscribed ? Theme.textPrimary : Theme.background)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .background(
+                Capsule()
+                    .fill(subscribed ? Color.white.opacity(0.12) : Color.white)
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(Color.white.opacity(subscribed ? 0.20 : 0), lineWidth: 1)
+            )
+        }
+        .buttonStyle(PressShrinkStyle())
+        .disabled(subscribing)
+    }
+
+    // MARK: - Content
 
     @ViewBuilder
     private var content: some View {
         if isLoading, page == nil {
-            HStack(spacing: 8) {
-                ProgressView().scaleEffect(0.7)
-                Text("Loading…")
-                    .font(Theme.body(12))
-                    .foregroundColor(Theme.textTertiary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 8)
+            loadingRow
         } else if let error, page == nil {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(error)
-                    .font(Theme.body(12))
-                    .foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Try again") {
-                    self.error = nil
-                    load(force: true)
-                }
-                .font(Theme.detail(12))
-                .foregroundColor(Theme.accent)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 8)
+            errorRow(error)
         } else if let page {
-            if page.topSongs.isEmpty {
-                Text("Nothing to play here yet.")
-                    .font(Theme.body(12))
-                    .foregroundColor(Theme.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
-            } else {
-                songs(page)
+            VStack(alignment: .leading, spacing: 22) {
+                if !page.topSongs.isEmpty {
+                    topSongsBlock(page)
+                }
+                if !page.albums.isEmpty {
+                    rail("Albums", page.albums)
+                }
+                if !page.singles.isEmpty {
+                    rail("Singles and EPs", page.singles)
+                }
+                libraryBlock
             }
         }
     }
 
-    private func songs(_ page: RemoteArtist) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(text: "Top songs")
-            ForEach(Array(page.topSongs.enumerated()), id: \.element.id) { index, track in
-                Button {
-                    play(from: index)
-                } label: {
-                    RemoteTrackRow(track: track, isBusy: cache.isBusy(track.id))
-                }
-                .buttonStyle(.plain)
-                .disabled(cache.isBusy(track.id))
-                .opacity(cache.isBusy(track.id) ? 0.6 : 1)
-                Divider().background(Theme.edge).padding(.leading, 56)
+    private var loadingRow: some View {
+        HStack(spacing: 8) {
+            ProgressView().scaleEffect(0.7)
+            Text("Loading…")
+                .font(Theme.body(12))
+                .foregroundColor(Theme.textTertiary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func errorRow(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(message)
+                .font(Theme.body(12))
+                .foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Try again") {
+                self.error = nil
+                load(force: true)
             }
+            .font(Theme.detail(12))
+            .foregroundColor(Theme.accent)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Five rows of four, the way the reference lays an artist's songs out: the whole top of the
+    /// catalogue at a glance, and "See all" for the rest of it.
+    private func topSongsBlock(_ page: RemoteArtist) -> some View {
+        let songs = Array(page.topSongs.prefix(20))
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .topLeading), count: 4)
+        return VStack(alignment: .leading, spacing: 10) {
+            sectionTitle("Top songs", seeAll: true)
+
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
+                ForEach(Array(songs.enumerated()), id: \.element.id) { index, track in
+                    Button {
+                        play(from: index)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 5) {
+                            RemoteArtwork(url: track.artworkURL, size: 64, radius: 8)
+                            Text(track.title)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(Theme.textPrimary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(cache.isBusy(track.id))
+                    .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+                }
+            }
+        }
+    }
+
+    private func sectionTitle(_ text: String, seeAll: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(text)
+                .font(Theme.title(17))
+                .foregroundColor(Theme.textPrimary)
+            Spacer(minLength: 0)
+            if seeAll {
+                Button("See all") { showingAllSongs = true }
+                    .font(Theme.detail(12))
+                    .foregroundColor(Theme.textSecondary)
+            }
+        }
+    }
+
+    /// A rail of records. The cards are the home feed's own, so an album is drawn the same way
+    /// here as it is on Home.
+    private func rail(_ title: String, _ albums: [RemoteAlbum]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionTitle(title, seeAll: false)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(albums) { album in
+                        NavigationLink(
+                            destination: RemoteDestination(title: album.title, browseID: album.id)
+                        ) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                RemoteArtwork(url: album.artworkURL, size: 116, radius: 8)
+                                Text(album.title)
+                                    .font(Theme.body(12))
+                                    .foregroundColor(Theme.textPrimary)
+                                    .lineLimit(1)
+                                Text(album.subtitle)
+                                    .font(Theme.micro(9))
+                                    .foregroundColor(Theme.textTertiary)
+                                    .lineLimit(1)
+                            }
+                            .frame(width: 116, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    /// The bottom of the page: this artist, from the phone.
+    ///
+    /// Liked songs from YouTube Music belong here too and will, once the like button exists —
+    /// there is nothing honest to draw for them yet, and an empty shelf with a promise in it is
+    /// worse than the local half on its own.
+    @ViewBuilder
+    private var libraryBlock: some View {
+        if !libraryTracks.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("From your library", seeAll: false)
+                ForEach(libraryTracks.prefix(6)) { track in
+                    Button {
+                        player.play(track, in: libraryTracks)
+                    } label: {
+                        TrackRow(track: track, isCurrent: player.current?.id == track.id)
+                    }
+                    .buttonStyle(.plain)
+                    Divider().background(Theme.edge).padding(.leading, 52)
+                }
+            }
+        }
+    }
+
+    private var libraryTracks: [Track] {
+        let wanted = Set(ArtistCredits.names(in: name).map { $0.lowercased() })
+        guard !wanted.isEmpty else { return [] }
+        return library.tracks.filter { track in
+            let names = Set(ArtistCredits.names(in: track.artistKey).map { $0.lowercased() })
+            return !names.isDisjoint(with: wanted)
         }
     }
 
@@ -253,5 +419,27 @@ struct ArtistScreen: View {
             }
             subscribing = false
         }
+    }
+}
+
+/// The player's play key, at page size: white, and the artist's own colour once this artist is
+/// what is playing. The owner's note was exact — "the play button whom when pressed should turn
+/// into the accent of the artists photo".
+struct BigPlayKey: View {
+    let isPlaying: Bool
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "play.fill")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundColor(Theme.background)
+                .frame(width: 58, height: 58)
+                .background(Circle().fill(isPlaying ? tint : Color.white))
+                .animation(.easeInOut(duration: 0.25), value: isPlaying)
+        }
+        .buttonStyle(PressShrinkStyle())
+        .accessibilityLabel("Play")
     }
 }

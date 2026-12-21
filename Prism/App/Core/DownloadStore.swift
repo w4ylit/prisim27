@@ -71,6 +71,16 @@ final class DownloadStore: ObservableObject {
         group.tracks.filter { isDownloaded($0) }.count
     }
 
+    /// The identity a page has before it has resolved anything: an artist and a title. Ids only
+    /// exist once a song has a file, so a remote album's key cannot ask by id.
+    static func key(artist: String, title: String) -> String {
+        "\(artist)|\(title)".lowercased()
+    }
+
+    func downloadedKeys() -> Set<String> {
+        Set(archive.entries.map { DownloadStore.key(artist: $0.artist, title: $0.title) })
+    }
+
     // MARK: - Writing
 
     /// Keeps these tracks on the device. Anything already here is left alone, and
@@ -103,6 +113,19 @@ final class DownloadStore: ObservableObject {
             Trace.mark("download.done \(archive.entries.count) kept")
             done = 0
             total = 0
+        }
+    }
+
+    /// Downloads a set and returns when the last one lands.
+    ///
+    /// `download` is deliberately fire-and-forget; a page that shows the work as a state on a
+    /// key — grey while it is happening, the record's own colour when it is done — needs the
+    /// end of it. `total` is set before the first file is touched and cleared after the last,
+    /// so waiting on it is waiting on the real work rather than on a timer.
+    func downloadAndWait(_ source: [Track]) async {
+        download(source)
+        while total > 0 {
+            try? await Task.sleep(nanoseconds: 150_000_000)
         }
     }
 

@@ -167,7 +167,11 @@ struct StickyHero<Content: View>: View {
         GeometryReader { proxy in
             let minY = proxy.frame(in: .named(space)).minY
             // 1 when the hero is fully scrolled away, 0 at rest.
-            let collapse = max(0, min(1, -minY / (height * 0.7)))
+            // Measured in hero heights: the facts sit at the hero's foot, so the name is
+            // nearly gone at around three quarters of one. The bar's ramp is written against
+            // that (see `StickyPageBar`), which is what makes the hand-off land in the same
+            // place instead of the name vanishing before the bar has arrived.
+            let collapse = max(0, min(1, -minY / max(1, height)))
 
             ZStack(alignment: .bottomLeading) {
                 Theme.background
@@ -178,6 +182,11 @@ struct StickyHero<Content: View>: View {
                             Image(uiImage: image)
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
+                                // The photograph is pinned to the top of the screen while the
+                                // page travels under it: the offset cancels the hero's own
+                                // movement exactly, so the picture holds still and the name
+                                // rides up it.
+                                .offset(y: minY < 0 ? -minY : 0)
                         }
                     }
                     .clipped()
@@ -196,12 +205,13 @@ struct StickyHero<Content: View>: View {
                     endPoint: .bottom
                 )
 
+                // The owner's note, exact: the name *moves with the cover*. It used to be
+                // slowed down here, which made it drift off in a direction of its own; now it
+                // rides the page at the page's speed and goes under the bar the way any other
+                // text would.
                 content
                     .padding(.horizontal, Theme.gutter)
                     .padding(.bottom, 14)
-                    // The facts ride up with the scroll, so the name disappears under the
-                    // bar rather than sliding off in a different direction.
-                    .offset(y: minY < 0 ? minY * 0.35 : 0)
             }
             .frame(width: proxy.size.width, height: proxy.size.height + max(0, minY))
             .offset(y: minY > 0 ? -minY : 0)
@@ -226,41 +236,34 @@ struct StickyPageBar: View {
     let collapse: CGFloat
     var onBack: () -> Void
 
+    /// The same ramp the hero publishes, read at the place the name disappears: nearly gone
+    /// (0.72 of a hero height) into gone (0.88), so the bar is never up while the name is
+    /// still comfortably on screen, and is fully up before the name has left.
     private var shown: CGFloat {
-        min(1, max(0, (collapse - 0.45) / 0.3))
+        min(1, max(0, (collapse - 0.72) / 0.16))
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 7) {
             Button(action: onBack) {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 13, weight: .bold))
+                    // The owner's rule for this bar: the name and the way back are the same
+                    // size and the same weight. Not a glyph in a circle above a label — one
+                    // line of bold text, twice.
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundColor(Theme.textPrimary)
-                    .frame(width: 32, height: 32)
-                    .background(
-                        Circle().fill(
-                            shown > 0.5
-                                ? Color.white.opacity(0.10)
-                                : Color.black.opacity(0.34)
-                        )
-                    )
+                    .frame(width: 24, height: 32)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(PressShrinkStyle())
+            .buttonStyle(.plain)
             .accessibilityLabel("Back")
 
-            Spacer(minLength: 0)
-
             Text(title)
-                .font(Theme.title(15))
+                .font(.system(size: 16, weight: .bold))
                 .foregroundColor(Theme.textPrimary)
                 .lineLimit(1)
-                .opacity(shown)
-                .animation(.easeOut(duration: 0.16), value: shown)
 
             Spacer(minLength: 0)
-
-            // Balances the back button so the title is centred, not off by 44 points.
-            Color.clear.frame(width: 32, height: 32)
         }
         .padding(.horizontal, Theme.gutter)
         .frame(height: 48)
@@ -280,6 +283,9 @@ struct StickyPageBar: View {
                 .frame(height: 1)
                 .opacity(shown)
         }
+        .opacity(shown)
+        .animation(.easeOut(duration: 0.18), value: shown)
+        .allowsHitTesting(shown > 0.4)
     }
 }
 

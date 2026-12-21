@@ -160,6 +160,10 @@ struct TrackRow: View {
     var isCurrent = false
     var showsTech = true
 
+    /// The metadata sheet, opened by holding the row. The owner asked for a long press on a song
+    /// to reach it, and a row is where songs are: one place, so every list in the app gets it.
+    @State private var showingInfo = false
+
     var body: some View {
         HStack(spacing: 12) {
             ArtworkView(image: track.artwork, size: 46)
@@ -207,6 +211,16 @@ struct TrackRow: View {
         .padding(.vertical, 7)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .contextMenu {
+            Button {
+                showingInfo = true
+            } label: {
+                Label("Song info", systemImage: "info.circle")
+            }
+        }
+        .sheet(isPresented: $showingInfo) {
+            SongInfoScreen(track: track)
+        }
     }
 }
 

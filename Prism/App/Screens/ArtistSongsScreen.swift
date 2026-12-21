@@ -1,0 +1,76 @@
+import SwiftUI
+
+/// Every top song the artist page found, in a list.
+///
+/// The page shows five rows of four because that is what a page can hold; "See all" is the rest
+/// of the same answer, not another request — the shelf arrives whole and the grid was only ever
+/// showing the first twenty of it.
+struct ArtistSongsScreen: View {
+    let name: String
+    let songs: [RemoteTrack]
+
+    @EnvironmentObject private var app: AppState
+    @EnvironmentObject private var player: LocalPlayer
+    @StateObject private var cache = StreamCache.shared
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                            .font(Theme.display(22))
+                            .foregroundColor(Theme.textPrimary)
+                            .lineLimit(1)
+                        Text(Fmt.count(songs.count, "song"))
+                            .font(Theme.micro(9))
+                            .tracking(0.8)
+                            .foregroundColor(Theme.textTertiary)
+                    }
+                    Spacer(minLength: 0)
+                    RoundIconButton(
+                        systemImage: "play.fill",
+                        filled: true,
+                        tint: Theme.accent,
+                        accessibility: "Play all"
+                    ) { play(from: 0) }
+                    RoundIconButton(systemImage: "shuffle", accessibility: "Shuffle") { mix() }
+                }
+                .padding(.bottom, 14)
+
+                ForEach(Array(songs.enumerated()), id: \.element.id) { index, track in
+                    Button {
+                        play(from: index)
+                    } label: {
+                        RemoteTrackRow(track: track, isBusy: cache.isBusy(track.id))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(cache.isBusy(track.id))
+                    .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+                    Divider().background(Theme.edge).padding(.leading, 56)
+                }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 8)
+        }
+        .bottomContentInset()
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func play(from index: Int) {
+        guard songs.indices.contains(index) else { return }
+        player.prepare(cache.placeholder(for: songs[index]))
+        app.showPlayer = true
+        Task { await RemoteAutoplay.shared.play(songs, startingAt: index, player: player) }
+    }
+
+    private func mix() {
+        guard !songs.isEmpty else { return }
+        let all = songs.shuffled()
+        player.prepare(cache.placeholder(for: all[0]))
+        app.showPlayer = true
+        Task { await RemoteAutoplay.shared.play(all, startingAt: 0, player: player) }
+    }
+}

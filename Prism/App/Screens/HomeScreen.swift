@@ -319,14 +319,10 @@ struct AlbumDetailScreen: View {
         PageAccent.isReadable(accent) ? accent : .white
     }
 
-    /// "12 songs · 48 minutes": the count, then the running time.
-    private var metaLine: String {
-        let count = Fmt.count(group.tracks.count, "song")
-        let seconds = group.tracks.reduce(TimeInterval(0)) { $0 + $1.duration }
-        guard seconds >= 60 else { return count }
-        let minutes = Int((seconds / 60).rounded())
-        let time = minutes >= 60 ? "\(minutes / 60) hr \(minutes % 60) min" : "\(minutes) min"
-        return count + " · " + time
+    /// The tail of the owner's line: what the record is and how many songs are on it. A local
+    /// record has no release year to give, so it gives the two facts it has rather than none.
+    private var factsTail: String {
+        ["Album", Fmt.count(group.tracks.count, "song")].joined(separator: " · ")
     }
 
     private var credits: [String] {
@@ -378,12 +374,18 @@ struct AlbumDetailScreen: View {
                 }
                 .frame(height: 25)
 
-                Text(metaLine)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white.opacity(0.62))
-                    .lineLimit(1)
-
-                artistLinks
+                HStack(spacing: 5) {
+                    artistLinks
+                    if !credits.isEmpty {
+                        Text("·")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.45))
+                    }
+                    Text(factsTail)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.62))
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -398,8 +400,8 @@ struct AlbumDetailScreen: View {
                 ForEach(Array(credits.enumerated()), id: \.offset) { index, name in
                     if index > 0 {
                         Text(", ")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(.white.opacity(0.7))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.5))
                     }
                     NavigationLink(
                         destination: LookupScreen(
@@ -407,7 +409,7 @@ struct AlbumDetailScreen: View {
                         )
                     ) {
                         Text(name)
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: 12, weight: .bold))
                             .foregroundColor(.white)
                             .lineLimit(1)
                     }
@@ -445,40 +447,20 @@ struct AlbumDetailScreen: View {
     }
 
     /// Keeping a record is the only way an offline app has anything to play, so the control
-    /// sits where subscribing sits on an artist: the left of the keys.
-    @ViewBuilder
+    /// sits where subscribing sits on an artist — and the owner asked for it to be the player's
+    /// download key at page size: grey and turning while the record is being fetched, the
+    /// record's own colour once the last song has landed.
     private var keepButton: some View {
         let kept = downloads.downloadedCount(in: group)
         let all = group.tracks.count
         let done = all > 0 && kept >= all
-        Button {
+        return CollectionDownloadKey(
+            saving: downloads.isBusy && !done,
+            saved: done,
+            tint: keyTint
+        ) {
             downloads.download(group.tracks)
-        } label: {
-            HStack(spacing: 6) {
-                if downloads.isBusy, !done {
-                    ProgressView()
-                        .scaleEffect(0.6)
-                        .frame(width: 12, height: 12)
-                } else {
-                    Image(systemName: done ? "checkmark" : "plus")
-                        .font(.system(size: 11, weight: .bold))
-                }
-                Text(done ? "Kept" : kept == 0 ? "Download" : "Get the rest")
-                    .font(.system(size: 13, weight: .semibold))
-            }
-            .foregroundColor(done ? Theme.textSecondary : Theme.background)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(Capsule().fill(done ? Color.white.opacity(0.10) : Color.white))
-            .overlay(
-                Capsule().strokeBorder(
-                    Color.white.opacity(done ? 0.18 : 0),
-                    lineWidth: 1
-                )
-            )
         }
-        .buttonStyle(PressShrinkStyle())
-        .disabled(done || downloads.isBusy)
     }
 
     // MARK: - Rows

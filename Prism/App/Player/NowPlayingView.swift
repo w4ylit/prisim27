@@ -72,6 +72,8 @@ private struct PlayerBody: View {
     }
 
     @State private var route: Route?
+    /// The metadata sheet. Base layer for now: the facts the file already carries.
+    @State private var showingInfo = false
     @State private var sheetDrag: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
@@ -84,6 +86,11 @@ private struct PlayerBody: View {
             // The ink comes from `NowPlayingView`, one level up: set here it reached the
             // children and never this struct's own `@Environment`.
             content
+                .sheet(isPresented: $showingInfo) {
+                    if let track = player.current {
+                        SongInfoScreen(track: track)
+                    }
+                }
         } else {
             Color.clear
         }
@@ -305,6 +312,11 @@ private struct PlayerBody: View {
     private func cover(_ track: Track, side: CGFloat) -> some View {
         ArtworkView(image: track.artwork, size: side, radius: 16)
             .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
+            // The owner's second way into the metadata page: hold the cover. A song is
+            // long-pressed on its picture, the way a phone long-presses anything it wants the
+            // facts about — and the three dots in the keys row is the first.
+            .contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: 0.45) { showingInfo = true }
     }
 
     /// Everything on this screen that is coloured comes from the cover — unless
@@ -522,6 +534,11 @@ private struct PlayerBody: View {
             Menu {
                 Section {
                     Text(track.techLine)
+                    Button {
+                        showingInfo = true
+                    } label: {
+                        Label("Song info", systemImage: "info.circle")
+                    }
                 }
                 Menu("Equalizer") {
                     ForEach(EqualizerPresets.all) { preset in

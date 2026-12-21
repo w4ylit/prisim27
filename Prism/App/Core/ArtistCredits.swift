@@ -8,16 +8,23 @@ import Foundation
 /// split here so each one is its own button, which is the only version of this where pressing
 /// a name takes you to that name.
 ///
-/// Splitting text is guesswork, and two of the guesses are worth stating. **&** is a separator:
-/// a duo like "Simon & Garfunkel" is therefore split into two names that each open the wrong
-/// page, and a feature like "A & B" opens the right one. Collaborations are far more common in
-/// a music library than bands with an ampersand in the name, so the split stays. **/** is *not*
-/// a separator, because "AC/DC" is one artist and losing that is worse than missing a link.
+/// Splitting text is guesswork, and the guesses are worth stating.
+///
+/// **& divides only when it is followed by a space**, and that is the owner's correction: a bare
+/// ampersand is inside names far more often than it is between them — "R&B", "S&P", "D&B" — and
+/// splitting those invented artists that do not exist, which turned an artist page into two
+/// broken ones. "A & B" still splits, because the space is what a collaboration looks like.
+///
+/// **/** is *not* a separator, because "AC/DC" is one artist. A duo whose name uses an
+/// ampersand ("Simon & Garfunkel") still splits, and that trade is unchanged: collaborations
+/// are commoner than ampersand duos.
 enum ArtistCredits {
-    /// `,` `;` `&` `×` and the feature verbs. Case-insensitive, so "FEAT." counts.
-    private static let separators = "\\s*(?:[,;&]|×|\\bfeat\\.?|\\bft\\.?|\\bfeaturing\\b|\\bwith\\b)\\s*"
+    /// `,` `;` `& ` `×` and the feature verbs. Case-insensitive, so "FEAT." counts.
+    private static let separators = "\\s*(?:[,;]|&\\s|×|\\bfeat\\.?|\\bft\\.?|\\bfeaturing\\b|\\bwith\\b)\\s*"
 
-    static func names(in credit: String) -> [String] {
+    /// `splitsAmpersand: false` leaves "A & B" as one name, for a caller that knows the string
+    /// is a single artist's name rather than a credit line.
+    static func names(in credit: String, splitsAmpersand: Bool = true) -> [String] {
         var text = credit.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return [] }
 
@@ -28,7 +35,10 @@ enum ArtistCredits {
         }
 
         var marked = text
-        if let regex = try? NSRegularExpression(pattern: separators, options: [.caseInsensitive]) {
+        let pattern = splitsAmpersand
+            ? separators
+            : separators.replacingOccurrences(of: "|&\\s", with: "")
+        if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
             let range = NSRange(marked.startIndex..<marked.endIndex, in: marked)
             marked = regex.stringByReplacingMatches(in: marked, options: [], range: range, withTemplate: "\u{1F}")
         }
