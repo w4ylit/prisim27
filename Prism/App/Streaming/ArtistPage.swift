@@ -9,8 +9,22 @@ struct RemoteAlbum: Identifiable, Hashable {
     let artworkURL: URL?
 
     var isSingle: Bool {
-        let lower = subtitle.lowercased()
-        return lower.contains("single") || lower.contains("ep")
+        ReleaseKind.isSingleOrEP(subtitle)
+    }
+}
+
+/// What a release shelf or subtitle says it is, read as whole words.
+///
+/// A substring test for "ep" called "Deep Purple" and "Sleep" EPs, and a test for "single" would
+/// have called "Singles" a single only by luck. Splitting on everything that is not a letter or a
+/// digit and comparing words is the same test a reader makes.
+enum ReleaseKind {
+    private static let singleOrEP: Set<String> = ["single", "singles", "ep", "eps"]
+
+    static func isSingleOrEP(_ text: String) -> Bool {
+        text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .contains { singleOrEP.contains($0) }
     }
 }
 
@@ -152,7 +166,7 @@ enum YTArtist {
                 title.contains("album") && !title.contains("single")
             },
             singles: albums(in: json) { title in
-                title.contains("single") || title.hasSuffix("eps") || title.contains("ep")
+                ReleaseKind.isSingleOrEP(title)
             }
         )
     }

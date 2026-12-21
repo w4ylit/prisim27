@@ -2032,3 +2032,25 @@ and several would have shipped bugs.
 - `speedDialAlbums` and `library.artists` were read in the body. `library.albums` groups the
   whole library on every access, and the speed dial called it once per recent track, on every
   redraw. Both are now computed once in `refreshLocalSections()` and held in state.
+
+## Build log 23 — release kinds read as words, and the WoofMusic snippets held
+
+A set of snippets was pasted in, said to be adapted from WoofMusic and "100% iOS 15". Three things
+were checked before any of them went in.
+
+- **Licence.** WoofMusic is GPL-3.0, and the brief lists it as a fork of Trop with no added value.
+  Adapted code from it would have made this MIT app GPL-3 when it is published, so none of it
+  was copied. This stands until the owner decides the licence question.
+- **Claims about our own code.** Two are true and verified: the substring test for "ep" (fixed
+  below), and `straplineTextOne` never being read (not yet changed). Two are unverified:
+  `subscriptionButton2` and the microformat fallback. Neither can be tested without a real answer.
+- **Compiling against our types.** The album-scope snippet calls a helper that does not exist
+  yet, and the header snippet folds strapline text in a different order from the one the header
+  parser expects. Neither is in the code.
+
+**Fixed:** `isSingle` and the singles shelf matched "ep" as a substring, so "Deep Purple" and
+"Sleep" were filed as EPs. `ReleaseKind.isSingleOrEP(_:)` now reads whole words, and
+`ReleaseKindTests` pins both sides.
+
+**Still open, waiting for real answers:** the strapline on album headers, the second subscription
+button, the microformat fallback, and scoping album tracks to the secondary column.
