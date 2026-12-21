@@ -5,6 +5,13 @@ name: Capture YouTube Music answers
 # The captures are uploaded as an artifact and are not committed.
 
 on:
+  # A push of these two files runs the capture on this branch. GitHub only lists a manual
+  # trigger once the workflow is on the default branch, so this is the route that works here.
+  push:
+    paths:
+      - ".github/workflows/capture-ytmusic.yml"
+      - "tools/ytmusic_capture_all.py"
+      - "tools/capture_ytmusic.py"
   workflow_dispatch:
     inputs:
       query:
