@@ -311,6 +311,9 @@ struct AlbumDetailScreen: View {
 
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
+    /// Which row's facts are being shown, if any. The album's rows are drawn here rather than
+    /// with `TrackRow`, so the long-press that opens the metadata sheet has to be wired here too.
+    @State private var infoTrack: Track?
     /// The record's colour, or white when that colour is too dark to carry a dark glyph.
     private var keyTint: Color {
         PageAccent.isReadable(accent) ? accent : .white
@@ -331,17 +334,17 @@ struct AlbumDetailScreen: View {
             VStack(spacing: 0) {
                 StickyScrollTracker(space: "album")
 
-                StickyHero(image: hero, tint: accent, height: 300, space: "album") {
+                StickyHero(image: hero, tint: accent, height: 430, space: "album") {
                     facts
                 }
 
                 controls
                     .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 12)
+                    .padding(.top, 16)
 
                 rows
                     .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 16)
+                    .padding(.top, 18)
             }
         }
         .bottomContentInset()
@@ -350,8 +353,8 @@ struct AlbumDetailScreen: View {
             title: group.title,
             subtitle: credits.first,
             space: "album",
-            fadeStart: 160,
-            fadeEnd: 225
+            fadeStart: 290,
+            fadeEnd: 355
         )
         .navigationBarHidden(true)
         .keepsSwipeBack()
@@ -360,34 +363,37 @@ struct AlbumDetailScreen: View {
 
     // MARK: - Header
 
+    /// The record as the catalogue's own page draws one — square, sharp, centred over a blurred
+    /// copy of itself, the name under it, then the credits — so an album looks the same whether
+    /// it is on the phone or on YouTube Music.
     private var facts: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            ArtworkView(image: group.artwork, size: 88, radius: 8)
+        VStack(spacing: 12) {
+            ArtworkView(image: group.artwork, size: 176, radius: 10)
+                .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
 
-            VStack(alignment: .leading, spacing: 3) {
-                Marquee(resetID: group.id) {
-                    Text(group.title)
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                }
-                .frame(height: 25)
-
-                HStack(spacing: 5) {
-                    artistLinks
-                    if !credits.isEmpty {
-                        Text("·")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.45))
-                    }
-                    Text(factsTail)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.white.opacity(0.62))
-                        .lineLimit(1)
-                }
+            Marquee(resetID: group.id) {
+                Text(group.title)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            .frame(height: 27)
+            .padding(.horizontal, 10)
+
+            HStack(spacing: 5) {
+                artistLinks
+                if !credits.isEmpty {
+                    Text("·")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.45))
+                }
+                Text(factsTail)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.white.opacity(0.62))
+                    .lineLimit(1)
+            }
         }
+        .frame(maxWidth: .infinity)
     }
 
     /// Every credit is its own link, for the same reason the player's are: one string is not
@@ -420,22 +426,25 @@ struct AlbumDetailScreen: View {
 
     // MARK: - Keys
 
+    /// Centred, the way a record's own page arranges them: the key to keep it, play at the size
+    /// a page gives it, mix, and the pin that used to live in a navigation bar this page no
+    /// longer has.
     private var controls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 18) {
             keepButton
-            Spacer(minLength: 0)
+
             RoundIconButton(
                 systemImage: "play.fill",
+                size: 58,
                 filled: true,
                 tint: keyTint,
                 accessibility: "Play"
             ) { player.playAll(group.tracks) }
-            RoundIconButton(systemImage: "shuffle", accessibility: "Mix") {
+
+            RoundIconButton(systemImage: "shuffle", size: 46, accessibility: "Mix") {
                 player.playAll(group.tracks, shuffled: true)
             }
-            // Pin lived in the navigation bar until the page grew its own. A record you can
-            // pin from the page you are looking at is the only version of this that makes
-            // sense, so the key moved into the row with the other two.
+
             RoundIconButton(
                 systemImage: app.pinnedAlbumKey == group.id ? "pin.fill" : "pin",
                 accessibility: app.pinnedAlbumKey == group.id ? "Unpin" : "Pin"
@@ -443,6 +452,7 @@ struct AlbumDetailScreen: View {
                 app.pinnedAlbumKey = app.pinnedAlbumKey == group.id ? nil : group.id
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     /// Keeping a record is the only way an offline app has anything to play, so the control
@@ -467,15 +477,62 @@ struct AlbumDetailScreen: View {
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel(text: "Songs")
-            ForEach(group.tracks) { track in
+            ForEach(Array(group.tracks.enumerated()), id: \.element.id) { index, track in
                 Button {
                     player.play(track, in: group.tracks)
                 } label: {
-                    TrackRow(track: track, isCurrent: player.current?.id == track.id)
+                    // A record's own rows are numbered, not thumbnailed: ten copies of the same
+                    // sleeve say nothing. The format and the length stay, because on this page
+                    // they are facts about files this device holds.
+                    HStack(spacing: 12) {
+                        Text("\(index + 1)")
+                            .font(Theme.mono(11))
+                            .foregroundColor(
+                                player.current?.id == track.id ? Theme.accent : Theme.textTertiary
+                            )
+                            .frame(width: 20, alignment: .center)
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(track.title)
+                                .font(Theme.title(15))
+                                .foregroundColor(
+                                    player.current?.id == track.id ? Theme.accent : Theme.textPrimary
+                                )
+                                .lineLimit(1)
+                            Text(track.artistKey)
+                                .font(Theme.body(12))
+                                .foregroundColor(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text(track.format)
+                                .font(Theme.micro(10))
+                                .tracking(0.8)
+                                .foregroundColor(Theme.textSecondary)
+                            Text(Fmt.time(track.duration))
+                                .font(Theme.mono(10))
+                                .foregroundColor(Theme.textTertiary)
+                        }
+                    }
+                    .padding(.vertical, 9)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                Divider().background(Theme.edge).padding(.leading, 58)
+                .contextMenu {
+                    Button {
+                        infoTrack = track
+                    } label: {
+                        Label("Song info", systemImage: "info.circle")
+                    }
+                }
+                Divider().background(Theme.edge).padding(.leading, 32)
             }
+        }
+        .sheet(item: $infoTrack) { track in
+            SongInfoScreen(track: track)
         }
     }
 

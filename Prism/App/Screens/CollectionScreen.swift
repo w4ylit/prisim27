@@ -40,31 +40,31 @@ struct CollectionScreen: View {
             VStack(spacing: 0) {
                 StickyScrollTracker(space: "collection")
 
-                StickyHero(image: hero, tint: accent, height: 300, space: "collection") {
+                StickyHero(image: hero, tint: accent, height: 430, space: "collection") {
                     facts
                 }
 
                 if !tracks.isEmpty {
                     controls
                         .padding(.horizontal, Theme.gutter)
-                        .padding(.top, 12)
+                        .padding(.top, 16)
                 }
 
                 rows
                     .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 14)
+                    .padding(.top, 18)
             }
         }
         .bottomContentInset()
         .background(Theme.background.ignoresSafeArea())
-        // The hero is 300 points tall, so its facts go between 160 and 225 — and the bar has
+        // The hero is 430 points tall, so its facts go between 290 and 355 — and the bar has
         // the same two numbers, which is what keeps the hand-off seamless.
         .prismStickyHeader(
             title: header?.title ?? title,
             subtitle: header?.artistName,
             space: "collection",
-            fadeStart: 160,
-            fadeEnd: 225
+            fadeStart: 290,
+            fadeEnd: 355
         )
         .navigationBarHidden(true)
         .keepsSwipeBack()
@@ -73,25 +73,37 @@ struct CollectionScreen: View {
 
     // MARK: - Header
 
-    /// The small square cover and the three facts, sitting on the bottom of the blurred one.
-    /// The order is the owner's: the name, then what the record is, then whose it is.
+    /// The record, as YouTube Music draws one: its own square, sharp, centred over a blurred
+    /// copy of itself, the name under it, then the facts.
+    ///
+    /// This replaced a small square beside three lines of text at the bottom of the hero, which
+    /// was tidy and read as a list row rather than a record. A cover you can look at is the
+    /// thing an album page is for — everything under it is annotation.
     private var facts: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            RemoteArtwork(url: header?.artworkURL ?? tracks.first?.artworkURL, size: 88, radius: 8)
+        VStack(spacing: 12) {
+            RemoteArtwork(url: coverURL, size: 176, radius: 10)
+                .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Marquee(resetID: header?.title ?? title) {
-                    Text(header?.title ?? title)
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                }
-                .frame(height: 25)
-
-                factsLine
+            Marquee(resetID: header?.title ?? title) {
+                Text(header?.title ?? title)
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            .frame(height: 27)
+            .padding(.horizontal, 10)
+
+            factsLine
         }
+        // Centred, and only as wide as the page: the cover does not stretch and the facts do
+        // not wrap around it.
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The page's own cover: the header's sleeve, or the first row's when a response arrives
+    /// without one.
+    private var coverURL: URL? {
+        header?.artworkURL ?? tracks.first?.artworkURL
     }
 
     /// The owner's line, in the owner's order: the artist in bold, a dot, then what the record
@@ -138,22 +150,27 @@ struct CollectionScreen: View {
         }
     }
 
+    /// The reference's action row, centred: the record's key on the left, play in the middle at
+    /// the size the page gives it, mix on the right.
     private var controls: some View {
-        HStack(spacing: 10) {
-            Spacer(minLength: 0)
+        HStack(spacing: 18) {
             CollectionDownloadKey(
                 saving: savingAlbum,
                 saved: albumSaved,
                 tint: keyTint
             ) { saveAlbum() }
+
             RoundIconButton(
                 systemImage: "play.fill",
+                size: 58,
                 filled: true,
                 tint: keyTint,
                 accessibility: "Play"
             ) { play(from: 0) }
-            RoundIconButton(systemImage: "shuffle", accessibility: "Shuffle") { mix() }
+
+            RoundIconButton(systemImage: "shuffle", size: 46, accessibility: "Mix") { mix() }
         }
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Rows
@@ -193,8 +210,16 @@ struct CollectionScreen: View {
                     Button {
                         play(from: index)
                     } label: {
-                        HStack(spacing: 10) {
-                            RemoteArtwork(url: track.artworkURL, size: 40)
+                        // Numbered rather than thumbnailed: every row of a record wears the
+                        // same cover, so ten copies of it in a column say nothing and cost a
+                        // download each. The number is the position in the record, which is
+                        // the one thing a row on this page knows that a row elsewhere does not.
+                        HStack(spacing: 12) {
+                            Text("\(index + 1)")
+                                .font(Theme.mono(11))
+                                .foregroundColor(Theme.textTertiary)
+                                .frame(width: 20, alignment: .center)
+
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(track.title)
                                     .font(Theme.body(13))
@@ -212,11 +237,11 @@ struct CollectionScreen: View {
                                     .foregroundColor(Theme.textTertiary)
                             }
                         }
-                        .padding(.vertical, 5)
+                        .padding(.vertical, 9)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    Divider().background(Theme.edge).padding(.leading, 50)
+                    Divider().background(Theme.edge).padding(.leading, 32)
                 }
             }
         }

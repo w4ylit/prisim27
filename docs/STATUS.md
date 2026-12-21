@@ -1891,3 +1891,32 @@ What was adapted, and why:
 - **`StickyPageBar` and `onHeroCollapse` are gone.** `StickyHero` is now only a picture: pinned,
   stretchy, with the reference gradient and its own fade. All the `presentationMode`s that the
   pages no longer need went with it.
+
+## Build log 19 — the album page, drawn like a record
+
+The owner's reference for the album page was YouTube Music's own: a square cover, sharp, centred
+over a blurred copy of itself; the name under it; the facts; the three keys in a row; the songs
+numbered. Taken, and applied to **both** album pages — the catalogue one (`CollectionScreen`) and
+the local one (`AlbumDetailScreen`) — because an album that looked different depending on whether
+the phone owned it was the old split, and this app's answer to that split has been "same page,
+same shape" since the library pages.
+
+- The header block is now a centred 176-point square with the record's own shadow, the name at 22
+  points bold, and the facts line under it in the owner's order (`BoldArtist · Album · 2016 · 12
+  songs`). It was a small square beside three lines at the bottom of the hero, which read as a
+  list row.
+- The hero is 430 points, so the hand-off moved with it: 290 → 355, the same two numbers in
+  `StickyHero` and in `prismStickyHeader`. The picture is the blurred cover, so the backdrop the
+  reference paints below the header is the same photograph, from one download.
+- The keys are centred: the record's download key, play at 58 points, mix. The local page keeps
+  its pin as a fourth key — it used to live in a navigation bar this page no longer draws.
+- The rows are numbered, not thumbnailed. Every row of a record wears the same sleeve, so ten
+  copies in a column say nothing and cost a download each; the number is the position in the
+  record. The local page keeps its format readout, because there those facts are about files the
+  device holds, and the long press that opens the metadata sheet moved onto the new row with it.
+
+Not taken from the suggestion: **no engine is backported from `Lily-ios`, `yt-music`, `Trop` or
+`Kaset`.** The browse parser this app already has takes a `UC…` id and returns listeners, top
+songs, albums and singles (`ArtistPage.swift`), and an `MPREb_…` id and returns the header, the
+facts and the rows (`YTMusicHome.swift`); there is nothing in those repositories this needs, and
+three of them require iOS 26 at runtime.
