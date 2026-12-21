@@ -1983,3 +1983,52 @@ Not taken:
 - **A Mix button on Home.** Home already has play and shuffle on the pages it leads to, and a
   second shuffle-all sat beside the greeting with nothing to say what it would play.
 - **Hard-coded greeting copy from the sketch.** The Home already has a greeting from the clock.
+
+## Build log 22 — one bar for every scrolling page, and what the snippet got wrong
+
+The sticky-header snippet was reviewed against the code, not pasted. Several parts were right,
+and several would have shipped bugs.
+
+**Taken as written, in substance**
+
+- The **tab bar as a modifier** (`prismStickyTabHeader`). Home, Library and Settings no longer
+  depend on a shared global value (`TabChrome`), and the shell no longer draws a strip over them.
+- **`StickyBarBackdrop`**, with its `Glass.enabled` fallback, and the **backdrop extends up behind
+  the status bar** (`ignoresSafeArea(edges: .top)`). Build log 18 said the opposite and was wrong:
+  without it, the glass stops at a line under the clock when the bar appears.
+- **The detail bar without the lag**: no `.animation` on `shown`, a guard so state is written only
+  when the value moves by more than half a percent, the chevron cross-fade instead of a colour
+  switch, and `shown` clamped to 0...1.
+- **`StickyHeroMetrics.fadeRange(for:)`**, so the fade numbers are written once. The hero's photo
+  offset is clamped to its own height.
+
+**Changed from the snippet, and why**
+
+- **The tracker is not `tracker()`.** The snippet's `tracker()` made a tracker with a random
+  `UUID` space, which the page cannot reach, so it could not have worked. Pages pass a space name
+  and place `StickyScrollTracker(space:)` themselves, as before.
+- **The tracker is a `.background` on the tab's stack, not its first child.** The tab stacks have
+  a spacing of 14 to 18 points, and a zero-height first child takes its own gap, which would
+  have pushed every tab down by that much.
+- **Popgesture: a single shared gate, not a coordinator per page.** UIKit holds a gesture's
+  delegate weakly. The snippet's coordinator belongs to the page that set it, so it dies with
+  the page, the delegate goes back to nil, and the root of the stack freezes again. The gate is
+  static and asks the navigation controller how deep it is.
+- **The bar takes touches only on its back button.** The snippet's backdrop was not
+  hit-test-disabled, and a transparent band over the top of a tab swallows the taps meant for the
+  controls under it, such as the settings gear on Home.
+- **Two bar heights.** A detail bar is 48 with the chevron; a tab bar is 40 with no chevron.
+
+**Kept as it was**
+
+- **Search keeps the shell's strip.** Its title sits above its results rather than inside a scroll
+  view, so it cannot take the modifier without moving its search field. `TabChrome` and
+  `StickyTabBar` stay for that one tab, and RootShell draws the strip only for Search.
+- `PageHero` in `PageChrome.swift` is not used anywhere. It is dead code, left for a separate
+  tidy-up.
+
+**Fixed while checking Home's last change**
+
+- `speedDialAlbums` and `library.artists` were read in the body. `library.albums` groups the
+  whole library on every access, and the speed dial called it once per recent track, on every
+  redraw. Both are now computed once in `refreshLocalSections()` and held in state.

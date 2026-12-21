@@ -3,16 +3,13 @@ import UIKit
 
 /// The headers, in one place.
 ///
-/// Three things the owner asked for, and they are the same idea at three sizes:
-///
-/// - **A bar over every tab** that stays put while the screen scrolls under it. The tab
-///   screens already drew their own large titles; this adds the strip that appears once the
-///   title has gone, so you never lose track of where you are.
-/// - **A page hero that collapses.** An artist's photograph, an album's sleeve, a playlist's
-///   cover: it fills the top, and as it scrolls away a bar takes its place with the name and a
-///   way back. This is the shape of `Learnin-IOS/StickyHeader` — the picture pinned under a
-///   gradient whose opacity follows the scroll — rebuilt on iOS 15's APIs and on this app's
-///   own type.
+/// - **The bar** every scrolling page wears is in `StickyDetailHeader.swift`: one modifier, used by
+///   the tabs and by the detail pages alike.
+/// - **The hero** a detail page opens with — a photograph, a sleeve — is `StickyHero` below. It
+///   fades its facts on the same ramp the bar fades in on, from `StickyHeroMetrics`.
+/// - **The strip over Search** is `StickyTabBar`, which still runs on `TabChrome`. Search's own
+///   title sits above its results rather than inside a scroll view, so it has not been moved to
+///   the modifier yet.
 /// - **A settings key on the top of every screen**, which is also the way into the numbers.
 
 // MARK: - What the screens tell the shell
@@ -75,9 +72,9 @@ extension View {
     }
 }
 
-// MARK: - The bar over the tabs
+// MARK: - The strip over Search
 
-/// The strip that appears at the top of a tab once its own title has scrolled away.
+/// The strip over Search, for as long as Search's title sits outside its scroll view.
 ///
 /// Transparent at rest — so the screens keep their own large titles — and a glass bar with the
 /// tab's name once the content is under it. Nothing here is tappable: it is a label, and a
@@ -123,6 +120,20 @@ struct StickyTabBar: View {
 
 // MARK: - The hero that collapses
 
+/// The numbers a hero and its bar share, in one place, so that no page writes them twice.
+///
+/// A hero of height `h` fades its facts from `h - fadeLead` to `h - fadeTrail` points of scroll,
+/// and the bar fades in over exactly that range. Pages call `fadeRange(for:)` and pass the two
+/// results to `prismStickyHeader`, so the name and the bar meet on one curve.
+enum StickyHeroMetrics {
+    static let fadeLead: CGFloat = 140
+    static let fadeTrail: CGFloat = 75
+
+    static func fadeRange(for height: CGFloat) -> (start: CGFloat, end: CGFloat) {
+        (start: height - fadeLead, end: height - fadeTrail)
+    }
+}
+
 struct StickyHero<Content: View>: View {
     let image: UIImage?
     /// What the gradient lands on before the page's background.
@@ -151,14 +162,8 @@ struct StickyHero<Content: View>: View {
             let minY = proxy.frame(in: .named(space)).minY
             // Pulling down grows the picture rather than opening a gap above it.
             let stretch = max(0, minY)
-            // The hand-off, in points rather than in fractions of the hero: the facts start
-            // leaving 140 points before the hero's own bottom edge reaches the bar and have
-            // gone by 75. The numbers come from the reference the owner sent, where the same
-            // two constants are written in the same two places — that is what makes the title
-            // and the bar meet instead of one disappearing before the other arrives.
-            let startFade = height - 140
-            let endFade = height - 75
-            let progress = max(0, min(1, (-minY - startFade) / max(1, endFade - startFade)))
+            let range = StickyHeroMetrics.fadeRange(for: height)
+            let progress = max(0, min(1, (-minY - range.start) / max(1, range.end - range.start)))
 
             ZStack(alignment: .bottomLeading) {
                 Theme.background
@@ -171,8 +176,11 @@ struct StickyHero<Content: View>: View {
                                 .aspectRatio(contentMode: .fill)
                                 // The photograph is pinned to the top of the screen while the
                                 // page travels under it, so the name reads as riding the
-                                // picture rather than sliding across a banner.
-                                .offset(y: minY < 0 ? -minY : 0)
+                                // picture rather than sliding across a banner. The offset stops
+                                // at the hero's own height: past that the picture is off the
+                                // bottom of its own frame anyway, and an unbounded offset is
+                                // work done for nothing.
+                                .offset(y: minY < 0 ? min(height, -minY) : 0)
                         }
                     }
                     .clipped()
@@ -210,16 +218,34 @@ struct StickyHero<Content: View>: View {
 
 /// The interactive edge-swipe back gesture, which a hidden navigation bar takes away.
 ///
-/// Every page here draws its own bar, and `navigationBarHidden(true)` disables the swipe that
-/// a pushed screen is supposed to keep. Re-enabling it is a delegate assignment; the view this
-/// rides on is zero-sized and does nothing else.
+/// Every page here draws its own bar, and `navigationBarHidden(true)` disables the swipe that a
+/// pushed screen is supposed to keep. Re-enabling it means giving the navigation controller's
+/// recogniser a delegate, and that delegate has to answer one question: is there anything to pop?
+/// At the root of a stack there is not, and a recogniser that begins there is what freezes the
+/// navigation stack.
+///
+/// The delegate is a single shared gate rather than a coordinator per page. UIKit holds a
+/// gesture's delegate weakly, so a coordinator owned by the page that set it dies with that page
+/// — and the recogniser is back to having no delegate, which is the freeze.
+private final class PopGate: NSObject, UIGestureRecognizerDelegate {
+    static let shared = PopGate()
+
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        // The recogniser's view is the navigation controller's own view, and that view's next
+        // responder is the controller.
+        let navigation = recognizer.view?.next as? UINavigationController
+        return (navigation?.viewControllers.count ?? 0) > 1
+    }
+}
+
 struct PopGestureEnabler: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         let controller = UIViewController()
         controller.view.backgroundColor = .clear
         DispatchQueue.main.async {
-            controller.navigationController?.interactivePopGestureRecognizer?.delegate = nil
-            controller.navigationController?.interactivePopGestureRecognizer?.isEnabled = true
+            guard let navigation = controller.navigationController else { return }
+            navigation.interactivePopGestureRecognizer?.delegate = PopGate.shared
+            navigation.interactivePopGestureRecognizer?.isEnabled = true
         }
         return controller
     }

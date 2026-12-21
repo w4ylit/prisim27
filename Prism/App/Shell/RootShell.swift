@@ -29,10 +29,12 @@ struct RootShell: View {
                     // the safe-area boundary — applied after the height is measured, so it is
                     // invisible to `Measure` and has to be added here.
                     .environment(\.shellChromeHeight, overlaySpace + BottomInset.float)
-                    // The sticky strip: transparent at rest, the tab's name once the
-                    // screen's own title has scrolled away.
+                    // The strip over Search, the only tab still on the shell's chrome. Every other
+                    // tab wears its own bar through `prismStickyTabHeader`.
                     .overlay(alignment: .top) {
-                        StickyTabBar(title: app.selectedTab.title, depth: chrome.depth)
+                        if app.selectedTab == .search {
+                            StickyTabBar(title: app.selectedTab.title, depth: chrome.depth)
+                        }
                     }
             }
             // **One** reservation, not two.

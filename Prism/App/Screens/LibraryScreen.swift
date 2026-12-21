@@ -112,10 +112,11 @@ struct LibraryScreen: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .reportsScrollDepth(.library)
+                .background(StickyScrollTracker(space: "library"))
             }
             .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
+            .prismStickyTabHeader(title: ShellTab.library.title, space: "library")
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)

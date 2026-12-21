@@ -35,6 +35,11 @@ struct CollectionScreen: View {
         PageAccent.isReadable(accent) ? accent : .white
     }
 
+    /// The hero is 430 points, so its facts and the bar share the range it gives.
+    private var heroFade: (start: CGFloat, end: CGFloat) {
+        StickyHeroMetrics.fadeRange(for: 430)
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
@@ -63,8 +68,8 @@ struct CollectionScreen: View {
             title: header?.title ?? title,
             subtitle: header?.artistName,
             space: "collection",
-            fadeStart: 290,
-            fadeEnd: 355
+            fadeStart: heroFade.start,
+            fadeEnd: heroFade.end
         )
         .navigationBarHidden(true)
         .keepsSwipeBack()

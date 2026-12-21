@@ -16,6 +16,8 @@ struct HomeScreen: View {
     /// library of thousands is a sort, and the body redraws whenever the feed or the clock does.
     @State private var dailyPicks: [Track] = []
     @State private var mostPlayed: [Track] = []
+    @State private var speedDialGroups: [TrackGroup] = []
+    @State private var artistGroups: [TrackGroup] = []
 
     private var pinned: TrackGroup? {
         guard let key = app.pinnedAlbumKey else { return nil }
@@ -57,7 +59,7 @@ struct HomeScreen: View {
                     }
                     .padding(.top, 4)
 
-                    if !library.tracks.isEmpty {
+                    if !speedDialGroups.isEmpty {
                         speedDial
                     }
 
@@ -109,7 +111,7 @@ struct HomeScreen: View {
                         albumShelf
                     }
 
-                    if !library.artists.isEmpty {
+                    if !artistGroups.isEmpty {
                         SectionLabel(text: "Artists")
                         artistRail
                     }
@@ -119,11 +121,12 @@ struct HomeScreen: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                // The shell's sticky bar needs to know when this tab's title has gone.
-                .reportsScrollDepth(.home)
+                // The tab's own bar reads this to know when the greeting has scrolled away.
+                .background(StickyScrollTracker(space: "home"))
             }
             .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
+            .prismStickyTabHeader(title: ShellTab.home.title, space: "home")
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
@@ -149,15 +152,19 @@ struct HomeScreen: View {
     // MARK: - The local half: speed dial, quick picks, artists, most played
 
     /// Ten albums in the order the phone last played them, then the rest of the library's.
-    private var speedDialAlbums: [TrackGroup] {
+    ///
+    /// Computed from the library once per change, in `refreshLocalSections`. It used to be a
+    /// property read by the body, and each read grouped the whole library again, once per recent
+    /// track.
+    private static func computeSpeedDial(recent: [Track], albums: [TrackGroup]) -> [TrackGroup] {
+        let byID = Dictionary(uniqueKeysWithValues: albums.map { ($0.id, $0) })
         var seen = Set<String>()
         var ordered: [TrackGroup] = []
         for track in recent {
-            guard let group = library.albums.first(where: { $0.id == track.albumKey }),
-                  seen.insert(group.id).inserted else { continue }
+            guard let group = byID[track.albumKey], seen.insert(group.id).inserted else { continue }
             ordered.append(group)
         }
-        for group in library.albums where seen.insert(group.id).inserted {
+        for group in albums where seen.insert(group.id).inserted {
             ordered.append(group)
         }
         return Array(ordered.prefix(10))
@@ -198,8 +205,14 @@ struct HomeScreen: View {
     }
 
     private func refreshLocalSections() {
+        let albums = library.albums
         dailyPicks = Self.computeDailyPicks(from: library.tracks)
         mostPlayed = Self.computeMostPlayed(from: library.tracks, events: log.events)
+        speedDialGroups = Self.computeSpeedDial(
+            recent: app.recentlyPlayed(in: library.tracks),
+            albums: albums
+        )
+        artistGroups = Array(library.artists.prefix(12))
     }
 
     /// Ten albums in two rows of five, all on screen at once: a speed dial is a grid you can
@@ -211,7 +224,7 @@ struct HomeScreen: View {
                 columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
                 spacing: 8
             ) {
-                ForEach(speedDialAlbums) { album in
+                ForEach(speedDialGroups) { album in
                     NavigationLink(destination: AlbumDetailScreen(group: album)) {
                         SpeedDialTile(group: album)
                     }
@@ -281,7 +294,7 @@ struct HomeScreen: View {
     private var artistRail: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 16) {
-                ForEach(library.artists.prefix(12)) { artist in
+                ForEach(artistGroups) { artist in
                     NavigationLink(
                         destination: LookupScreen(
                             request: PageRequest(title: artist.title, lookup: .artist(artist.title))
@@ -512,6 +525,11 @@ struct AlbumDetailScreen: View {
         ArtistCredits.names(in: group.subtitle)
     }
 
+    /// The hero is 430 points, so its facts and the bar share the range it gives.
+    private var heroFade: (start: CGFloat, end: CGFloat) {
+        StickyHeroMetrics.fadeRange(for: 430)
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
@@ -536,8 +554,8 @@ struct AlbumDetailScreen: View {
             title: group.title,
             subtitle: credits.first,
             space: "album",
-            fadeStart: 290,
-            fadeEnd: 355
+            fadeStart: heroFade.start,
+            fadeEnd: heroFade.end
         )
         .navigationBarHidden(true)
         .keepsSwipeBack()

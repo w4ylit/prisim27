@@ -1,104 +1,136 @@
 import SwiftUI
 
-/// The sticky bar every detail page wears, as one modifier.
+/// The sticky bar, as one modifier, for every scrolling page in the app.
 ///
-/// A page used to keep its own `@State collapse` and hand it to a bar in an overlay, which worked
-/// but put the same twenty lines in three files and made "does this page have a header" a
-/// property of whether the author remembered to wire it up. This is the owner's shape: a
-/// zero-height tracker goes first inside the scroll content, the modifier reads it, and the bar
-/// owns everything else — including the way back, so there is no page where the back button can
-/// be forgotten.
+/// Two kinds of page wear it, and they differ in one thing:
 ///
-/// It reads the content's own offset rather than the hero's: a page with no photograph at all —
-/// a playlist, a list — gets the same bar from the same code, and the fade is two numbers the
-/// page chooses.
+/// - **A detail page** (artist, album, playlist) has a way back. Its bar is 48 points with a
+///   chevron, the name in bold and the subtitle under it. At the top of the page the chevron is
+///   white in a translucent black circle over the photograph; as the bar's material arrives the
+///   circle fades and the chevron turns to the bar's own ink.
+/// - **A tab** (home, library, settings) has nothing to go back to. Its bar is 40 points with the
+///   tab's name and nothing else, and it takes no touches at all.
 ///
-/// **The back button is always there.** At the top of the page it is a white chevron in a
-/// translucent black circle over whatever is behind it; as the bar's material arrives the circle
-/// fades away and the chevron turns to the bar's own ink. A page you cannot leave at the top is
-/// a page with no back button, which is what the first version was.
+/// Both read the same thing: a zero-height tracker placed in the page's own scroll content
+/// publishes how far the content has moved, and the modifier turns that into one number, `shown`,
+/// that drives everything in the bar. The bar follows the scroll one-to-one. There is no animation
+/// on `shown`, because an animation on a value that the scroll already drives is what made the
+/// old bar lag behind the finger.
+///
+/// The backdrop extends up behind the status bar, so the glass reaches the top of the screen when
+/// it appears rather than stopping at a line under the clock.
 
-private struct DetailScrollKey: PreferenceKey {
+/// The scroll offset of a page, read by `StickyHeaderModifier`. One key for detail pages and tabs
+/// alike, because a tab is a page that happens to have no back button.
+struct StickyScrollKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = nextValue()
     }
 }
 
-/// Place this as the **first** item inside a detail page's scroll content.
+/// Reports how far a page's content has travelled inside the named coordinate space.
 ///
-/// Zero height, no drawing, one preference: the distance the content has travelled inside the
-/// page's own coordinate space. `space` must match the one the modifier was given.
+/// Place it in one of two ways, with the same space name as the scroll view the header is attached
+/// to:
+///
+/// - as a **background** of the page's first content stack, which is the form to use when that
+///   stack has a spacing: a zero-height view as the first child would still take a gap;
+/// - as the **first child** of a stack with no spacing, which is what the detail pages do.
+///
+/// It is zero-height and draws nothing, and it does not take touches.
 struct StickyScrollTracker: View {
-    var space: String
+    let space: String
 
     var body: some View {
         GeometryReader { proxy in
             Color.clear.preference(
-                key: DetailScrollKey.self,
+                key: StickyScrollKey.self,
                 value: proxy.frame(in: .named(space)).minY
             )
         }
         .frame(height: 0)
-        // A reader that can be touched is a reader that eats the first scroll of the page.
         .allowsHitTesting(false)
     }
 }
 
-struct StickyDetailHeaderModifier<Trailing: View>: ViewModifier {
+/// The backdrop behind a sticky bar: the system's thin material, a wash of the bar's colour over
+/// it, and the same thing solid when the user has turned glass off.
+///
+/// Its opacity is the bar's `shown`, so it is invisible at the top of the page and fully there once
+/// the name has gone.
+struct StickyBarBackdrop: View {
+    var tint: Color = Theme.background
+    var strength: Double = 0.55
+    var opacity: Double
+
+    var body: some View {
+        ZStack {
+            if Glass.enabled {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .opacity(opacity)
+                Rectangle()
+                    .fill(tint.opacity(strength * opacity))
+            } else {
+                tint.opacity(0.96 * opacity)
+            }
+        }
+    }
+}
+
+struct StickyHeaderModifier: ViewModifier {
     let title: String
     var subtitle: String?
-    /// The page's scroll coordinate space. One per page, so a page pushed from a page cannot
-    /// read its parent's offset.
-    var space: String
-    /// The scroll distance at which the name starts going and is fully gone. In points, from the
-    /// content's own top — the same two numbers the hero fades its facts on, so the name and the
-    /// bar meet instead of one leaving before the other arrives.
+    /// The page's scroll coordinate space. One per page, so a page pushed from a page cannot read
+    /// its parent's offset.
+    let space: String
+    /// The scroll distance at which the bar starts to show and is fully there. In points, from the
+    /// content's own top: the same two numbers a hero fades its facts on, so the name and the bar
+    /// meet instead of one leaving before the other arrives.
     var fadeStart: CGFloat
     var fadeEnd: CGFloat
-    var trailing: Trailing
+    /// Detail pages have a way back; tabs do not.
+    var showsBack: Bool
 
     @Environment(\.presentationMode) private var presentation
-    @State private var offset: CGFloat = 0
+    @State private var shown: CGFloat = 0
 
-    private var shown: CGFloat {
-        min(1, max(0, (-offset - fadeStart) / max(fadeEnd - fadeStart, 1)))
+    private var barHeight: CGFloat { showsBack ? 48 : 40 }
+
+    /// The name is the same size and weight as the way back on a detail page — one line of bold
+    /// text — and the tab's own title style on a tab.
+    private var titleFont: Font {
+        showsBack ? Font.system(size: 16, weight: .bold) : Theme.title(15)
     }
 
     func body(content: Content) -> some View {
         content
             .coordinateSpace(name: space)
-            .onPreferenceChange(DetailScrollKey.self) { offset = $0 }
+            .onPreferenceChange(StickyScrollKey.self) { minY in
+                let next = min(1, max(0, (-minY - fadeStart) / max(fadeEnd - fadeStart, 1)))
+                // A point is below what the eye reads. Writing state on every pixel of a scroll
+                // is what made the old bar stutter.
+                guard abs(next - shown) > 0.005 else { return }
+                shown = next
+            }
             .overlay(alignment: .top) { bar }
     }
 
     private var bar: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button {
-                    presentation.wrappedValue.dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(shown > 0.6 ? Theme.textPrimary : .white)
-                        .frame(width: 34, height: 34)
-                        .background(
-                            Circle().fill(Color.black.opacity(0.34 * (1 - shown)))
-                        )
-                        .contentShape(Rectangle())
+                if showsBack {
+                    backButton
                 }
-                .buttonStyle(PressShrinkStyle())
-                .accessibilityLabel("Back")
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        // The owner's rule from two batches ago: the name and the way back are
-                        // the same size and the same weight — one line of bold text, twice.
-                        .font(.system(size: 16, weight: .bold))
+                        .font(titleFont)
                         .foregroundColor(Theme.textPrimary)
                         .lineLimit(1)
 
-                    if let subtitle, !subtitle.isEmpty {
+                    if showsBack, let subtitle, !subtitle.isEmpty {
                         Text(subtitle)
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundColor(Theme.textTertiary)
@@ -107,41 +139,63 @@ struct StickyDetailHeaderModifier<Trailing: View>: ViewModifier {
                 }
                 .opacity(Double(shown))
                 // A few points of rise as it settles in, which is the reference's own gesture.
-                .offset(y: (1 - shown) * 6)
+                .offset(y: showsBack ? (1 - shown) * 6 : 0)
                 .allowsHitTesting(false)
 
                 Spacer(minLength: 0)
-
-                trailing
             }
             .padding(.horizontal, Theme.gutter)
-            .frame(height: 48)
+            .frame(height: barHeight)
 
             Rectangle()
                 .fill(Theme.edge)
-                .frame(height: 1)
+                .frame(height: 1 / UIScreen.main.scale)
                 .opacity(Double(shown))
+                .allowsHitTesting(false)
         }
+        // A tab's bar takes no touches: it sits over the top of the screen, where the tab's own
+        // controls live, and a transparent strip that swallows taps is a bug. A detail page's bar
+        // takes touches only on its button.
+        .allowsHitTesting(showsBack)
         .background(
-            ZStack {
-                if Glass.enabled {
-                    GlassSurface(radius: 0, tint: Theme.background, strength: 0.55)
-                } else {
-                    Theme.background.opacity(0.96)
-                }
-            }
-            .opacity(Double(shown))
+            StickyBarBackdrop(strength: 0.55, opacity: Double(shown))
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
         )
-        .animation(.easeOut(duration: 0.12), value: shown)
+    }
+
+    /// The way back. White over the photograph, ink over the bar, and a translucent circle behind
+    /// it only while there is no bar yet.
+    private var backButton: some View {
+        Button {
+            presentation.wrappedValue.dismiss()
+        } label: {
+            ZStack {
+                Image(systemName: "chevron.left")
+                    .foregroundColor(.white)
+                    .opacity(Double(1 - shown))
+                Image(systemName: "chevron.left")
+                    .foregroundColor(Theme.textPrimary)
+                    .opacity(Double(shown))
+            }
+            .font(.system(size: 17, weight: .semibold))
+            .frame(width: 34, height: 34)
+            .background(
+                Circle().fill(Color.black.opacity(0.34 * Double(1 - shown)))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressShrinkStyle())
+        .accessibilityLabel("Back")
     }
 }
 
 extension View {
-    /// Attach to the page's scroll view, with `StickyScrollTracker(space:)` first inside it.
+    /// A detail page's bar. Attach to the page's `ScrollView`, with `StickyScrollTracker(space:)`
+    /// inside its content under the same name.
     ///
-    /// Two overloads rather than one with a defaulted `@ViewBuilder` trailing closure: a generic
-    /// parameter cannot be inferred from a default argument, so the version with no trailing
-    /// content is a plain function and the one with it is generic.
+    /// The fade numbers should come from `StickyHeroMetrics.fadeRange(for:)` when the page has a
+    /// hero, so the bar and the hero's facts share one ramp.
     func prismStickyHeader(
         title: String,
         subtitle: String? = nil,
@@ -149,31 +203,34 @@ extension View {
         fadeStart: CGFloat = 180,
         fadeEnd: CGFloat = 250
     ) -> some View {
-        prismStickyHeader(
-            title: title,
-            subtitle: subtitle,
-            space: space,
-            fadeStart: fadeStart,
-            fadeEnd: fadeEnd
-        ) { EmptyView() }
-    }
-
-    func prismStickyHeader<Trailing: View>(
-        title: String,
-        subtitle: String? = nil,
-        space: String,
-        fadeStart: CGFloat = 180,
-        fadeEnd: CGFloat = 250,
-        @ViewBuilder trailing: () -> Trailing
-    ) -> some View {
         modifier(
-            StickyDetailHeaderModifier(
+            StickyHeaderModifier(
                 title: title,
                 subtitle: subtitle,
                 space: space,
                 fadeStart: fadeStart,
                 fadeEnd: fadeEnd,
-                trailing: trailing()
+                showsBack: true
+            )
+        )
+    }
+
+    /// A tab's bar: the tab's name, no way back, no touches. The fade is shorter than a page's
+    /// because a tab's own title is a single line near the top, not a hero.
+    func prismStickyTabHeader(
+        title: String,
+        space: String,
+        fadeStart: CGFloat = 26,
+        fadeEnd: CGFloat = 48
+    ) -> some View {
+        modifier(
+            StickyHeaderModifier(
+                title: title,
+                subtitle: nil,
+                space: space,
+                fadeStart: fadeStart,
+                fadeEnd: fadeEnd,
+                showsBack: false
             )
         )
     }

@@ -71,6 +71,11 @@ struct ArtistScreen: View {
         return !wanted.isEmpty && !playing.isDisjoint(with: wanted)
     }
 
+    /// The hero is 380 points, so its facts and the bar share the range it gives.
+    private var heroFade: (start: CGFloat, end: CGFloat) {
+        StickyHeroMetrics.fadeRange(for: 380)
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
@@ -123,8 +128,8 @@ struct ArtistScreen: View {
             title: name,
             subtitle: page?.subtitle,
             space: "artist",
-            fadeStart: 240,
-            fadeEnd: 305
+            fadeStart: heroFade.start,
+            fadeEnd: heroFade.end
         )
         .navigationBarHidden(true)
         .keepsSwipeBack()

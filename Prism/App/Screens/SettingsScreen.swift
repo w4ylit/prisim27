@@ -342,9 +342,11 @@ struct SettingsScreen: View {
                         .foregroundColor(Theme.textTertiary)
                 }
                 .padding(.horizontal, Theme.gutter)
+                .background(StickyScrollTracker(space: "settings"))
             }
             .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
+            .prismStickyTabHeader(title: ShellTab.settings.title, space: "settings")
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
