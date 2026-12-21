@@ -215,13 +215,10 @@ struct StatsScreen: View {
             .frame(height: 46, alignment: .bottom)
 
             HStack {
-                Text("30 days ago")
+                axisLabel("30 days ago")
                 Spacer(minLength: 0)
-                Text("Today")
+                axisLabel("Today")
             }
-            .font(Theme.micro(8))
-            .tracking(0.6)
-            .foregroundColor(Theme.textTertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -249,19 +246,25 @@ struct StatsScreen: View {
             .frame(height: 36, alignment: .bottom)
 
             HStack {
-                Text("12 am")
+                axisLabel("12 am")
                 Spacer(minLength: 0)
-                Text("12 pm")
+                axisLabel("12 pm")
                 Spacer(minLength: 0)
-                Text("11 pm")
+                axisLabel("11 pm")
             }
-            .font(Theme.micro(8))
-            .tracking(0.6)
-            .foregroundColor(Theme.textTertiary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .panel(radius: Theme.corner)
+    }
+
+    /// An axis label. `tracking` on a `Text` is iOS 13; on an `HStack` it is iOS 16, which is
+    /// what the build said when the three words were styled as a row.
+    private func axisLabel(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.micro(8))
+            .tracking(0.6)
+            .foregroundColor(Theme.textTertiary)
     }
 
     // MARK: - Top lists

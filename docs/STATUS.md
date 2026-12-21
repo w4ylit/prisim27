@@ -1751,3 +1751,20 @@ a JavaScript engine, so what was taken is the part that does not need one:
 Not taken, and named for the next pass: forcing the download over IPv4 with `Network.framework`,
 which the reference app does because YouTube binds an address to the family it was issued to.
 That is a real fix for a real symptom and it is a network stack, not a line.
+
+## Build log 15 — two errors the audit cannot see
+
+`48d397f` failed the unsigned build with four errors, from two causes, both in the batch before it.
+
+**`PlayLog` was main-actor isolated and called from methods that are not.** `AppState.recordPlay`
+and `AppState.recordListening` are plain methods on a plain `ObservableObject`, and a
+synchronous call into an isolated singleton from one of those is a compile error. Every caller
+is already on the main thread — a track starting, a pause, a view body — so the annotation
+bought nothing. Removed, with the reason in the file.
+
+**`.tracking` on an `HStack`.** The two axis labels in `StatsScreen` were three `Text`s in a row
+with `.font` and `.tracking` applied to the row. `Text.tracking` is iOS 13; `View.tracking` is
+iOS 16, and the floor here is 15. Each label is a `Text` again.
+
+Both are invisible to `tools/audit_api.py`, which knows the app's own types and not the SDK's
+availability — the same limit recorded at build log 2.

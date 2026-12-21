@@ -19,7 +19,12 @@ struct PlayEvent: Codable, Identifiable {
 }
 
 /// The play log, and the sums over it.
-@MainActor
+///
+/// **Not** main-actor isolated, and that is deliberate: `AppState` records a play and a
+/// listening time from methods that are not isolated themselves, and a synchronous call into
+/// an isolated object from one of those is a compile error — the one this file was, until the
+/// build said so. Every caller is already on the main thread (a track starting, a pause, a
+/// view body), so the annotation bought nothing and cost the build.
 final class PlayLog: ObservableObject {
     static let shared = PlayLog()
 
