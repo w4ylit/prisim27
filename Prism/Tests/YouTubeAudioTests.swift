@@ -42,6 +42,27 @@ final class YouTubeAudioTests: XCTestCase {
         XCTAssertEqual(format.url.host, "rr.googlevideo.com")
     }
 
+    /// On a video with a default audio track and a dub, the dub is not what plays, even when
+    /// its bitrate is the higher.
+    func testDefaultAudioTrackBeatsAHigherBitrateDub() throws {
+        let dubbed = """
+        {
+          "playabilityStatus": { "status": "OK" },
+          "streamingData": { "adaptiveFormats": [
+            { "itag": 140, "mimeType": "audio/mp4; codecs=\\\"mp4a.40.2\\\"", "bitrate": 129000,
+              "audioTrack": { "audioIsDefault": true },
+              "url": "https://rr.googlevideo.com/videoplayback?itag=140" },
+            { "itag": 140, "mimeType": "audio/mp4; codecs=\\\"mp4a.40.2\\\"", "bitrate": 256000,
+              "audioTrack": { "audioIsDefault": false },
+              "url": "https://rr.googlevideo.com/videoplayback?dub=1" }
+          ] }
+        }
+        """
+        let format = try XCTUnwrap(YouTubeAudio.bestAudio(in: json(dubbed)))
+        XCTAssertEqual(format.bitrateKbps, 129)
+        XCTAssertEqual(format.url.query, "itag=140")
+    }
+
     /// A response that offers only ciphered audio is not a success.
     func testCipheredOnlyResponseHasNoFormat() throws {
         let onlyCipher = """

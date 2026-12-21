@@ -172,7 +172,10 @@ final class StreamCache: ObservableObject {
             }
 
             do {
-                let (temporary, response) = try await URLSession.shared.download(from: format.url)
+                // The same User-Agent the address was minted under: see `YouTubeAudio.Format`.
+                var download = URLRequest(url: format.url)
+                download.setValue(format.userAgent, forHTTPHeaderField: "User-Agent")
+                let (temporary, response) = try await URLSession.shared.download(for: download)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 200
                 guard status == 200 else { throw YouTubeAudioError.http(status) }
                 try? FileManager.default.removeItem(at: url)

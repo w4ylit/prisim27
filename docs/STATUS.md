@@ -2054,3 +2054,34 @@ were checked before any of them went in.
 
 **Still open, waiting for real answers:** the strapline on album headers, the second subscription
 button, the microformat fallback, and scoping album tracks to the secondary column.
+
+## Build log 24 — the audio path, with what was verified and what was not taken
+
+Six techniques were listed from another repository's stream resolver. Each was checked against
+`YouTubeAudio.swift` and `StreamCache.swift` before anything changed.
+
+**Taken, because the gap is in our code**
+
+- **The download sends the User-Agent that minted the address.** `StreamCache` downloaded
+  `format.url` with no User-Agent, while the request that produced the address had one. The
+  `Format` now carries `userAgent` and the download sends it. This is the same request identity by
+  construction; whether the service refuses the mismatch was not tested.
+- **Dubbed audio tracks.** `bestAudio` took the highest bitrate of every MP4 offer, so a dub at a
+  higher bitrate than the original would have played. When the answer marks a default track
+  (`audioTrack.audioIsDefault`), only that track is a candidate; answers without that field behave
+  as before. `testDefaultAudioTrackBeatsAHigherBitrateDub` pins it. The field name is from the
+  reference and is not confirmed against a real answer, so the test is on our own fixture.
+
+**Not taken**
+
+- **The `VISIONOS` client.** It is a new identity to send to the service, and its behaviour
+  is unverified. It also belongs to the streaming decision in `docs/BRIEF.md`, which is the owner's.
+- **The header and nonce set** (`X-Goog-Api-Format-Version`, `contentPlaybackNonce`, `t`). Unverified,
+  and it changes every request the app makes.
+- **The 1-byte tail probe.** It adds a request to every song. Its snippet also does not compile: a
+  tuple cannot be bound in `guard let (_, response) = try? await …`.
+- **`expire`, `contentLength` and `loudnessDb`.** Nothing reads them yet. `StreamCache` downloads a
+  stream at once and keeps the file, so there is no cached URL to expire. Add them with a consumer.
+
+**Also:** the brace check in `/tmp` did not skip Swift's triple-quoted strings, so it reported a
+false failure on the tests. It now does.

@@ -27,6 +27,10 @@ enum YouTubeAudio {
         /// Which client answered. A refused download asks again **starting after this one**,
         /// because asking the same client the same question twice is how a retry does nothing.
         let client: String
+        /// The User-Agent that client was asked with. The download sends the same one: the
+        /// address was minted for that request, and asking for it as a different client is a
+        /// second, unrelated request that the service is free to refuse.
+        let userAgent: String
     }
 
     /// A client, as the player endpoint wants it.
@@ -180,16 +184,10 @@ enum YouTubeAudio {
             let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? status
             throw YouTubeAudioError.unplayable(reason)
         }
-        guard let format = bestAudio(in: json, client: client.name) else {
+        guard let format = bestAudio(in: json, client: client.name, userAgent: client.userAgent) else {
             throw YouTubeAudioError.unplayable("no m4a audio offer")
         }
-        return Format(
-            url: format.url,
-            itag: format.itag,
-            mimeType: format.mimeType,
-            bitrateKbps: format.bitrateKbps,
-            client: client.name
-        )
+        return format
     }
 
     // MARK: - Parsing (pure, and tested)
@@ -203,25 +201,42 @@ enum YouTubeAudio {
     /// Plain `url` entries only: an entry carrying `signatureCipher` (or `cipher`)
     /// needs the transform this deliberately does not implement, so it is passed
     /// over rather than guessed at.
-    static func bestAudio(in json: [String: Any], client: String = "") -> Format? {
+    static func bestAudio(in json: [String: Any], client: String = "", userAgent: String = "") -> Format? {
         guard let streaming = json["streamingData"] as? [String: Any] else { return nil }
         var offers: [[String: Any]] = []
         for key in ["adaptiveFormats", "formats"] {
             if let list = streaming[key] as? [[String: Any]] { offers.append(contentsOf: list) }
         }
 
+        let mp4 = offers.filter { offer in
+            (offer["mimeType"] as? String)?.hasPrefix("audio/mp4") == true
+        }
+        // A video with several audio languages marks one track as the default — the original.
+        // The dubs are offered too, and at a higher bitrate they would win on bitrate alone, so
+        // when the answer says which track is the default, only that track is a candidate. An
+        // answer that says nothing about tracks keeps every offer, as before.
+        let defaults = mp4.filter { offer in
+            ((offer["audioTrack"] as? [String: Any])?["audioIsDefault"] as? Bool) == true
+        }
+        let pool = defaults.isEmpty ? mp4 : defaults
+
         var best: Format?
-        for offer in offers {
-            guard let mime = offer["mimeType"] as? String,
-                  mime.hasPrefix("audio/mp4")
-            else { continue }
+        for offer in pool {
+            guard let mime = offer["mimeType"] as? String else { continue }
             guard let urlString = offer["url"] as? String,
                   let url = URL(string: urlString)
             else { continue }
 
             let kbps = ((offer["bitrate"] as? Int) ?? 0) / 1000
             let itag = (offer["itag"] as? Int) ?? 0
-            let candidate = Format(url: url, itag: itag, mimeType: mime, bitrateKbps: kbps, client: client)
+            let candidate = Format(
+                url: url,
+                itag: itag,
+                mimeType: mime,
+                bitrateKbps: kbps,
+                client: client,
+                userAgent: userAgent
+            )
             if best == nil || candidate.bitrateKbps > (best?.bitrateKbps ?? -1) {
                 best = candidate
             }
