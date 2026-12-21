@@ -24,54 +24,72 @@ struct SongInfoScreen: View {
         return found
     }
 
+    private var performers: [String] {
+        ArtistCredits.names(in: track.artistKey)
+    }
+
     var body: some View {
         NavigationView {
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top, spacing: 14) {
-                        ArtworkView(image: track.artwork, size: 84, radius: 10)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(track.title)
-                                .font(Theme.title(17))
-                                .foregroundColor(Theme.textPrimary)
-                                .lineLimit(2)
-                            Text(track.artistKey)
-                                .font(Theme.body(12))
-                                .foregroundColor(Theme.textSecondary)
-                                .lineLimit(1)
-                            Text(track.albumKey)
-                                .font(Theme.micro(10))
-                                .foregroundColor(Theme.textTertiary)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                    }
+                VStack(alignment: .center, spacing: 0) {
+                    // The record, centred and large, as the reference's song page draws it.
+                    ArtworkView(image: track.artwork, size: 230, radius: 10)
+                        .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
+                        .padding(.top, 18)
 
-                    VStack(spacing: 0) {
-                        ForEach(rows, id: \.0) { row in
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(row.0)
-                                    .font(Theme.body(12))
-                                    .foregroundColor(Theme.textSecondary)
-                                Spacer(minLength: 8)
-                                Text(row.1)
-                                    .font(Theme.body(12))
-                                    .foregroundColor(Theme.textPrimary)
-                                    .multilineTextAlignment(.trailing)
-                                    .lineLimit(2)
-                            }
-                            .padding(.vertical, 9)
-                            Divider().background(Theme.edge)
-                        }
-                    }
+                    Text(track.title)
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundColor(Theme.textPrimary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.top, 22)
+                        .padding(.horizontal, Theme.gutter)
 
-                    Text("Credits, label and the rest of the record's paperwork come with the catalogue work.")
-                        .font(Theme.micro(10))
+                    Text([track.artistKey, track.albumKey].joined(separator: " · "))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundColor(Theme.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.top, 8)
+                        .padding(.horizontal, Theme.gutter)
+
+                    VStack(alignment: .leading, spacing: 18) {
+                        if !performers.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Performed by")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(Theme.textPrimary)
+                                ForEach(performers, id: \.self) { name in
+                                    Text(name)
+                                        .font(.system(size: 15, weight: .regular))
+                                        .foregroundColor(Theme.textSecondary)
+                                }
+                            }
+                        }
+
+                        VStack(spacing: 0) {
+                            ForEach(rows, id: \.0) { row in
+                                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                    Text(row.0)
+                                        .font(Theme.body(12))
+                                        .foregroundColor(Theme.textSecondary)
+                                    Spacer(minLength: 8)
+                                    Text(row.1)
+                                        .font(Theme.body(12))
+                                        .foregroundColor(Theme.textPrimary)
+                                        .multilineTextAlignment(.trailing)
+                                        .lineLimit(2)
+                                }
+                                .padding(.vertical, 9)
+                                Divider().background(Theme.edge)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 26)
                 }
-                .padding(.horizontal, Theme.gutter)
-                .padding(.top, 6)
+                .frame(maxWidth: .infinity)
             }
             .bottomContentInset(.underChrome, breath: 18)
             .background(Theme.background.ignoresSafeArea())

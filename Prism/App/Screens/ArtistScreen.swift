@@ -266,74 +266,131 @@ struct ArtistScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Five rows of four, the way the reference lays an artist's songs out: the whole top of the
-    /// catalogue at a glance, and "See all" for the rest of it.
+    /// Top songs as the reference draws them: a title, a \"Play all\" pill and a chevron that opens
+    /// the whole list, then the songs in columns of four rows that swipe sideways. The next
+    /// column shows at the edge, which is what tells the reader there is more.
     private func topSongsBlock(_ page: RemoteArtist) -> some View {
         let songs = Array(page.topSongs.prefix(20))
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .topLeading), count: 4)
-        return VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Top songs", seeAll: true)
+        // Each column is the positions of four songs in the list, so a song keeps its place in
+        // the queue whichever column it sits in.
+        let columns: [[Int]] = stride(from: 0, to: songs.count, by: 4).map { start in
+            Array(start..<min(start + 4, songs.count))
+        }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
+                Text("Top songs")
+                    .font(Theme.title(22))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(2)
+                Spacer(minLength: 8)
+                Button { play(from: 0) } label: {
+                    Text("Play all")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                }
+                .buttonStyle(PressShrinkStyle())
+                Button { showingAllSongs = true } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.textSecondary)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressShrinkStyle())
+                .accessibilityLabel("See all")
+            }
 
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
-                ForEach(Array(songs.enumerated()), id: \.element.id) { index, track in
-                    Button {
-                        play(from: index)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            RemoteArtwork(url: track.artworkURL, size: 64, radius: 8)
-                            Text(track.title)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundColor(Theme.textPrimary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
+            GeometryReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 18) {
+                        ForEach(columns.indices, id: \.self) { column in
+                            VStack(alignment: .leading, spacing: 12) {
+                                ForEach(columns[column], id: \.self) { position in
+                                    songRow(songs[position], index: position)
+                                }
+                            }
+                            .frame(width: proxy.size.width * 0.86, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(cache.isBusy(track.id))
-                    .opacity(cache.isBusy(track.id) ? 0.6 : 1)
                 }
             }
+            .frame(height: CGFloat(4 * 56 + 3 * 12))
         }
     }
 
+    /// One song in a column: the sleeve, then the title and the artist, as the reference lists them.
+    private func songRow(_ track: RemoteTrack, index: Int) -> some View {
+        Button {
+            play(from: index)
+        } label: {
+            HStack(spacing: 12) {
+                RemoteArtwork(url: track.artworkURL, size: 56, radius: 4)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(track.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text(track.artist)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(height: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(cache.isBusy(track.id))
+        .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+    }
+
+    /// A section title at the reference's size: large and bold, with the chevron that opens the
+    /// whole list when there is one.
     private func sectionTitle(_ text: String, seeAll: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .center) {
             Text(text)
-                .font(Theme.title(17))
+                .font(Theme.title(22))
                 .foregroundColor(Theme.textPrimary)
             Spacer(minLength: 0)
             if seeAll {
-                Button("See all") { showingAllSongs = true }
-                    .font(Theme.detail(12))
-                    .foregroundColor(Theme.textSecondary)
+                Button { showingAllSongs = true } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.textSecondary)
+                }
+                .buttonStyle(PressShrinkStyle())
             }
         }
     }
 
-    /// A rail of records. The cards are the home feed's own, so an album is drawn the same way
-    /// here as it is on Home.
+    /// A rail of records, drawn the way the reference draws them: large square sleeves, the
+    /// title in bold, and the year or kind under it.
     private func rail(_ title: String, _ albums: [RemoteAlbum]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             sectionTitle(title, seeAll: false)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 16) {
                     ForEach(albums) { album in
                         NavigationLink(
                             destination: RemoteDestination(title: album.title, browseID: album.id)
                         ) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                RemoteArtwork(url: album.artworkURL, size: 116, radius: 8)
+                            VStack(alignment: .leading, spacing: 6) {
+                                RemoteArtwork(url: album.artworkURL, size: 150, radius: 8)
                                 Text(album.title)
-                                    .font(Theme.body(12))
+                                    .font(.system(size: 14, weight: .semibold))
                                     .foregroundColor(Theme.textPrimary)
                                     .lineLimit(1)
                                 Text(album.subtitle)
-                                    .font(Theme.micro(9))
+                                    .font(.system(size: 12, weight: .medium))
                                     .foregroundColor(Theme.textTertiary)
                                     .lineLimit(1)
                             }
-                            .frame(width: 116, alignment: .leading)
+                            .frame(width: 150, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }
