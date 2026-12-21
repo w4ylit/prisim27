@@ -32,6 +32,12 @@ enum SourceMatcher {
     /// Below this, the match is a guess and is refused.
     static let minimumScore: Double = 0.62
 
+    /// How close a runner-up has to be before the app stops claiming to know which one the
+    /// listener meant. Two candidates this close are the same song from two editions — the
+    /// album cut and the single, a re-release, a remaster JioSaavn files twice — and the owner's
+    /// answer is not to pick silently: ask.
+    static let ambiguity: Double = 0.06
+
     /// Words that name a different recording of the same song.
     private static let versions = [
         "live", "remix", "cover", "karaoke", "instrumental", "acoustic",
@@ -39,8 +45,30 @@ enum SourceMatcher {
         "unplugged", "reprise", "lofi", "lo-fi",
     ]
 
-    /// Every candidate both queries can offer, scored, best first.
+    /// The single answer this app would give without asking.
     static func bestMatch(for track: RemoteTrack) async -> SaavnSong? {
+        guard let best = await ranked(for: track).first, best.score >= minimumScore else {
+            Trace.mark(String(format: "match refused %.2f for %@", 0, String(track.title.prefix(20))))
+            return nil
+        }
+        Trace.mark(String(format: "match %.2f %@", best.score, String(best.song.title.prefix(24))))
+        return best.song
+    }
+
+    /// More than one recording this could be. Empty when there is nothing over the floor at
+    /// all, and empty when one answer is clearly ahead — a question with an obvious answer is
+    /// an interruption, not a choice.
+    static func choices(for track: RemoteTrack) async -> [Match] {
+        let ranked = await ranked(for: track)
+        guard let best = ranked.first, best.score >= minimumScore else { return [] }
+        let close = ranked.filter { $0.score >= minimumScore && best.score - $0.score <= ambiguity }
+        guard close.count > 1 else { return [] }
+        Trace.mark("match asks: \(close.count) for \(track.title.prefix(18))")
+        return Array(close.prefix(4))
+    }
+
+    /// Every candidate both queries can offer, scored, best first.
+    static func ranked(for track: RemoteTrack) async -> [Match] {
         var candidates: [SaavnSong] = []
         var seen = Set<String>()
         for query in queries(for: track) {
@@ -51,7 +79,7 @@ enum SourceMatcher {
         }
         guard !candidates.isEmpty else {
             Trace.mark("match: nothing for \(track.title.prefix(20))")
-            return nil
+            return []
         }
 
         let ranked = candidates
@@ -68,10 +96,9 @@ enum SourceMatcher {
 
         guard let best = ranked.first, best.score >= minimumScore else {
             Trace.mark(String(format: "match refused %.2f for %@", ranked.first?.score ?? 0, String(track.title.prefix(20))))
-            return nil
+            return []
         }
-        Trace.mark(String(format: "match %.2f %@", best.score, String(best.song.title.prefix(24))))
-        return best.song
+        return ranked
     }
 
     /// The questions, richest first. Duplicates are cheap; a missed record is not.

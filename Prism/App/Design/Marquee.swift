@@ -17,12 +17,18 @@ import SwiftUI
 /// The movement is computed from the clock rather than left to `withAnimation`, for the same
 /// reason the colour field is: the player redraws five times a second, and a repeating
 /// implicit animation is cancelled by the next redraw. Sixty frames a second rather than
-/// thirty, because a marquee is the one thing on the screen whose whole job is to look smooth.
+/// thirty, because a marquee is the one thing on the screen whose whole job is to look smooth —
+/// and the travel is eased at both ends, with a rest at each end long enough to read the line.
 struct Marquee<Content: View>: View {
-    /// Points per second. Constant: a line that eases in and out reads as stuttering.
-    var speed: Double = 30
+    /// Points per second, at the middle of the travel. The ends are eased, so a line leaves
+    /// and arrives instead of starting and stopping dead.
+    var speed: Double = 26
     /// Seconds held with the beginning of the line at the left edge, so it can be read.
-    var pause: Double = 1.6
+    var pause: Double = 1.8
+    /// Seconds held at the far end before the copies swap. The owner's note: when it stops,
+    /// wait long enough to read the whole of it — the swap itself is invisible, so what a
+    /// reader sees is the line stopping, resting, and setting off again.
+    var rest: Double = 1.2
     /// The blank between the end of the line and its own beginning.
     var gap: CGFloat = 56
     /// Changes when the line is a different line: the scroll starts again from the left.
@@ -56,7 +62,8 @@ struct Marquee<Content: View>: View {
                                 time: timeline.date.timeIntervalSince(start),
                                 travel: travel,
                                 speed: speed,
-                                pause: pause
+                                pause: pause,
+                                rest: rest
                             )
                         )
                     }
@@ -82,17 +89,32 @@ struct Marquee<Content: View>: View {
             )
     }
 
-    /// A sawtooth: hold, then travel left, then the next copy takes over where this one began.
-    /// The jump back is invisible on purpose — it happens at exactly the width of the line
-    /// plus the gap, where the second copy is standing on the first one's starting mark.
-    static func offset(time: Double, travel: CGFloat, speed: Double, pause: Double) -> CGFloat {
+    /// Hold, travel, hold, and let the second copy take over where the first one began.
+    ///
+    /// The travel is a smoothstep, `t²(3-2t)`, rather than a straight line: constant speed
+    /// means the line starts at full pace out of a standstill and stops dead at the other end,
+    /// which is what the owner read as jerky. This leaves from nothing, reaches the middle at
+    /// `speed`, and arrives at nothing — the same curve a scroll view uses.
+    ///
+    /// The jump back is invisible on purpose: it happens at exactly the width of the line plus
+    /// the gap, where the second copy is standing on the first one's starting mark.
+    static func offset(
+        time: Double,
+        travel: CGFloat,
+        speed: Double,
+        pause: Double,
+        rest: Double
+    ) -> CGFloat {
         guard travel > 0.5, speed > 1 else { return 0 }
         let moving = Double(travel) / speed
         guard moving > 0.05 else { return 0 }
-        let cycle = moving + pause
+        let cycle = pause + moving + max(0, rest)
         let t = time.truncatingRemainder(dividingBy: cycle)
         if t < pause { return 0 }
-        return travel * CGFloat((t - pause) / moving)
+        if t >= pause + moving { return travel }
+        let raw = (t - pause) / moving
+        let eased = raw * raw * (3 - 2 * raw)
+        return travel * CGFloat(eased)
     }
 }
 

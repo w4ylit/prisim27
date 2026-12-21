@@ -90,7 +90,18 @@ final class StreamCache: ObservableObject {
 
     private var artworkInFlight: Set<String> = []
 
-    func track(for remote: RemoteTrack) async -> Track? {
+    /// `choosing` is true for the one resolution a person started — the row they pressed. Only
+    /// there is a popup allowed: a prefetch or a queue fill happening in the background must
+    /// never put a question on the screen.
+    func track(for remote: RemoteTrack, choosing: Bool = false) async -> Track? {
+        if choosing {
+            let options = await SourceMatcher.choices(for: remote)
+            if options.count > 1,
+               let picked = await CandidateChooser.shared.ask(track: remote, options: options),
+               let track = await track(for: picked) {
+                return track
+            }
+        }
         // JioSaavn first: it is faster, gives a better bitrate, and is where most
         // of the catalogue lives.
         if let song = await SourceMatcher.bestMatch(for: remote) {

@@ -133,13 +133,11 @@ private struct HeroCollapseKey: PreferenceKey {
 /// A picture at the top of a page that stays with the page, and the fraction of it that has
 /// scrolled away.
 ///
-/// The picture is offset by the scroll so it moves at half the speed of the content under it —
-/// the parallax that makes a page feel like it has a photograph rather than a banner — and the
-/// gradient over it is the one from the reference: five stops whose opacities are already dark
-/// at rest, so the name is legible on any cover, and darker as the page scrolls. The collapse
-/// fraction is published as a preference rather than through a binding because it is computed
-/// during layout, and writing state during layout is how a view ends up redrawing itself
-/// forever.
+/// The picture is pinned: the page travels under it, so a page feels like it has a photograph
+/// rather than a banner, and the gradient over it is the one from the reference — five stops
+/// whose opacities are already dark at rest, so the name is legible on any cover. The collapse
+/// is published as a preference rather than through a binding because it is computed during
+/// layout, and writing state during layout is how a view ends up redrawing itself forever.
 struct StickyHero<Content: View>: View {
     let image: UIImage?
     /// What the gradient lands on before the page's background.
@@ -166,12 +164,16 @@ struct StickyHero<Content: View>: View {
     var body: some View {
         GeometryReader { proxy in
             let minY = proxy.frame(in: .named(space)).minY
-            // 1 when the hero is fully scrolled away, 0 at rest.
-            // Measured in hero heights: the facts sit at the hero's foot, so the name is
-            // nearly gone at around three quarters of one. The bar's ramp is written against
-            // that (see `StickyPageBar`), which is what makes the hand-off land in the same
-            // place instead of the name vanishing before the bar has arrived.
-            let collapse = max(0, min(1, -minY / max(1, height)))
+            // Pulling down grows the picture rather than opening a gap above it.
+            let stretch = max(0, minY)
+            // The hand-off, in points rather than in fractions of the hero: the facts start
+            // leaving 140 points before the hero's own bottom edge reaches the bar and have
+            // gone by 75. The numbers come from the reference the owner sent, where the same
+            // two constants are written in the same two places — that is what makes the title
+            // and the bar meet instead of one disappearing before the other arrives.
+            let startFade = height - 140
+            let endFade = height - 75
+            let progress = max(0, min(1, (-minY - startFade) / max(1, endFade - startFade)))
 
             ZStack(alignment: .bottomLeading) {
                 Theme.background
@@ -183,16 +185,15 @@ struct StickyHero<Content: View>: View {
                                 .resizable()
                                 .aspectRatio(contentMode: .fill)
                                 // The photograph is pinned to the top of the screen while the
-                                // page travels under it: the offset cancels the hero's own
-                                // movement exactly, so the picture holds still and the name
-                                // rides up it.
+                                // page travels under it, so the name reads as riding the
+                                // picture rather than sliding across a banner.
                                 .offset(y: minY < 0 ? -minY : 0)
                         }
                     }
                     .clipped()
 
-                // The reference gradient: five stops of black over the picture, already
-                // present before anything is scrolled so the title reads on a pale cover.
+                // The reference gradient: the picture at the top, the page's colour at the
+                // bottom, and enough black in between that white type reads on a pale cover.
                 LinearGradient(
                     stops: [
                         .init(color: .clear, location: 0.0),
@@ -205,68 +206,84 @@ struct StickyHero<Content: View>: View {
                     endPoint: .bottom
                 )
 
-                // The owner's note, exact: the name *moves with the cover*. It used to be
-                // slowed down here, which made it drift off in a direction of its own; now it
-                // rides the page at the page's speed and goes under the bar the way any other
-                // text would.
+                // The facts travel with the page at the page's speed and fade on the same
+                // ramp the bar fades in on, which is what makes the two look like one thing
+                // moving rather than two things cross-fading.
                 content
                     .padding(.horizontal, Theme.gutter)
                     .padding(.bottom, 14)
+                    .opacity(Double(max(0, 1 - progress * 1.15)))
             }
-            .frame(width: proxy.size.width, height: proxy.size.height + max(0, minY))
+            .frame(width: proxy.size.width, height: proxy.size.height + stretch)
             .offset(y: minY > 0 ? -minY : 0)
-            .preference(key: HeroCollapseKey.self, value: collapse)
+            .preference(key: HeroCollapseKey.self, value: progress)
         }
         .frame(height: height)
     }
 }
 
 extension View {
-    /// Reads the hero's collapse fraction. Attach to the page, inside its scroll view's
-    /// coordinate space.
+    /// Reads the hero's collapse: 0 at rest, 1 once the facts have gone.
     func onHeroCollapse(_ action: @escaping (CGFloat) -> Void) -> some View {
         onPreferenceChange(HeroCollapseKey.self) { action($0) }
     }
 }
 
-/// The bar a page wears once its hero has gone: back on the left, the name in the middle, the
-/// glass behind all three fading in with the scroll.
+/// The bar a page wears once its hero has gone: back on the left, the name after it, the
+/// material behind all three fading in with the scroll.
+///
+/// Two things here are the owner's, and both were wrong before. The **back button is always
+/// there** — at the top of the page it is a white chevron in a translucent black circle over the
+/// photograph, and it does not wait for the bar to arrive, because a page you cannot leave at the
+/// top is a page with no back button. And the name is **the same size and weight as the chevron
+/// reads**, 16 points bold, so the bar is one line of text rather than a glyph above a label.
 struct StickyPageBar: View {
     let title: String
+    /// The hero's own progress, 0 at rest. No second ramp: the hero already decided when the
+    /// name leaves, and this follows it.
     let collapse: CGFloat
     var onBack: () -> Void
 
-    /// The same ramp the hero publishes, read at the place the name disappears: nearly gone
-    /// (0.72 of a hero height) into gone (0.88), so the bar is never up while the name is
-    /// still comfortably on screen, and is fully up before the name has left.
     private var shown: CGFloat {
-        min(1, max(0, (collapse - 0.72) / 0.16))
+        min(1, max(0, collapse))
     }
 
     var body: some View {
-        HStack(spacing: 7) {
-            Button(action: onBack) {
-                Image(systemName: "chevron.left")
-                    // The owner's rule for this bar: the name and the way back are the same
-                    // size and the same weight. Not a glyph in a circle above a label — one
-                    // line of bold text, twice.
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button(action: onBack) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(shown > 0.6 ? Theme.textPrimary : .white)
+                        .frame(width: 34, height: 34)
+                        .background(
+                            Circle()
+                                .fill(Color.black.opacity(0.34 * (1 - shown)))
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressShrinkStyle())
+                .accessibilityLabel("Back")
+
+                Text(title)
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(Theme.textPrimary)
-                    .frame(width: 24, height: 32)
-                    .contentShape(Rectangle())
+                    .lineLimit(1)
+                    .opacity(Double(shown))
+                    // A few points of rise as it arrives, which is the reference's own
+                    // gesture: the name settles into the bar instead of appearing in it.
+                    .offset(y: (1 - shown) * 6)
+
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
+            .padding(.horizontal, Theme.gutter)
+            .frame(height: 48)
 
-            Text(title)
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(Theme.textPrimary)
-                .lineLimit(1)
-
-            Spacer(minLength: 0)
+            Rectangle()
+                .fill(Theme.edge)
+                .frame(height: 1)
+                .opacity(Double(shown))
         }
-        .padding(.horizontal, Theme.gutter)
-        .frame(height: 48)
         .background(
             ZStack {
                 if Glass.enabled {
@@ -275,17 +292,9 @@ struct StickyPageBar: View {
                     Theme.background.opacity(0.96)
                 }
             }
-            .opacity(shown)
+            .opacity(Double(shown))
         )
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.edge)
-                .frame(height: 1)
-                .opacity(shown)
-        }
-        .opacity(shown)
-        .animation(.easeOut(duration: 0.18), value: shown)
-        .allowsHitTesting(shown > 0.4)
+        .animation(.easeOut(duration: 0.12), value: shown)
     }
 }
 

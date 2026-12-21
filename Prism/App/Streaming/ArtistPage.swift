@@ -149,6 +149,10 @@ enum YTArtist {
         var seen = Set<String>()
         return contents.compactMap { entry -> RemoteAlbum? in
             guard let item = YTMusicHome.item(from: entry), let browseID = item.browseID else { return nil }
+            // A card whose link is a channel is not a record, whatever the rail is called.
+            // An artist's own id in an album rail is how a rail of sleeves opened the artist
+            // page instead — the same photograph at the top of the wrong page.
+            guard !RemoteLink.isArtist(browseID) else { return nil }
             guard seen.insert(browseID).inserted else { return nil }
             return RemoteAlbum(
                 id: browseID,

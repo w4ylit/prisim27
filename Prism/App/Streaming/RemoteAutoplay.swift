@@ -30,6 +30,12 @@ final class RemoteAutoplay: ObservableObject {
     /// Every video id already queued, so a radio that repeats cannot loop.
     private var seen: Set<String> = []
 
+    /// The one entry the listener actually pressed. Only its resolution may put the
+    /// which-recording popup on screen: everything else here is prefetching, a queue filling,
+    /// or the engine reaching the next name, and a question from any of those is an
+    /// interruption nobody asked for.
+    private var interactiveID: String?
+
     /// How many names to add at a time, and how few may remain before topping up.
     private let runway = 6
     private let refillBelow = 3
@@ -66,6 +72,7 @@ final class RemoteAutoplay: ObservableObject {
         Trace.mark("remote.collection \(remotes.count) from \(index)")
 
         let start = placeholders[index]
+        interactiveID = remotes[index].id
         player.prepare(start)
         player.play(start, in: placeholders)
         await topUp(after: remotes[index], player: player)
@@ -80,7 +87,8 @@ final class RemoteAutoplay: ObservableObject {
         installResolver(for: player)
         StreamCache.shared.prefetchArtwork(for: remote)
 
-        guard let track = await StreamCache.shared.track(for: remote) else {
+        interactiveID = remote.id
+        guard let track = await StreamCache.shared.track(for: remote, choosing: true) else {
             player.abortPreparation(StreamCache.shared.lastError ?? "Could not load \(remote.title).")
             return
         }
@@ -118,7 +126,11 @@ final class RemoteAutoplay: ObservableObject {
         fetching.insert(remote.id)
 
         Task {
-            let track = await StreamCache.shared.track(for: remote)
+            let asking = interactiveID == remote.id
+            // Answered before the fetch starts: the next entry in the queue has not been
+            // pressed by anybody, whatever happens to this one.
+            if asking { interactiveID = nil }
+            let track = await StreamCache.shared.track(for: remote, choosing: asking)
             self.finish(remote: remote, track: track)
         }
     }

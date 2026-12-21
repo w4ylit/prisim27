@@ -74,6 +74,8 @@ private struct PlayerBody: View {
     @State private var route: Route?
     /// The metadata sheet. Base layer for now: the facts the file already carries.
     @State private var showingInfo = false
+    /// The which-recording question, when the catalogue offered more than one answer.
+    @ObservedObject private var chooser = CandidateChooser.shared
     @State private var sheetDrag: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
@@ -91,6 +93,15 @@ private struct PlayerBody: View {
                         SongInfoScreen(track: track)
                     }
                 }
+                // Above everything the player draws: the question is about the song that is
+                // being fetched, and it is answered by looking at four rows, not by reading.
+                .overlay {
+                    if let question = chooser.question {
+                        CandidateChoiceOverlay(question: question)
+                            .zIndex(2)
+                    }
+                }
+                .animation(.easeOut(duration: 0.16), value: chooser.question?.id)
         } else {
             Color.clear
         }

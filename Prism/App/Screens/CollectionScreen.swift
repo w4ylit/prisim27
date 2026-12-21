@@ -75,7 +75,7 @@ struct CollectionScreen: View {
     /// The order is the owner's: the name, then what the record is, then whose it is.
     private var facts: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            RemoteArtwork(url: header?.artworkURL, size: 88, radius: 8)
+            RemoteArtwork(url: header?.artworkURL ?? tracks.first?.artworkURL, size: 88, radius: 8)
 
             VStack(alignment: .leading, spacing: 4) {
                 Marquee(resetID: header?.title ?? title) {
@@ -254,11 +254,18 @@ struct CollectionScreen: View {
     /// The blurred cover and the page's colour, from one download. The blur is rendered once
     /// per cover by `BlurredArt`, which is the same cache the player's backdrop uses — a
     /// page that blurred its own cover on every redraw would be a page that stutters.
+    ///
+    /// The cover is the page's **own**: the header's sleeve, and when a response comes without
+    /// one — which happens on some album pages, where the sleeve is only on the rows — the
+    /// first row's. What is never used is anything from the artist: an album page wearing the
+    /// artist's photograph is a page that cannot tell you which record you are looking at.
     private func loadHero(_ url: URL?, key: String) async {
-        if let colour = await PageAccent.color(for: url) { accent = colour }
-        guard let data = await PageArtwork.data(for: url) else { return }
+        let cover = url ?? tracks.first?.artworkURL
+        if let colour = await PageAccent.color(for: cover) { accent = colour }
+        guard let data = await PageArtwork.data(for: cover) else { return }
         hero = PageArtwork.blurred(data, key: key, radius: 40)
     }
+
 
     private func play(from index: Int) {
         guard tracks.indices.contains(index) else { return }
@@ -301,33 +308,39 @@ struct CollectionScreen: View {
     }
 }
 
-/// An album's download key, at the size a page gives it: the player's key, larger.
+/// An album's download key: the same circle as the page's other two keys, not a slab of the
+/// record's colour.
 ///
-/// Grey and turning while the album is being fetched — a record is a dozen matches and a dozen
-/// downloads, which is long enough that a key with no state in it reads as broken — and the
-/// album's own accent once it is done, glyph inverted so it stays legible on any cover colour.
+/// The owner's correction was exact — it should look like the shuffle key, keep only the arrow,
+/// and turn *the icon* into the record's accent when the album is here, not the whole button.
+/// So: the family's translucent fill and hairline, `arrow.down` on top of it, the glyph grey
+/// while it works and the sleeve's colour once the last song has landed. A turning dial replaces
+/// the glyph while the record is being fetched, which is a dozen matches and a dozen downloads
+/// and long enough that a key with no state in it reads as broken.
 struct CollectionDownloadKey: View {
     let saving: Bool
     let saved: Bool
     let tint: Color
+    var size: CGFloat = 44
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle()
-                    .fill(saved ? tint : Color.white.opacity(saving ? 0.18 : 0.10))
+                Circle().fill(Color.white.opacity(0.10))
+                Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
                 if saving {
                     ProgressView()
-                        .scaleEffect(0.75)
+                        .scaleEffect(0.62)
                         .progressViewStyle(CircularProgressViewStyle(tint: Theme.textPrimary))
                 } else {
-                    Image(systemName: saved ? "arrow.down.circle.fill" : "arrow.down.circle")
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundColor(saved ? Theme.background : Theme.textPrimary)
+                    Image(systemName: "arrow.down")
+                        .font(.system(size: size * 0.36, weight: .bold))
+                        .foregroundColor(saved ? tint : Theme.textPrimary)
                 }
             }
-            .frame(width: 50, height: 50)
+            .frame(width: size, height: size)
+            .contentShape(Circle())
         }
         .buttonStyle(PressShrinkStyle())
         .animation(.easeInOut(duration: 0.22), value: saved)

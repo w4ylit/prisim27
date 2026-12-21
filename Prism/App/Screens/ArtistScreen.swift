@@ -150,27 +150,30 @@ struct ArtistScreen: View {
         Button {
             toggleSubscribe()
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 if subscribing {
                     ProgressView()
-                        .scaleEffect(0.6)
-                        .frame(width: 12, height: 12)
+                        .scaleEffect(0.55)
+                        .frame(width: 11, height: 11)
                 } else {
                     Image(systemName: subscribed ? "checkmark" : "plus")
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(size: 10.5, weight: .bold))
                 }
+                // The owner's note: the capsule's own text was the size of a page heading it
+                // sat next to. It is a control, not a title — 12.5 points, and the count
+                // smaller still, so the two fit in one line on a small phone.
                 Text(subscribed ? "Subscribed" : "Subscribe")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                 if let count = page?.subscribers, !count.isEmpty {
                     Text(count)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                         .opacity(0.7)
                         .lineLimit(1)
                 }
             }
             .foregroundColor(subscribed ? Theme.textPrimary : Theme.background)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 11)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8.5)
             .background(
                 Capsule()
                     .fill(subscribed ? Color.white.opacity(0.12) : Color.white)

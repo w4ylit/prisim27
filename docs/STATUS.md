@@ -1810,3 +1810,47 @@ header. What changed:
 - **The metadata sheet exists**, base layer: the facts the file carries — duration, format,
   resolution, size, album, file — reachable from the player's three dots and from holding any
   song row. Credits and the label need the catalogue work and are named, not faked.
+
+## Build log 17 — the page you can leave, and the question worth asking
+
+The owner's report was "no back button, still looks like before, no visual updates". Two separate
+causes, and the second one matters more than any of the fixes below.
+
+**The phone is running `53db85e`.** That is the last green build. `59d555b`, `48d397f`, `997b4b9`
+and `b911b56` have never produced an IPA: `48d397f` failed on two compile errors (fixed in
+`997b4b9`), and `997b4b9` failed because GitHub could not give the job a macOS runner at all —
+"the job was not acquired by Runner of type hosted". Nothing from the last three batches has been
+on a phone yet. There is no code fix for the second one; the run has to be retried.
+
+What changed in this batch:
+
+- **The back button no longer waits for the bar.** It was inside the bar, and the bar was at zero
+  opacity until the hero had gone, so the first screen of every artist and album page had no way
+  back. It is now a white chevron in a translucent black circle over the photograph at the top of
+  the page, and it hands over to the bar's own chevron as the material arrives. At the same 16
+  points bold as the name, as the owner asked two batches ago.
+- **The hand-off is the reference's maths.** The old ramp was a fraction of the hero
+  (`-minY / height`, bar from 0.72 to 0.88). The reference the owner sent writes it in points from
+  the hero's own bottom edge: the title is on its way out 140 points before, gone 75 points
+  before, and the bar's opacity is the same number inverted. Copied as a relationship, not as
+  code: it is still a `PreferenceKey` and a `GeometryReader`, it still stretches on pull-down, and
+  the picture is still pinned under the scroll.
+- **The album keeps its own cover.** A card in an artist's album rail whose link is a channel is
+  no longer parsed as a record — a rail of sleeves that opened the artist page put the artist's
+  photograph at the top of what looked like an album. And an album page with no header sleeve now
+  takes the cover from its own rows instead of drawing nothing.
+- **The subscribe capsule is a control, not a heading**: 12.5 points and a smaller count, so it
+  fits on one line beside the two keys.
+- **The album's download key is the family's key**: the same translucent circle and hairline as
+  shuffle, `arrow.down` on it, and only the *glyph* turns the record's colour when the album is
+  here. It was a filled disc of the accent, which the owner read — correctly — as a different
+  species of button.
+- **Marquee: eased, and it rests at both ends.** Travel is a smoothstep rather than a straight
+  line, so the line leaves and arrives instead of starting and stopping dead, and there is now a
+  hold at the far end as well as the near one.
+- **The which-recording popup.** When two JioSaavn candidates both pass the gates, both clear the
+  floor, and are within 0.06 of each other, the app asks instead of guessing: a translucent card
+  over the player, one row per candidate with its artwork, artists, record and duration. The ask
+  is a suspended continuation, so the resolution that asked simply waits; a tap outside, or 20
+  seconds with nobody looking, plays the best match — which is what the app did before. Only the
+  row the listener pressed may ask: prefetches and queue fills never put a question on screen.
