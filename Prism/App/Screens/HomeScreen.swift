@@ -10,6 +10,12 @@ struct HomeScreen: View {
     @EnvironmentObject private var network: NetworkStatus
     @ObservedObject private var feed = HomeFeed.shared
     @EnvironmentObject private var session: YouTubeSession
+    @ObservedObject private var log = PlayLog.shared
+
+    /// The local sections are computed once, not on every render: a daily selection from a
+    /// library of thousands is a sort, and the body redraws whenever the feed or the clock does.
+    @State private var dailyPicks: [Track] = []
+    @State private var mostPlayed: [Track] = []
 
     private var pinned: TrackGroup? {
         guard let key = app.pinnedAlbumKey else { return nil }
@@ -50,6 +56,14 @@ struct HomeScreen: View {
                         SettingsGear(size: 34)
                     }
                     .padding(.top, 4)
+
+                    if !library.tracks.isEmpty {
+                        speedDial
+                    }
+
+                    if !dailyPicks.isEmpty {
+                        fourRowPager(title: "Quick picks", tracks: dailyPicks)
+                    }
 
                     if network.isOnline {
                         onlineHalf
@@ -94,6 +108,15 @@ struct HomeScreen: View {
                         SectionLabel(text: "Albums")
                         albumShelf
                     }
+
+                    if !library.artists.isEmpty {
+                        SectionLabel(text: "Artists")
+                        artistRail
+                    }
+
+                    if !mostPlayed.isEmpty {
+                        fourRowPager(title: "Most played", tracks: mostPlayed)
+                    }
                 }
                 .padding(.horizontal, Theme.gutter)
                 // The shell's sticky bar needs to know when this tab's title has gone.
@@ -107,8 +130,11 @@ struct HomeScreen: View {
         // Without this the feed is never asked for, and Home shows only its
         // local shelves — which is exactly what "no cards" looked like.
         .onAppear {
+            refreshLocalSections()
             if network.isOnline { feed.loadIfNeeded() }
         }
+        .onChange(of: library.tracks.count) { _ in refreshLocalSections() }
+        .onChange(of: log.events.count) { _ in refreshLocalSections() }
         .onChange(of: network.isOnline) { online in
             if online { feed.loadIfNeeded() }
         }
@@ -117,6 +143,163 @@ struct HomeScreen: View {
             // point of signing in, and a personalised Home is the visible proof.
             Trace.mark("home: session \(signedIn ? "in" : "out"), refetching")
             feed.refresh()
+        }
+    }
+
+    // MARK: - The local half: speed dial, quick picks, artists, most played
+
+    /// Ten albums in the order the phone last played them, then the rest of the library's.
+    private var speedDialAlbums: [TrackGroup] {
+        var seen = Set<String>()
+        var ordered: [TrackGroup] = []
+        for track in recent {
+            guard let group = library.albums.first(where: { $0.id == track.albumKey }),
+                  seen.insert(group.id).inserted else { continue }
+            ordered.append(group)
+        }
+        for group in library.albums where seen.insert(group.id).inserted {
+            ordered.append(group)
+        }
+        return Array(ordered.prefix(10))
+    }
+
+    /// Twenty tracks from the whole library, the same twenty all day. The order is a hash of the
+    /// day and each file's path rather than a shuffle, because a shuffle would change every time
+    /// the tab appeared, and a pick that moves under your thumb is not a pick.
+    private static func computeDailyPicks(from tracks: [Track]) -> [Track] {
+        let day = UInt64(Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 0)
+        func key(_ track: Track) -> UInt64 {
+            var hash: UInt64 = 14_695_981_039_346_656_037 ^ day
+            for byte in track.id.utf8 {
+                hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
+            }
+            return hash
+        }
+        return Array(tracks.sorted { key($0) < key($1) }.prefix(20))
+    }
+
+    /// The files the phone has played most, counted by what the play log recorded: a title and
+    /// an artist, which is the only identity a play carries. Two files with the same title and
+    /// artist are counted together, which is the honest reading of that record.
+    private static func computeMostPlayed(from tracks: [Track], events: [PlayEvent]) -> [Track] {
+        var counts: [String: Int] = [:]
+        for event in events {
+            counts[event.title + "\u{1}" + event.artist, default: 0] += 1
+        }
+        func plays(_ track: Track) -> Int {
+            counts[track.title + "\u{1}" + track.artistKey] ?? 0
+        }
+        return Array(
+            tracks
+                .filter { plays($0) > 0 }
+                .sorted { plays($0) > plays($1) }
+                .prefix(20)
+        )
+    }
+
+    private func refreshLocalSections() {
+        dailyPicks = Self.computeDailyPicks(from: library.tracks)
+        mostPlayed = Self.computeMostPlayed(from: library.tracks, events: log.events)
+    }
+
+    /// Ten albums in two rows of five, all on screen at once: a speed dial is a grid you can
+    /// see, not a rail you scroll to find the tile you wanted.
+    private var speedDial: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Speed dial")
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
+                spacing: 8
+            ) {
+                ForEach(speedDialAlbums) { album in
+                    NavigationLink(destination: AlbumDetailScreen(group: album)) {
+                        SpeedDialTile(group: album)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// Up to twenty tracks as five columns of four rows, in a horizontal rail. The next column
+    /// shows at the edge, which is what tells you there is more to the right.
+    ///
+    /// The rail is not a snapping pager: iOS 15 has no scroll-target behaviour, and a
+    /// hand-built drag that snaps would fight the vertical scroll it sits inside. A column that
+    /// stops halfway is the trade for that.
+    private func fourRowPager(title: String, tracks: [Track]) -> some View {
+        let columnWidth = (UIScreen.main.bounds.width - 2 * Theme.gutter) * 0.86
+        return VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: title)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(Array(columns(of: tracks).enumerated()), id: \.offset) { _, column in
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(column) { track in
+                                pickRow(track, queue: tracks)
+                            }
+                        }
+                        .frame(width: columnWidth, alignment: .leading)
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private func columns(of tracks: [Track]) -> [[Track]] {
+        stride(from: 0, to: min(tracks.count, 20), by: 4).map { start in
+            Array(tracks[start..<min(start + 4, tracks.count, 20)])
+        }
+    }
+
+    private func pickRow(_ track: Track, queue: [Track]) -> some View {
+        Button {
+            player.play(track, in: queue)
+        } label: {
+            HStack(spacing: 10) {
+                ArtworkView(image: track.artwork, size: 40, radius: 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(Theme.body(13))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text(track.artistKey)
+                        .font(Theme.micro(10))
+                        .foregroundColor(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Circles, because an artist is a person, and each one opens the artist's page through the
+    /// same lookup a credit does — the local library has no page of its own for a person.
+    private var artistRail: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(library.artists.prefix(12)) { artist in
+                    NavigationLink(
+                        destination: LookupScreen(
+                            request: PageRequest(title: artist.title, lookup: .artist(artist.title))
+                        )
+                    ) {
+                        VStack(spacing: 8) {
+                            ArtworkView(image: artist.artwork, size: 88, radius: 44)
+                            Text(artist.title)
+                                .font(Theme.body(12))
+                                .foregroundColor(Theme.textPrimary)
+                                .lineLimit(1)
+                        }
+                        .frame(width: 88)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 2)
         }
     }
 
@@ -547,5 +730,45 @@ struct AlbumDetailScreen: View {
         guard let data = group.tracks.first?.artworkData else { return }
         if let colour = PageAccent.color(for: data, key: group.id) { accent = colour }
         hero = PageArtwork.blurred(data, key: "album:" + group.id, radius: 40)
+    }
+}
+
+/// One album on the speed dial: the sleeve, square, with its name on a shadow at the foot.
+private struct SpeedDialTile: View {
+    let group: TrackGroup
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay(
+                Group {
+                    if let image = group.artwork {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Theme.panel
+                            .overlay(
+                                Image(systemName: "opticaldisc")
+                                    .font(.system(size: 16))
+                                    .foregroundColor(Theme.textTertiary)
+                            )
+                    }
+                }
+            )
+            .clipped()
+            .overlay(alignment: .bottomLeading) {
+                LinearGradient(
+                    colors: [.clear, .black.opacity(0.8)],
+                    startPoint: .center,
+                    endPoint: .bottom
+                )
+                Text(group.title)
+                    .font(Theme.micro(8))
+                    .foregroundColor(.white)
+                    .lineLimit(2)
+                    .padding(4)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous))
     }
 }

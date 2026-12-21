@@ -1943,3 +1943,43 @@ centred circles of different sizes.
 because the thing inside it was a sentence: "2.42M subscribers" is wider than the two circles it
 shares the row with. The noun is dropped in every language the line appears in, and the capsule
 now has a fixed 32-point height, 11.5-point type and a 10.5-point count.
+
+## Build log 21 — the Home sketch, reviewed and merged into the Home that exists
+
+The sketch was written against an architecture this app does not have: `MPMediaQuery` for the
+library, `playerManager`, `YTMusicAlbumView`, `YTMusicArtistStickyView`, and a
+`YTMusicFourRowSongPager` that was never written. Pasting it would have added a second home
+beside `HomeScreen` with its own library model, which is the duplication the rest of this
+history has been removing. So the parts that were worth having went into `HomeScreen.swift`,
+on the app's own `Track`, `TrackGroup`, `PlayLog` and `LookupScreen`.
+
+Taken:
+
+- **Speed dial** — ten albums in two rows of five, all visible, ordered by the phone's most
+  recent plays and then the rest of the library. A `LazyVGrid` with five flexible columns, so it
+  fits any width without a scroll.
+- **Quick picks** — twenty tracks as five columns of four, in a horizontal rail. It is chosen by
+  a hash of the day and each file's path, not a shuffle, so it is the same all day and does not
+  move when the tab reappears.
+- **Artists** — circles that open the same lookup a credit opens. The local library has no page
+  for a person of its own.
+- **Most played** — the log's own tallies, matched to library files by title and artist, since
+  that is all a play records. Shown only when there are plays; no empty section.
+
+Changed from the sketch on purpose:
+
+- **Not snapping.** iOS 15 has no scroll-target behaviour, and a hand-built drag that snaps fights
+  the vertical scroll it sits in. The rail is free-scrolling, with the next column showing.
+- **The local sections are cached in state**, refreshed when the library's count or the play
+  log's count changes, rather than recomputed on every render.
+- **Stable hash, not `Hashable`.** Swift seeds `hashValue` per launch, so a daily pick built on it
+  would change between launches. The pick uses FNV-1a over the file path.
+
+Not taken:
+
+- **Mood chips.** The library has no mood on any file. The sketch's "filter" reshuffled the list
+  and called it a mood, which would have been a control that lies. The feed's own chips, which
+  YouTube Music supplies, stay where they were.
+- **A Mix button on Home.** Home already has play and shuffle on the pages it leads to, and a
+  second shuffle-all sat beside the greeting with nothing to say what it would play.
+- **Hard-coded greeting copy from the sketch.** The Home already has a greeting from the clock.
