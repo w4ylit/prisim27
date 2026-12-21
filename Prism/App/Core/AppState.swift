@@ -29,10 +29,16 @@ final class AppState: ObservableObject {
     @Published var coverAccentEnabled: Bool = true {
         didSet { defaults.set(coverAccentEnabled, forKey: Keys.coverAccent) }
     }
-    /// A page asked for by something without a navigation stack of its own. The player is
-    /// an overlay, not a screen, so tapping the artist in it cannot push — it asks the
-    /// shell, and the shell presents the page.
-    @Published var page: PageRequest?
+    /// A page the player asked for. The player is an overlay with no stack to push onto, so
+    /// it closes, Search is selected, and Search pushes the page exactly as if it had been
+    /// tapped there. Search clears it when the page is popped.
+    @Published var pendingPage: PageRequest?
+
+    func openFromPlayer(_ request: PageRequest) {
+        showPlayer = false
+        selectedTab = .search
+        pendingPage = request
+    }
     /// The little circle at the top of every screen opens this: the quick looks, and the way
     /// into the numbers. One flag, so four tabs do not each grow their own sheet.
     @Published var showSettings = false

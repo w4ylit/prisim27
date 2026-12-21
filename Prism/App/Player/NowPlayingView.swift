@@ -364,21 +364,21 @@ private struct PlayerBody: View {
     /// A collaboration is one string in the metadata — "A, B" — and it used to be one link, so
     /// pressing B opened A. Each name is its own button now, and each one asks for its own page.
     private func openArtist(named name: String) {
-        app.page = PageRequest(
+        app.openFromPlayer(PageRequest(
             title: name,
             group: library.artists.first { $0.id == name },
             lookup: .artist(name)
-        )
+        ))
     }
 
     private func openAlbum(_ track: Track) {
         // The album belongs to the first artist on the line; a collaboration is not a query.
         let artist = ArtistCredits.primary(in: track.artistKey)
-        app.page = PageRequest(
+        app.openFromPlayer(PageRequest(
             title: track.albumKey,
             group: library.albums.first { $0.id == track.albumKey },
             lookup: .album(artist: artist, album: track.albumKey)
-        )
+        ))
     }
 
     // MARK: - Panel

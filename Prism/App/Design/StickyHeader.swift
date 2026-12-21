@@ -141,6 +141,9 @@ struct StickyHero<Content: View>: View {
     let height: CGFloat
     /// The coordinate space of the page's scroll view.
     let space: String
+    /// Where the content sits in the picture. Artists keep their name at the foot; an album's
+    /// record sits near the top, under the bar, the way the catalogue draws it.
+    let alignment: Alignment
     let content: Content
 
     init(
@@ -148,12 +151,14 @@ struct StickyHero<Content: View>: View {
         tint: Color,
         height: CGFloat,
         space: String,
+        alignment: Alignment = .bottomLeading,
         @ViewBuilder content: () -> Content
     ) {
         self.image = image
         self.tint = tint
         self.height = height
         self.space = space
+        self.alignment = alignment
         self.content = content()
     }
 
@@ -165,7 +170,7 @@ struct StickyHero<Content: View>: View {
             let range = StickyHeroMetrics.fadeRange(for: height)
             let progress = max(0, min(1, (-minY - range.start) / max(1, range.end - range.start)))
 
-            ZStack(alignment: .bottomLeading) {
+            ZStack(alignment: alignment) {
                 Theme.background
 
                 Color.clear
@@ -204,7 +209,7 @@ struct StickyHero<Content: View>: View {
                 // moving rather than two things cross-fading.
                 content
                     .padding(.horizontal, Theme.gutter)
-                    .padding(.bottom, 14)
+                    .padding(.bottom, alignment.vertical == .bottom ? 14 : 0)
                     .opacity(Double(max(0, 1 - progress * 1.15)))
             }
             .frame(width: proxy.size.width, height: proxy.size.height + stretch)

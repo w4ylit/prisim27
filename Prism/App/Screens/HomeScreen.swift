@@ -525,9 +525,9 @@ struct AlbumDetailScreen: View {
         ArtistCredits.names(in: group.subtitle)
     }
 
-    /// The hero is 430 points, so its facts and the bar share the range it gives.
+    /// The hero is 380 points, so its facts and the bar share the range it gives.
     private var heroFade: (start: CGFloat, end: CGFloat) {
-        StickyHeroMetrics.fadeRange(for: 430)
+        StickyHeroMetrics.fadeRange(for: 380)
     }
 
     var body: some View {
@@ -535,8 +535,9 @@ struct AlbumDetailScreen: View {
             VStack(spacing: 0) {
                 StickyScrollTracker(space: "album")
 
-                StickyHero(image: hero, tint: accent, height: 430, space: "album") {
+                StickyHero(image: hero, tint: accent, height: 380, space: "album", alignment: .top) {
                     facts
+                        .padding(.top, 84)
                 }
 
                 controls

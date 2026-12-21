@@ -174,40 +174,22 @@ struct LookupScreen: View {
     }
 }
 
-/// A page opened from somewhere with no stack of its own: the player.
-///
-/// The player is not a screen — it is an overlay mounted outside every tab, so it has
-/// nowhere to push. It asks the shell instead, and the shell presents this. The sheet keeps
-/// a navigation stack of its own, so a page inside it can still open another page, which is
-/// what makes an album tile on an artist page work.
-struct PageSheet: View {
+/// The screen a page request opens. Search pushes it, so it has the navigation stack of the
+/// tab it sits in and a back chevron, like any page tapped in Search.
+struct PageDestination: View {
     let request: PageRequest
-    @EnvironmentObject private var app: AppState
 
     var body: some View {
-        NavigationView {
-            Group {
-                if let browseID = request.browseID {
-                    RemoteDestination(title: request.title, browseID: browseID)
-                } else if request.lookup != nil {
-                    LookupScreen(request: request)
-                } else if let group = request.group {
-                    AlbumDetailScreen(group: group)
-                } else {
-                    Text("Nothing to show here.")
-                        .font(Theme.body(13))
-                        .foregroundColor(Theme.textTertiary)
-                }
-            }
-            // Leading, so it cannot be confused with the album page's own trailing Pin.
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { app.page = nil }
-                        .font(Theme.detail(13))
-                        .foregroundColor(Theme.accent)
-                }
-            }
+        if let browseID = request.browseID {
+            RemoteDestination(title: request.title, browseID: browseID)
+        } else if request.lookup != nil {
+            LookupScreen(request: request)
+        } else if let group = request.group {
+            AlbumDetailScreen(group: group)
+        } else {
+            Text("Nothing to show here.")
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textTertiary)
         }
-        .navigationViewStyle(.stack)
     }
 }

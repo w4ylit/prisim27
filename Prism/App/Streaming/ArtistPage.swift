@@ -145,7 +145,21 @@ enum YTArtist {
     static func parse(_ json: [String: Any], browseID: String) -> RemoteArtist? {
         let header = YTMusicHome.headerRenderer(in: json)
         let artwork = header.flatMap { YTMusicHome.thumbnail(in: $0) }
-        let topSongs = songs(in: json).map { $0.usingArtwork(artwork) }
+        let albumRail = albums(in: json) { title in
+            title.contains("album") && !title.contains("single")
+        }
+        let singleRail = albums(in: json) { title in
+            ReleaseKind.isSingleOrEP(title)
+        }
+        // A song with no picture of its own takes its album's sleeve, found by name. Never the
+        // artist's photograph: that is the picture of the person, not of the record.
+        let sleeves = Dictionary(
+            (albumRail + singleRail).compactMap { album in album.artworkURL.map { (album.title, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let topSongs = songs(in: json).map { song in
+            song.artworkURL == nil ? song.usingArtwork(sleeves[song.album]) : song
+        }
         let lines = artistLines(from: header)
 
         let name = header.flatMap { YTMusicHome.text(of: $0["title"]) }
@@ -162,12 +176,8 @@ enum YTArtist {
             subscribers: lines.subscribers,
             artworkURL: artwork,
             topSongs: topSongs,
-            albums: albums(in: json) { title in
-                title.contains("album") && !title.contains("single")
-            },
-            singles: albums(in: json) { title in
-                ReleaseKind.isSingleOrEP(title)
-            }
+            albums: albumRail,
+            singles: singleRail
         )
     }
 

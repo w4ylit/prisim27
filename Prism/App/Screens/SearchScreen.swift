@@ -56,6 +56,27 @@ struct SearchScreen: View {
         }
     }
 
+    /// A page the player handed over. Pushed from this stack, like a result tapped here.
+    private var pendingPush: Binding<Bool> {
+        Binding(
+            get: { app.pendingPage != nil },
+            set: { open in if !open { app.pendingPage = nil } }
+        )
+    }
+
+    /// The link that pushes a page the player handed over. It has no look of its own.
+    private var pendingLink: some View {
+        NavigationLink(isActive: pendingPush) {
+            if let request = app.pendingPage {
+                PageDestination(request: request)
+            }
+        } label: {
+            EmptyView()
+        }
+        .frame(width: 0, height: 0)
+        .hidden()
+    }
+
     var body: some View {
         NavigationView {
             VStack(alignment: .leading, spacing: 12) {
@@ -67,6 +88,7 @@ struct SearchScreen: View {
                     SettingsGear(size: 30)
                 }
                 .padding(.top, 4)
+                .background(pendingLink)
 
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
