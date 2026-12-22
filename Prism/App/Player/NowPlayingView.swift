@@ -858,14 +858,26 @@ private struct PlayerBody: View {
     }
 
     private var queuePage: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 0) {
-                ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
-                    queueRow(track: track, index: index)
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
+                        queueRow(track: track, index: index)
+                            .id(index)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+            }
+            // Opening the queue lands on the song that is playing now, not the top of the list.
+            // Done after the sheet has laid out, or the row is not there to scroll to yet.
+            .onAppear {
+                let now = player.queueIndex
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    guard player.queue.indices.contains(now) else { return }
+                    proxy.scrollTo(now, anchor: .center)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
         }
         .bottomContentInset(.fullBleed, breath: 20)
     }
