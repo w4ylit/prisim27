@@ -589,11 +589,6 @@ private struct PlayerBody: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(
-                Capsule()
-                    .fill(chipFill)
-                    .overlay(Capsule().stroke(chipStroke, lineWidth: 1))
-            )
             .frame(maxWidth: .infinity)
 
             Button {

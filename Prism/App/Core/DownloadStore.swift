@@ -58,8 +58,12 @@ final class DownloadStore: ObservableObject {
 
     // MARK: - Reading
 
+    /// A download is recognised by the id it was saved under, or by the file it is kept as. A
+    /// track from the Downloads list carries its file's own path as its id, which is not the id
+    /// the download was saved under, so the file name is what matches it.
     func isDownloaded(_ track: Track) -> Bool {
-        archive.entries.contains { $0.id == track.id }
+        let file = track.url.lastPathComponent
+        return archive.entries.contains { $0.id == track.id || $0.fileName == file }
     }
 
     func isDownloaded(id: String) -> Bool {

@@ -83,7 +83,7 @@ final class StreamCache: ObservableObject {
 
         Task {
             defer { artworkInFlight.remove(key) }
-            guard let (data, _) = try? await URLSession.shared.data(from: url),
+            guard let data = await ArtworkSquare.fetch(url),
                   let image = UIImage(data: data)
             else { return }
             ArtworkCache.shared.setObject(image, forKey: key as NSString)
@@ -251,18 +251,7 @@ final class StreamCache: ObservableObject {
 
     private func artworkData(url: URL?, key: String) async -> Data? {
         if let cached = artworkMemory[key] { return cached }
-        guard let url else { return nil }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = UIImage(data: data)
-        else { return nil }
-        // 500×500 is more than any surface here draws, and keeps the cache small.
-        let side: CGFloat = 500
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        let rendered = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-        }
-        let jpeg = rendered.jpegData(compressionQuality: 0.82)
+        guard let url, let jpeg = await ArtworkSquare.fetch(url) else { return nil }
         artworkMemory[key] = jpeg
         return jpeg
     }
