@@ -597,7 +597,8 @@ enum InnerTube {
         func walk(_ node: Any) {
             if let dictionary = node as? [String: Any] {
                 if let urlString = dictionary["url"] as? String,
-                   urlString.contains("googleusercontent") || urlString.contains("ggpht") {
+                   urlString.contains("googleusercontent") || urlString.contains("ggpht")
+                    || urlString.contains("ytimg.com") {
                     let width = (dictionary["width"] as? Int) ?? 0
                     if best == nil || width > (best?.width ?? -1) {
                         best = (width, urlString)

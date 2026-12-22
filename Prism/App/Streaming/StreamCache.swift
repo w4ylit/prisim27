@@ -56,7 +56,10 @@ final class StreamCache: ObservableObject {
     /// placeholder's URL path. Keeping it in one function means the fetch and the lookup
     /// cannot drift apart.
     static func placeholderArtworkKey(for videoID: String) -> String {
-        "/track/" + videoID
+        // Taken from the same URL the placeholder track is built with, so the key is the
+        // track's own `id` (its URL path) by construction. A hand-written "/track/" prefix
+        // never matched the path "/<id>", and the queue's covers were never found.
+        URL(string: "prism-pending://track/\(videoID)")?.path ?? "/" + videoID
     }
 
     /// Downloads the covers for a list of catalogue rows — a queue, an album, a playlist —
