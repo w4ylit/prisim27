@@ -43,9 +43,9 @@ struct CollectionScreen: View {
         PageAccent.isReadable(accent) ? accent : .white
     }
 
-    /// The hero is 380 points, so its facts and the bar share the range it gives.
+    /// The hero is 340 points, so its facts and the bar share the range it gives.
     private var heroFade: (start: CGFloat, end: CGFloat) {
-        StickyHeroMetrics.fadeRange(for: 380)
+        StickyHeroMetrics.fadeRange(for: 340)
     }
 
     var body: some View {
@@ -53,7 +53,7 @@ struct CollectionScreen: View {
             VStack(spacing: 0) {
                 StickyScrollTracker(space: "collection")
 
-                StickyHero(image: hero, tint: accent, height: 380, space: "collection", alignment: .top) {
+                StickyHero(image: hero, tint: accent, height: 340, space: "collection", alignment: .top) {
                     facts
                         .padding(.top, 84)
                 }
@@ -71,7 +71,7 @@ struct CollectionScreen: View {
         }
         .bottomContentInset()
         .background(Theme.background.ignoresSafeArea())
-        // The hero is 380 points tall, so its facts go between 240 and 305 — and the bar has
+        // The hero is 340 points tall, so its facts go between 200 and 265 — and the bar has
         // the same two numbers, which is what keeps the hand-off seamless.
         .prismStickyHeader(
             title: header?.title ?? title,

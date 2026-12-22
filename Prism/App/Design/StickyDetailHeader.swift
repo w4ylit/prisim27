@@ -172,7 +172,9 @@ struct StickyHeaderModifier: ViewModifier {
             .coordinateSpace(name: space)
             .onReceive(NotificationCenter.default.publisher(for: StickyScrollOffset.name(for: space))) { note in
                 guard let offset = note.userInfo?["offset"] as? Double else { return }
-                let next = min(1, max(0, (CGFloat(-offset) - fadeStart) / max(fadeEnd - fadeStart, 1)))
+                let next = StickyTitles.enabled
+                    ? min(1, max(0, (CGFloat(-offset) - fadeStart) / max(fadeEnd - fadeStart, 1)))
+                    : 0
                 // A point is below what the eye reads. Writing state on every pixel of a scroll
                 // is what made the old bar stutter.
                 guard abs(next - shown) > 0.005 else { return }
@@ -252,6 +254,12 @@ struct StickyHeaderModifier: ViewModifier {
         .buttonStyle(PressShrinkStyle())
         .accessibilityLabel("Back")
     }
+}
+
+/// The sticky title on detail pages. Off: the page keeps its back control, and the name, the
+/// bar and its divider never appear. Set to true to bring the bar back.
+enum StickyTitles {
+    static let enabled = false
 }
 
 extension View {
