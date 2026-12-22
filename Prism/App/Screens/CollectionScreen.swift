@@ -267,7 +267,7 @@ struct CollectionScreen: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .playNextMenu { player.playNextOrStart(track) }
+                    .playNextMenu { player.playNextOrStart(remote: track) }
                     Divider().background(Theme.edge).padding(.leading, 32)
                 }
             }

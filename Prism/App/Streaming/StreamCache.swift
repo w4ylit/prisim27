@@ -36,7 +36,7 @@ final class StreamCache: ObservableObject {
     /// A stand-in for a remote track, so the player can open on the tap rather
     /// than after the download. The URL is deliberately not a file: it can
     /// never be opened, and `AppState` refuses to count it as a play.
-    func placeholder(for remote: RemoteTrack) -> Track {
+    nonisolated func placeholder(for remote: RemoteTrack) -> Track {
         Track(
             url: URL(string: "prism-pending://track/\(remote.id)") ?? URL(fileURLWithPath: "/prism-pending"),
             title: remote.title,
