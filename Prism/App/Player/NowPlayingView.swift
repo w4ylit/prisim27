@@ -296,6 +296,21 @@ private struct PlayerBody: View {
             // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
             // fades out over its lower part, so it turns into the blurred backdrop above the
             // controls rather than stopping at a hard edge.
+            LinearGradient(
+                colors: backdropStops,
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            // The wash yields to the veil. Two mechanisms darkening the same backdrop on
+            // the same day would fight: a pale record's wash is a pale tone at 0.92, and
+            // veiling that afterwards leaves neither the record nor the dark room.
+            washColor.opacity(washAmount * (1 - darkVeil))
+            // Above the wash and below the field: the record's hue survives underneath,
+            // the field still moves on top, and the middle is dark either way.
+            Theme.background.opacity(darkVeil)
+            // The zoomed cover sits above the wash and the veil, so it is the picture the
+            // reader sees at the top, not a dim copy of it. Its lower part fades to clear,
+            // and what is under that is the wash, so the controls read on the dark room.
             if app.playerBackdropCover, let art = player.current?.artwork {
                 GeometryReader { geo in
                     Image(uiImage: art)
@@ -318,18 +333,6 @@ private struct PlayerBody: View {
                 }
                 .transition(.opacity)
             }
-            LinearGradient(
-                colors: backdropStops,
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            // The wash yields to the veil. Two mechanisms darkening the same backdrop on
-            // the same day would fight: a pale record's wash is a pale tone at 0.92, and
-            // veiling that afterwards leaves neither the record nor the dark room.
-            washColor.opacity(washAmount * (1 - darkVeil))
-            // Above the wash and below the field: the record's hue survives underneath,
-            // the field still moves on top, and the middle is dark either way.
-            Theme.background.opacity(darkVeil)
             // Above the wash, not below it: drawn underneath, the gradient painted
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
