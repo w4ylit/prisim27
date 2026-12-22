@@ -13,21 +13,18 @@ struct DownloadsScreen: View {
 
     @State private var confirmRemoveAll = false
 
-    /// One presentation slot for both sheets — the export and a single kept file — because two
-    /// `.sheet` modifiers on one view is a documented way to lose one of them.
+    /// The export is the only sheet here. Its songs come from the page: the selection, or the
+    /// one song a person long-pressed. A export of the whole list is not offered.
     private enum Sheet: Identifiable {
-        case export
-        case share(URL)
+        case export([Track])
 
-        var id: String {
-            switch self {
-            case .export: return "export"
-            case .share(let url): return url.path
-            }
-        }
+        var id: String { "export" }
     }
 
     @State private var sheet: Sheet?
+    /// Select mode: tapping a song picks it instead of playing it, and the export takes the picks.
+    @State private var selecting = false
+    @State private var picked: Set<String> = []
 
     private var totalBytes: Int64 {
         downloads.tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }
@@ -57,10 +54,8 @@ struct DownloadsScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $sheet) { kind in
             switch kind {
-            case .export:
-                ExportSheet()
-            case .share(let url):
-                ShareSheet(items: [url])
+            case .export(let tracks):
+                ExportSheet(tracks: tracks)
             }
         }
         .alert(isPresented: $confirmRemoveAll) {
@@ -103,31 +98,23 @@ struct DownloadsScreen: View {
                     player.playAll(downloads.tracks, shuffled: true)
                 }
             }
-            // The one thing this page could not do: get the files out.
-            Button {
-                sheet = .export
-            } label: {
-                HStack(spacing: 7) {
-                    Image(systemName: "arrow.up.square")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text("Export all…")
-                        .font(Theme.detail(13))
-                    Spacer(minLength: 0)
-                    Text(Fmt.bytes(totalBytes))
-                        .font(Theme.mono(9))
-                        .foregroundColor(Theme.textTertiary)
+            HStack(spacing: 10) {
+                if selecting {
+                    PillButton(title: "Cancel", systemImage: "xmark") {
+                        selecting = false
+                        picked.removeAll()
+                    }
+                    PillButton(title: "Export \(picked.count)", systemImage: "arrow.up.square", prominent: true) {
+                        sheet = .export(downloads.tracks.filter { picked.contains($0.id) })
+                    }
+                    .disabled(picked.isEmpty)
+                    .opacity(picked.isEmpty ? 0.5 : 1)
+                } else {
+                    PillButton(title: "Select", systemImage: "checkmark.circle") {
+                        selecting = true
+                    }
                 }
-                .foregroundColor(Theme.textPrimary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(Theme.panelLift)
-                .clipShape(RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous)
-                        .strokeBorder(Theme.edgeStrong, lineWidth: 1)
-                )
             }
-            .buttonStyle(PressShrinkStyle())
         }
         .padding(12)
         .panel(radius: Theme.corner)
@@ -137,18 +124,27 @@ struct DownloadsScreen: View {
         VStack(spacing: 0) {
             ForEach(downloads.tracks) { track in
                 Button {
-                    player.play(track, in: downloads.tracks)
+                    if selecting {
+                        if picked.contains(track.id) { picked.remove(track.id) } else { picked.insert(track.id) }
+                    } else {
+                        player.play(track, in: downloads.tracks)
+                    }
                 } label: {
                     HStack(spacing: 10) {
+                        if selecting {
+                            Image(systemName: picked.contains(track.id) ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 18))
+                                .foregroundColor(picked.contains(track.id) ? Theme.accent : Theme.textTertiary)
+                        }
                         TrackRow(track: track, isCurrent: player.current?.id == track.id)
                     }
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
                     Button {
-                        sheet = .share(track.url)
+                        sheet = .export([track])
                     } label: {
-                        Label("Export this file…", systemImage: "square.and.arrow.up")
+                        Label("Export this song…", systemImage: "square.and.arrow.up")
                     }
                     Button {
                         downloads.remove(track)

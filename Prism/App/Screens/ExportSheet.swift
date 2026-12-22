@@ -8,8 +8,10 @@ import UIKit
 /// system share sheet, which is where "Files", AirDrop and everything else already live. The
 /// app does not need its own file browser to export a library.
 struct ExportSheet: View {
+    /// What goes out: the songs the page was opened with, never the whole downloads list.
+    let tracks: [Track]
+
     @ObservedObject private var export = ExportStore.shared
-    @ObservedObject private var downloads = DownloadStore.shared
 
     /// The arrangement, remembered: an export is usually the same export twice.
     @AppStorage("prism.export.folders") private var folders = true
@@ -20,7 +22,7 @@ struct ExportSheet: View {
     @Environment(\.presentationMode) private var presentation
 
     private var totalBytes: Int64 {
-        downloads.tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }
+        tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }
     }
 
     var body: some View {
@@ -61,7 +63,7 @@ struct ExportSheet: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("\(Fmt.count(downloads.tracks.count, "song")) going out")
+            Text("\(Fmt.count(tracks.count, "song")) going out")
                 .font(Theme.body(13))
                 .foregroundColor(Theme.textPrimary)
             Text("\(Fmt.bytes(totalBytes)) of audio, its lyrics where they were found, and the sleeves — copied into a folder with the names a person expects, then handed to Files or AirDrop.")
@@ -137,14 +139,15 @@ struct ExportSheet: View {
                 PillButton(title: "Prepare export", systemImage: "arrow.up.square", prominent: true) {
                     Task {
                         await export.prepare(
+                            tracks,
                             folders: folders,
                             playlist: playlist,
                             includeArtwork: artwork
                         )
                     }
                 }
-                .disabled(downloads.tracks.isEmpty)
-                .opacity(downloads.tracks.isEmpty ? 0.5 : 1)
+                .disabled(tracks.isEmpty)
+                .opacity(tracks.isEmpty ? 0.5 : 1)
             }
         }
     }

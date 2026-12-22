@@ -54,10 +54,14 @@ final class ExportStore: ObservableObject {
 
     // MARK: - Building
 
-    func prepare(folders: Bool, playlist: Bool, includeArtwork: Bool) async {
+    /// Exports the songs it is given, and only the ones kept offline: a local file the person
+    /// added is never in the downloads store, so it cannot go out even if a caller passes it.
+    func prepare(_ selection: [Track], folders: Bool, playlist: Bool, includeArtwork: Bool) async {
         guard !working else { return }
 
-        let tracks = DownloadStore.shared.tracks.filter { !LocalPlayer.isPending($0) }
+        let tracks = selection.filter {
+            !LocalPlayer.isPending($0) && DownloadStore.shared.isDownloaded($0)
+        }
         guard !tracks.isEmpty else {
             stage = .failed("There is nothing kept offline to export yet.")
             return
