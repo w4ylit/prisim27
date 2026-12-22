@@ -149,7 +149,14 @@ private struct PlayerBody: View {
                         // space cannot seek a hidden scrubber.
                         Group {
                             grabBand(height: grabHeight)
-                            cover(track, side: coverSide)
+                            // With the cover backdrop on, the zoomed artwork behind the player
+                            // is the cover: the square one is not drawn, and the space it had
+                            // is given to the page.
+                            if app.playerBackdropCover {
+                                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                cover(track, side: coverSide)
+                            }
                             Spacer(minLength: compact ? 10 : 14)
                             panel(track, compact: compact)
                         }
@@ -294,14 +301,14 @@ private struct PlayerBody: View {
                     Image(uiImage: art)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: geo.size.width, height: geo.size.width)
+                        .frame(width: geo.size.width, height: geo.size.height * 0.7)
                         .clipped()
                         .mask(
                             LinearGradient(
                                 stops: [
                                     .init(color: .black, location: 0),
-                                    .init(color: .black, location: 0.5),
-                                    .init(color: .clear, location: 0.82),
+                                    .init(color: .black, location: 0.6),
+                                    .init(color: .clear, location: 0.94),
                                 ],
                                 startPoint: .top,
                                 endPoint: .bottom

@@ -290,10 +290,22 @@ struct MiniDock: View {
                             .font(Theme.title(14))
                             .foregroundColor(app.coverAccentEnabled ? player.coverAccent : Theme.accent)
                             .lineLimit(1)
-                        Text(track.techLine)
-                            .font(Theme.mono(10))
-                            .foregroundColor(Theme.textSecondary)
-                            .lineLimit(1)
+                        // Artist — album, as the big player pill writes it, but plain text: the
+                        // mini player is a tap-to-open bar, not a set of links.
+                        HStack(spacing: 5) {
+                            Text(ArtistCredits.names(in: track.artistKey).joined(separator: ", "))
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(Theme.textSecondary)
+                            if !track.album.isEmpty {
+                                Text("—")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(Theme.textTertiary)
+                                Text(track.album)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundColor(Theme.textTertiary)
+                            }
+                        }
+                        .lineLimit(1)
                     }
 
                     Spacer(minLength: 4)
