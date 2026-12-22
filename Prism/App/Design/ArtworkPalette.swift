@@ -17,6 +17,9 @@ enum PaletteSource: Int, CaseIterable, Identifiable {
     case dominant = 2
     /// Six tones across the record's range, so the backdrop has somewhere to travel.
     case spread = 3
+    /// The vibrant pair first, then the heaviest clusters: the accent from the first, the
+    /// dominant tones from the second.
+    case combined = 4
 
     var id: Int { rawValue }
 
@@ -26,6 +29,7 @@ enum PaletteSource: Int, CaseIterable, Identifiable {
         case .vibrant: return "Vibrant pair"
         case .dominant: return "Dominant"
         case .spread: return "Wide spread"
+        case .combined: return "Vibrant + dominant"
         }
     }
 
@@ -35,6 +39,7 @@ enum PaletteSource: Int, CaseIterable, Identifiable {
         case .vibrant: return "its two most saturated pixels"
         case .dominant: return "up to six heaviest clusters"
         case .spread: return "six tones across the range"
+        case .combined: return "the vibrant pair, then the heaviest clusters"
         }
     }
 
@@ -59,6 +64,10 @@ enum ArtworkPalette {
             return spread(DominantColors.set(for: artwork, key: key))
         case .darkTint:
             return darkTint(DominantColors.set(for: artwork, key: key))
+        case .combined:
+            // Vibrant first: the accent is the brightest colour, and the vibrant pair is where
+            // the accents come from. Dominant after it: the tones the record is mostly made of.
+            return vibrant(artwork) + DominantColors.set(for: artwork, key: key)
         }
     }
 

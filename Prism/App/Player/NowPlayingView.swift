@@ -866,7 +866,9 @@ private struct PlayerBody: View {
 
     private var queuePage: some View {
         ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
+            // Vertical only. A free ScrollView also moved sideways when the now-playing row was
+            // centred, leaving the list pushed right with a gap on the left.
+            ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
                         queueRow(track: track, index: index)
@@ -904,7 +906,9 @@ private struct PlayerBody: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
-            Text(Fmt.time(track.duration))
+            // A song the radio has not resolved yet has no length of its own. A dash says so;
+            // 0:00 read as a song that is empty.
+            Text(track.duration > 0 ? Fmt.time(track.duration) : "—")
                 .font(Theme.mono(9))
                 .foregroundColor(ink.tertiary)
             if isCurrent {

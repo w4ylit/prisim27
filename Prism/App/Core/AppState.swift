@@ -13,7 +13,7 @@ final class AppState: ObservableObject {
     /// On by default now that the palette work makes the blur worth looking at: the
     /// owner's call, and the reason the key moved to v3 rather than silently changing
     /// what an existing install already saved.
-    @Published var playerBackdropBlur: Bool = true {
+    @Published var playerBackdropBlur: Bool = false {
         didSet { defaults.set(playerBackdropBlur, forKey: Keys.backdropBlur) }
     }
     /// The cover, large and sharp across the top of the player, fading into the blurred backdrop
@@ -96,7 +96,7 @@ final class AppState: ObservableObject {
         static let pinned = "prism.pinnedAlbumKey"
         static let glass = "prism.glassEnabled"
         static let coverAccent = "prism.coverAccentEnabled"
-        static let backdropBlur = "prism.playerBackdropBlur.v3"
+        static let backdropBlur = "prism.playerBackdropBlur.v4"
         static let backdropMotion = "prism.playerBackdropMotion.v2"
         static let backdropCover = "prism.playerBackdropCover.v1"
         static let accentName = "prism.accentName"
