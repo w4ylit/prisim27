@@ -355,7 +355,7 @@ struct SettingsScreen: View {
                     .padding(12)
                     .panel(radius: Theme.corner)
 
-                    Text("v0.1 · iOS 15")
+                    Text("v0.1 · push \(BuildInfo.push) · iOS 15")
                         .onLongPressGesture { dev.workbenchOpen.toggle() }
                         .font(Theme.mono(10))
                         .foregroundColor(Theme.textTertiary)
