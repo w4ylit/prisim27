@@ -593,7 +593,11 @@ struct AlbumDetailScreen: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.white.opacity(0.62))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
+            // One centred line that shrinks to fit, the same as the other album page.
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
     }
@@ -619,6 +623,7 @@ struct AlbumDetailScreen: View {
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(.white)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.6)
                     }
                     .buttonStyle(.plain)
                 }

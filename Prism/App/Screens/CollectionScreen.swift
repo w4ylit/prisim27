@@ -145,6 +145,7 @@ struct CollectionScreen: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
                 .buttonStyle(.plain)
             }
@@ -160,8 +161,13 @@ struct CollectionScreen: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundColor(.white.opacity(0.62))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
         }
+        // One centred line that shrinks to fit the page, rather than cutting a long artist name
+        // or the year and song count off the end.
+        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center)
     }
 
     /// The reference's action row, centred: the record's key on the left, play in the middle at
