@@ -576,6 +576,7 @@ struct ArtistScreen: View {
                         .padding(.top, 24)
                 }
             }
+            .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Singles and EPs")
             .navigationBarTitleDisplayMode(.inline)
