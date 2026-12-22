@@ -363,20 +363,23 @@ struct ArtistScreen: View {
                 .accessibilityLabel("See all")
             }
 
-            GeometryReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 18) {
-                        ForEach(columns.indices, id: \.self) { column in
-                            VStack(alignment: .leading, spacing: 12) {
-                                ForEach(columns[column], id: \.self) { position in
-                                    row(position)
-                                }
-                            }
-                            .frame(width: proxy.size.width * 0.86, alignment: .leading)
+            // A page per column: one swipe moves exactly one column and stops there, as the
+            // reference does. A free scroll drifts between columns and leaves the reader
+            // between two sets of songs. Paging is the iOS 15 way, so it works on the floor.
+            TabView {
+                ForEach(columns.indices, id: \.self) { column in
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(columns[column], id: \.self) { position in
+                            row(position)
                         }
+                        Spacer(minLength: 0)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(.trailing, 8)
+                    .tag(column)
                 }
             }
+            .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: CGFloat(4 * 56 + 3 * 12))
         }
     }
