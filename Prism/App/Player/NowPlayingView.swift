@@ -283,6 +283,31 @@ private struct PlayerBody: View {
                     .opacity(0.62)
                     .modifier(SlowDrift(active: app.playerBackdropMotion))
             }
+            // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
+            // fades out over its lower part, so it turns into the blurred backdrop above the
+            // controls rather than stopping at a hard edge.
+            if let art = player.current?.artwork {
+                GeometryReader { geo in
+                    Image(uiImage: art)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.width)
+                        .clipped()
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: 0.5),
+                                    .init(color: .clear, location: 0.82),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+                .transition(.opacity)
+            }
             LinearGradient(
                 colors: backdropStops,
                 startPoint: .top,
