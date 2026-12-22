@@ -19,7 +19,7 @@ final class AppState: ObservableObject {
     /// The cover, large and sharp across the top of the player, fading into the blurred backdrop
     /// above the controls. A setting beside the blur, not a replacement for it: off gives back
     /// the blurred backdrop alone.
-    @Published var playerBackdropCover: Bool = true {
+    @Published var playerBackdropCover: Bool = false {
         didSet { defaults.set(playerBackdropCover, forKey: Keys.backdropCover) }
     }
     /// Slow drift of that backdrop. Experimental by design: it animates a full-screen

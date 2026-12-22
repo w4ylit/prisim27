@@ -158,8 +158,11 @@ private struct PlayerBody: View {
                         .allowsHitTesting(!immersiveLyrics)
 
                         Spacer(minLength: 0)
+                        // With the lyrics open the queue, down and lyrics keys sit behind that pill:
+                        // hidden, and not tappable through it.
                         footer(compact: compact)
-                            .opacity(immersiveLyrics ? 0.35 : 1)
+                            .opacity(route == .lyrics ? 0 : (immersiveLyrics ? 0.35 : 1))
+                            .allowsHitTesting(route != .lyrics)
                     }
                     .animation(
                         .easeInOut(duration: DevOptions.shared.lyricsFade),
