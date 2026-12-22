@@ -31,7 +31,7 @@ import urllib.request
 # Prism/App/Streaming/InnerTube.swift. If it stops working, the bundle has rotated it: look in
 # the page source of music.youtube.com for "INNERTUBE_API_KEY".
 API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"
-CLIENT_VERSION = "1.20240101.00.00"  # cosmetic per the app's own note; bump if the service objects
+CLIENT_VERSION = "1.20261213.16.00"  # cosmetic per the app's own note; bump if the service objects
 ENDPOINT = "https://music.youtube.com/youtubei/v1/{kind}?key=" + API_KEY
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "

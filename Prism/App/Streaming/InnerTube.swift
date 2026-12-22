@@ -73,7 +73,7 @@ enum InnerTube {
 
     /// WEB_REMIX is the YouTube Music web client. The version string is
     /// cosmetic; the API does not validate it tightly.
-    static let clientVersion = "1.20240101.00.00"
+    static let clientVersion = "1.20261213.16.00"
 
     /// `params` for "songs only" in a search — base64 protobuf. Songs come back
     /// without the video noise that makes a music search feel wrong.
