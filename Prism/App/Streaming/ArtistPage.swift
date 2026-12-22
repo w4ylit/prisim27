@@ -46,6 +46,9 @@ struct RemoteArtist: Hashable {
     let topSongs: [RemoteTrack]
     let albums: [RemoteAlbum]
     let singles: [RemoteAlbum]
+    /// The browse id behind the singles rail's own \"See all\": the whole catalogue of singles and
+    /// EPs, which the rail is only the start of. Nil when the page does not offer it.
+    var singlesMoreID: String? = nil
 
     /// The same page with a longer Top songs list. A `let` struct cannot be filled in after the
     /// first browse, and the second browse is a detail of how the page was fetched, not a
@@ -59,7 +62,8 @@ struct RemoteArtist: Hashable {
             artworkURL: artworkURL,
             topSongs: songs,
             albums: albums,
-            singles: singles
+            singles: singles,
+            singlesMoreID: singlesMoreID
         )
     }
 
@@ -99,6 +103,37 @@ enum YTArtist {
         return parsed.filling(topSongs: Array(songs.prefix(40)))
     }
 
+    /// Every single and EP the artist has: the list behind the singles rail's own "See all". The
+    /// rail shows the first few; this is the whole catalogue of them, and it never includes albums.
+    static func allSingles(browseID: String) async throws -> [RemoteAlbum] {
+        let json = try await YTMusicHome.browse(browseID)
+        var items: [Any] = []
+        collectGridItems(in: json, into: &items)
+        var seen = Set<String>()
+        return items.compactMap { entry -> RemoteAlbum? in
+            guard let item = YTMusicHome.item(from: entry), let id = item.browseID else { return nil }
+            guard !RemoteLink.isArtist(id) else { return nil }
+            guard seen.insert(id).inserted else { return nil }
+            return RemoteAlbum(id: id, title: item.title, subtitle: item.subtitle, artworkURL: item.artworkURL)
+        }
+    }
+
+    /// The items of every grid on a page. A "See all" page lays its records out as a grid, not as
+    /// the carousels the artist page uses, so it needs its own walk.
+    private static func collectGridItems(in node: Any, into found: inout [Any]) {
+        if let dictionary = node as? [String: Any] {
+            if let grid = dictionary["gridRenderer"] as? [String: Any],
+               let items = grid["items"] as? [Any] {
+                found.append(contentsOf: items)
+            }
+            for value in dictionary.values {
+                collectGridItems(in: value, into: &found)
+            }
+        } else if let array = node as? [Any] {
+            for value in array { collectGridItems(in: value, into: &found) }
+        }
+    }
+
     /// The id behind the Top songs shelf's "See all", wherever this response keeps it.
     ///
     /// The shelf has carried the button in three places across the shapes this app has seen —
@@ -110,6 +145,18 @@ enum YTArtist {
         let chosen = shelves.first { $0.title.lowercased().contains("song") }
             ?? shelves.first { !InnerTube.parseTrackRenders(in: $0.node).isEmpty }
         guard let shelf = chosen?.node else { return nil }
+        return seeAllID(in: shelf)
+    }
+
+    /// The id behind "See all" on the first shelf whose title matches.
+    private static func seeAllID(in json: [String: Any], matching wanted: (String) -> Bool) -> String? {
+        var shelves: [(title: String, node: [String: Any])] = []
+        collectShelves(in: json, into: &shelves)
+        guard let shelf = shelves.first(where: { wanted($0.title.lowercased()) })?.node else { return nil }
+        return seeAllID(in: shelf)
+    }
+
+    private static func seeAllID(in shelf: [String: Any]) -> String? {
 
         let candidates: [Any?] = [
             shelf["moreContentButton"],
@@ -177,7 +224,8 @@ enum YTArtist {
             artworkURL: artwork,
             topSongs: topSongs,
             albums: albumRail,
-            singles: singleRail
+            singles: singleRail,
+            singlesMoreID: seeAllID(in: json, matching: { title in ReleaseKind.isSingleOrEP(title) })
         )
     }
 

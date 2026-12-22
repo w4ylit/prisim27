@@ -31,6 +31,9 @@ struct ArtistScreen: View {
     @State private var error: String?
     @State private var showingAllSongs = false
     @State private var showingLibrary = false
+    @State private var showingSingles = false
+    @State private var singles: [RemoteAlbum]?
+    @State private var singlesLoading = false
 
     @State private var subscribed = false
     @State private var subscribing = false
@@ -134,6 +137,9 @@ struct ArtistScreen: View {
         )
         .navigationBarHidden(true)
         .keepsSwipeBack()
+        .sheet(isPresented: $showingSingles) {
+            singlesSheet
+        }
         .sheet(isPresented: $showingLibrary) {
             NavigationView {
                 ScrollView(showsIndicators: false) {
@@ -264,7 +270,11 @@ struct ArtistScreen: View {
                     rail("Albums", page.albums)
                 }
                 if !page.singles.isEmpty {
-                    rail("Singles and EPs", page.singles)
+                    rail(
+                        "Singles and EPs",
+                        page.singles,
+                        onSeeAll: page.singlesMoreID == nil ? nil : { openSingles() }
+                    )
                 }
                 libraryBlock
             }
@@ -427,14 +437,14 @@ struct ArtistScreen: View {
 
     /// A section title at the reference's size: large and bold, with the chevron that opens the
     /// whole list when there is one.
-    private func sectionTitle(_ text: String, seeAll: Bool) -> some View {
+    private func sectionTitle(_ text: String, onSeeAll: (() -> Void)?) -> some View {
         HStack(alignment: .center) {
             Text(text)
                 .font(Theme.title(22))
                 .foregroundColor(Theme.textPrimary)
             Spacer(minLength: 0)
-            if seeAll {
-                Button { showingAllSongs = true } label: {
+            if let onSeeAll {
+                Button(action: onSeeAll) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Theme.textSecondary)
@@ -446,9 +456,9 @@ struct ArtistScreen: View {
 
     /// A rail of records, drawn the way the reference draws them: large square sleeves, the
     /// title in bold, and the year or kind under it.
-    private func rail(_ title: String, _ albums: [RemoteAlbum]) -> some View {
+    private func rail(_ title: String, _ albums: [RemoteAlbum], onSeeAll: (() -> Void)? = nil) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(title, seeAll: false)
+            sectionTitle(title, onSeeAll: onSeeAll)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 16) {
                     ForEach(albums) { album in
@@ -456,7 +466,7 @@ struct ArtistScreen: View {
                             destination: RemoteDestination(title: album.title, browseID: album.id)
                         ) {
                             VStack(alignment: .leading, spacing: 6) {
-                                RemoteArtwork(url: album.artworkURL, size: 150, radius: 8)
+                                RemoteArtwork(url: album.artworkURL, size: 124, radius: 8)
                                 Text(album.title)
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundColor(Theme.textPrimary)
@@ -466,7 +476,7 @@ struct ArtistScreen: View {
                                     .foregroundColor(Theme.textTertiary)
                                     .lineLimit(1)
                             }
-                            .frame(width: 150, alignment: .leading)
+                            .frame(width: 124, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }
@@ -503,6 +513,78 @@ struct ArtistScreen: View {
             let names = Set(ArtistCredits.names(in: track.artistKey).map { $0.lowercased() })
             return !names.isDisjoint(with: wanted)
         }
+    }
+
+    // MARK: - Singles
+
+    private func openSingles() {
+        showingSingles = true
+        loadSingles()
+    }
+
+    /// The whole catalogue of singles and EPs, from the rail's own \"See all\". Loaded once, when the
+    /// list is first opened, and kept while the page is open.
+    private func loadSingles() {
+        guard singles == nil, !singlesLoading, let id = page?.singlesMoreID else { return }
+        singlesLoading = true
+        Task {
+            let found = (try? await YTArtist.allSingles(browseID: id)) ?? []
+            singles = found
+            singlesLoading = false
+        }
+    }
+
+    private var singlesSheet: some View {
+        NavigationView {
+            ScrollView(showsIndicators: false) {
+                if let singles, !singles.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 16, alignment: .top)], alignment: .leading, spacing: 20) {
+                        ForEach(singles) { album in
+                            NavigationLink(
+                                destination: RemoteDestination(title: album.title, browseID: album.id)
+                            ) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    RemoteArtwork(url: album.artworkURL, size: 124, radius: 8)
+                                    Text(album.title)
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(Theme.textPrimary)
+                                        .lineLimit(1)
+                                    Text(album.subtitle)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(Theme.textTertiary)
+                                        .lineLimit(1)
+                                }
+                                .frame(width: 124, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 12)
+                } else if singlesLoading {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 40)
+                } else {
+                    Text("Couldn't load the singles and EPs. Try again later.")
+                        .font(Theme.body(13))
+                        .foregroundColor(Theme.textSecondary)
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 24)
+                }
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Singles and EPs")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { showingSingles = false }
+                        .font(Theme.detail(13))
+                        .foregroundColor(Theme.accent)
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
     }
 
     // MARK: - Data

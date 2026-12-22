@@ -80,7 +80,10 @@ private struct LookupBarIfNeeded: ViewModifier {
                     .background(Theme.background)
                 }
             }
-            .navigationBarHidden(active)
+            // Always hidden. The lookup draws its own bar while it looks, and every page it leads
+            // to hides the system bar itself. Turning it back on here overrode those pages and put
+            // a black bar with a blue back button over them.
+            .navigationBarHidden(true)
             .keepsSwipeBack()
     }
 }

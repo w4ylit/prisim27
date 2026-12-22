@@ -18,6 +18,14 @@ struct CollectionScreen: View {
     @StateObject private var cache = StreamCache.shared
 
     @State private var tracks: [RemoteTrack] = []
+    /// The artist on a row. A song whose own artist did not come through takes the page's artist,
+    /// so a row never reads as a bare title on a page that knows who made it.
+    private func rowArtist(_ track: RemoteTrack) -> String {
+        let own = track.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !own.isEmpty, own != "Unknown Artist" { return own }
+        return header?.artistName ?? ""
+    }
+
     /// The page's own header, when YouTube Music sends one. Albums, playlists and mixes
     /// all answer with a cover, a title and two lines of metadata; the list is what the
     /// page used to be, and it is the least of it.
@@ -235,7 +243,7 @@ struct CollectionScreen: View {
                                     .font(Theme.body(13))
                                     .foregroundColor(Theme.textPrimary)
                                     .lineLimit(1)
-                                Text(track.artist)
+                                Text(rowArtist(track))
                                     .font(Theme.micro(10))
                                     .foregroundColor(Theme.textTertiary)
                                     .lineLimit(1)
