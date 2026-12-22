@@ -310,6 +310,19 @@ struct SettingsScreen: View {
                             }
                         }
                         .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                        Toggle(isOn: $app.playerBackdropCover) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Cover backdrop")
+                                    .font(Theme.body(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text("The cover large and sharp at the top of the player, fading into the blur above the controls.")
+                                    .font(Theme.micro(9))
+                                    .foregroundColor(Theme.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
                     }
                     .padding(12)
                     .panel(radius: Theme.corner)

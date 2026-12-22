@@ -286,7 +286,7 @@ private struct PlayerBody: View {
             // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
             // fades out over its lower part, so it turns into the blurred backdrop above the
             // controls rather than stopping at a hard edge.
-            if let art = player.current?.artwork {
+            if app.playerBackdropCover, let art = player.current?.artwork {
                 GeometryReader { geo in
                     Image(uiImage: art)
                         .resizable()

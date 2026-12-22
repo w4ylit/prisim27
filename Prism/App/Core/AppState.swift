@@ -16,6 +16,12 @@ final class AppState: ObservableObject {
     @Published var playerBackdropBlur: Bool = true {
         didSet { defaults.set(playerBackdropBlur, forKey: Keys.backdropBlur) }
     }
+    /// The cover, large and sharp across the top of the player, fading into the blurred backdrop
+    /// above the controls. A setting beside the blur, not a replacement for it: off gives back
+    /// the blurred backdrop alone.
+    @Published var playerBackdropCover: Bool = true {
+        didSet { defaults.set(playerBackdropCover, forKey: Keys.backdropCover) }
+    }
     /// Slow drift of that backdrop. Experimental by design: it animates a full-screen
     /// image forever, so it is a switch rather than a decision.
     @Published var playerBackdropMotion: Bool = true {
@@ -92,6 +98,7 @@ final class AppState: ObservableObject {
         static let coverAccent = "prism.coverAccentEnabled"
         static let backdropBlur = "prism.playerBackdropBlur.v3"
         static let backdropMotion = "prism.playerBackdropMotion.v2"
+        static let backdropCover = "prism.playerBackdropCover.v1"
         static let accentName = "prism.accentName"
         static let plainLook = "prism.plainLook"
         static let skipOnDislike = "prism.skipOnDislike"
@@ -107,6 +114,9 @@ final class AppState: ObservableObject {
         }
         if defaults.object(forKey: Keys.backdropMotion) != nil {
             playerBackdropMotion = defaults.bool(forKey: Keys.backdropMotion)
+        }
+        if defaults.object(forKey: Keys.backdropCover) != nil {
+            playerBackdropCover = defaults.bool(forKey: Keys.backdropCover)
         }
         if defaults.object(forKey: Keys.coverAccent) != nil {
             coverAccentEnabled = defaults.bool(forKey: Keys.coverAccent)
