@@ -28,6 +28,9 @@ struct PageRequest: Identifiable, Hashable {
     var group: TrackGroup?
     var browseID: String?
     var lookup: Lookup?
+    /// The cover the player was showing when the album was opened from it. That is the record's
+    /// own sleeve, so the page uses it before anything it finds for itself.
+    var artworkData: Data?
 
     var id: String {
         if let browseID { return browseID }
@@ -92,12 +95,13 @@ private struct LookupBarIfNeeded: ViewModifier {
 struct RemoteDestination: View {
     let title: String
     let browseID: String
+    var artworkData: Data? = nil
 
     var body: some View {
         if RemoteLink.isArtist(browseID) {
             ArtistScreen(browseID: browseID, title: title)
         } else {
-            CollectionScreen(title: title, browseID: browseID)
+            CollectionScreen(title: title, browseID: browseID, artworkData: artworkData)
         }
     }
 }
@@ -118,7 +122,7 @@ struct LookupScreen: View {
     var body: some View {
         Group {
             if let browseID {
-                RemoteDestination(title: request.title, browseID: browseID)
+                RemoteDestination(title: request.title, browseID: browseID, artworkData: request.artworkData)
             } else if isLoading {
                 // Loading comes before the group fallback: otherwise a page that owns the
                 // album would show it for the half-second before the catalogue answers,
@@ -184,7 +188,7 @@ struct PageDestination: View {
 
     var body: some View {
         if let browseID = request.browseID {
-            RemoteDestination(title: request.title, browseID: browseID)
+            RemoteDestination(title: request.title, browseID: browseID, artworkData: request.artworkData)
         } else if request.lookup != nil {
             LookupScreen(request: request)
         } else if let group = request.group {

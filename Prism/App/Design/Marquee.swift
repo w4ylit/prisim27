@@ -33,6 +33,9 @@ struct Marquee<Content: View>: View {
     var gap: CGFloat = 56
     /// Changes when the line is a different line: the scroll starts again from the left.
     var resetID: String = ""
+    /// When the line fits, centre it instead of leaving it at the leading edge. A title in a
+    /// bar is centred whether or not it moves.
+    var centred: Bool = false
     /// The content, already at its natural width — `.fixedSize()` is applied here.
     /// Declared last so a trailing closure reaches it.
     @ViewBuilder var content: () -> Content
@@ -45,7 +48,7 @@ struct Marquee<Content: View>: View {
             let available = max(1, geo.size.width)
             let travel = contentWidth + gap
 
-            ZStack(alignment: .leading) {
+            ZStack(alignment: centred ? .center : .leading) {
                 if contentWidth <= available + 0.5 {
                     line
                 } else {
@@ -69,7 +72,7 @@ struct Marquee<Content: View>: View {
                     }
                 }
             }
-            .frame(width: available, height: geo.size.height, alignment: .leading)
+            .frame(width: available, height: geo.size.height, alignment: centred ? .center : .leading)
             .clipped()
             .onPreferenceChange(MarqueeWidthKey.self) { contentWidth = $0 }
         }

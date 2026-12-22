@@ -11,6 +11,8 @@ import UIKit
 struct CollectionScreen: View {
     let title: String
     let browseID: String
+    /// The cover the player was showing, when the page was opened from it.
+    var artworkData: Data? = nil
 
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
@@ -312,6 +314,13 @@ struct CollectionScreen: View {
     /// first row's. What is never used is anything from the artist: an album page wearing the
     /// artist's photograph is a page that cannot tell you which record you are looking at.
     private func loadHero(_ url: URL?, key: String) async {
+        if let own = artworkData {
+            // The player's cover is the record's own, so it wins over anything the page finds.
+            let ownKey = "own:" + key
+            if let colour = PageAccent.color(for: own, key: ownKey) { accent = colour }
+            hero = PageArtwork.blurred(own, key: ownKey, radius: 40)
+            return
+        }
         let cover = url ?? tracks.first?.artworkURL
         if let colour = await PageAccent.color(for: cover) { accent = colour }
         guard let data = await PageArtwork.data(for: cover) else { return }

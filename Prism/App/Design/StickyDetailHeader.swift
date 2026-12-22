@@ -105,12 +105,15 @@ struct ScrollOffsetProbe: UIViewRepresentable {
             scroll = found
             let name = StickyScrollOffset.name(for: space)
             observation = found.observe(\.contentOffset, options: [.initial, .new]) { scrollView, _ in
-                // The content's top moves with the offset: at rest it is zero, and it goes
-                // negative as the page is pushed up — the same numbers the hero reads.
+                // How far the content has moved from its resting place. The raw offset starts at minus
+                // the top inset (the status bar), so at rest it is not zero: a tab bar read that as
+                // having scrolled and showed itself at the top of the page. Adding the inset back
+                // makes rest read zero, and the content goes negative as the page is pushed up.
+                let moved = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
                 NotificationCenter.default.post(
                     name: name,
                     object: nil,
-                    userInfo: ["offset": Double(scrollView.contentOffset.y)]
+                    userInfo: ["offset": Double(moved)]
                 )
             }
         }
@@ -172,7 +175,9 @@ struct StickyHeaderModifier: ViewModifier {
             .coordinateSpace(name: space)
             .onReceive(NotificationCenter.default.publisher(for: StickyScrollOffset.name(for: space))) { note in
                 guard let offset = note.userInfo?["offset"] as? Double else { return }
-                let next = StickyTitles.enabled
+                // Detail pages can be turned off with `StickyTitles`; tab bars always show.
+                let enabled = showsBack ? StickyTitles.enabled : true
+                let next = enabled
                     ? min(1, max(0, (CGFloat(-offset) - fadeStart) / max(fadeEnd - fadeStart, 1)))
                     : 0
                 // A point is below what the eye reads. Writing state on every pixel of a scroll
@@ -185,32 +190,49 @@ struct StickyHeaderModifier: ViewModifier {
 
     private var bar: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                if showsBack {
-                    backButton
-                }
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(titleFont)
-                        .foregroundColor(Theme.textPrimary)
-                        .lineLimit(1)
+            ZStack {
+                // The name is centred in the bar, and it never takes the whole width: each side
+                // keeps a margin, so the way back on a detail page is never covered. A name that
+                // does not fit moves through a marquee instead of losing its end. A tab's name is
+                // a little slower, because a tab's bar sits at the top of the screen all the time.
+                VStack(spacing: 1) {
+                    Marquee(
+                        speed: showsBack ? 26 : 16,
+                        pause: 1.8,
+                        rest: showsBack ? 1.2 : 2.2,
+                        resetID: title,
+                        centred: true
+                    ) {
+                        Text(title)
+                            .font(titleFont)
+                            .foregroundColor(Theme.textPrimary)
+                    }
+                    .frame(height: showsBack ? 19 : 20)
 
                     if showsBack, let subtitle, !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundColor(Theme.textTertiary)
-                            .lineLimit(1)
+                        Marquee(speed: 20, pause: 1.8, rest: 2.0, resetID: subtitle, centred: true) {
+                            Text(subtitle)
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundColor(Theme.textTertiary)
+                        }
+                        .frame(height: 13)
                     }
                 }
+                .padding(.horizontal, showsBack ? 60 : 56)
+                .frame(maxWidth: .infinity)
                 .opacity(Double(shown))
                 // A few points of rise as it settles in, which is the reference's own gesture.
                 .offset(y: showsBack ? (1 - shown) * 6 : 0)
                 .allowsHitTesting(false)
 
-                Spacer(minLength: 0)
+                if showsBack {
+                    HStack(spacing: 0) {
+                        backButton
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Theme.gutter)
+                }
             }
-            .padding(.horizontal, Theme.gutter)
             .frame(height: barHeight)
 
             Rectangle()

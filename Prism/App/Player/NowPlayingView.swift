@@ -412,7 +412,8 @@ private struct PlayerBody: View {
         app.openFromPlayer(PageRequest(
             title: track.albumKey,
             group: library.albums.first { $0.id == track.albumKey },
-            lookup: .album(artist: artist, album: track.albumKey)
+            lookup: .album(artist: artist, album: track.albumKey),
+            artworkData: track.artworkData
         ))
     }
 
