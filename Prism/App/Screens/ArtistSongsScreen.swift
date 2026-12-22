@@ -47,6 +47,7 @@ struct ArtistSongsScreen: View {
                     .buttonStyle(.plain)
                     .disabled(cache.isBusy(track.id))
                     .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+                    .playNextMenu { player.playNextOrStart(remote: track) }
                     Divider().background(Theme.edge).padding(.leading, 56)
                 }
             }

@@ -248,6 +248,7 @@ struct SearchScreen: View {
             .buttonStyle(.plain)
             .disabled(cache.isBusy(track.id))
             .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+            .playNextMenu { player.playNextOrStart(remote: track) }
         } else if let browseID = item.browseID {
             NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) {
                 catalogueRow(item)

@@ -142,6 +142,11 @@ struct DownloadsScreen: View {
                 .buttonStyle(.plain)
                 .contextMenu {
                     Button {
+                        player.playNextOrStart(track)
+                    } label: {
+                        Label("Play next", systemImage: "arrow.turn.down.right")
+                    }
+                    Button {
                         sheet = .export([track])
                     } label: {
                         Label("Export this song…", systemImage: "square.and.arrow.up")

@@ -159,6 +159,7 @@ struct TrackRow: View {
     let track: Track
     var isCurrent = false
     var showsTech = true
+    @EnvironmentObject private var player: LocalPlayer
 
     /// The metadata sheet, opened by holding the row. The owner asked for a long press on a song
     /// to reach it, and a row is where songs are: one place, so every list in the app gets it.
@@ -212,6 +213,11 @@ struct TrackRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .contextMenu {
+            Button {
+                player.playNextOrStart(track)
+            } label: {
+                Label("Play next", systemImage: "arrow.turn.down.right")
+            }
             Button {
                 showingInfo = true
             } label: {

@@ -410,6 +410,7 @@ struct ArtistScreen: View {
         .buttonStyle(.plain)
         .disabled(cache.isBusy(track.id))
         .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+        .playNextMenu { player.playNextOrStart(remote: track) }
     }
 
     /// The same row for a song on the phone: the same sleeve, title and artist, drawn the same way.
@@ -436,6 +437,7 @@ struct ArtistScreen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .playNextMenu { player.playNextOrStart(track) }
     }
 
     /// A section title at the reference's size: large and bold, with the chevron that opens the

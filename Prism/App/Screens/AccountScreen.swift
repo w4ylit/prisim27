@@ -142,6 +142,7 @@ struct AccountScreen: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .playNextMenu { player.playNextOrStart(remote: track) }
                     Divider().background(Theme.edge).padding(.leading, 50)
                 }
             }
