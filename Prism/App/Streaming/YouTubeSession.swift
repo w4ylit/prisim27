@@ -35,6 +35,8 @@ final class YouTubeSession: ObservableObject {
 
     private init() {
         stored = Self.readKeychain()
+        // Written once per launch, so a reinstall that loses the session shows in the trace.
+        Trace.mark("session: keychain \(stored == nil ? "empty" : "found")")
         isSignedIn = stored != nil
         accountLabel = stored?.label
         YouTubeSessionHeaders.set(sapisid: stored?.sapisid, cookies: stored?.cookies)

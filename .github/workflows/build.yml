@@ -87,6 +87,9 @@ jobs:
           set -eo pipefail
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/Prism.app Payload/
+          # Sign with the Keychain group the session is stored in, so a reinstall (TrollStore)
+          # finds the same items. Packaging only: the Xcode project is not changed.
+          codesign --force --deep --sign - --entitlements Prism/App/Prism.entitlements Payload/Prism.app
           zip -r Prism.ipa Payload
 
       - name: Run unit tests (advisory)
