@@ -273,7 +273,7 @@ struct ArtistScreen: View {
                     rail(
                         "Singles and EPs",
                         page.singles,
-                        onSeeAll: page.singlesMoreID == nil ? nil : { openSingles() }
+                        onSeeAll: page.singlesMore == nil ? nil : { openSingles() }
                     )
                 }
                 libraryBlock
@@ -525,10 +525,10 @@ struct ArtistScreen: View {
     /// The whole catalogue of singles and EPs, from the rail's own \"See all\". Loaded once, when the
     /// list is first opened, and kept while the page is open.
     private func loadSingles() {
-        guard singles == nil, !singlesLoading, let id = page?.singlesMoreID else { return }
+        guard singles == nil, !singlesLoading, let target = page?.singlesMore else { return }
         singlesLoading = true
         Task {
-            let found = (try? await YTArtist.allSingles(browseID: id)) ?? []
+            let found = (try? await YTArtist.allSingles(target)) ?? []
             singles = found
             singlesLoading = false
         }

@@ -148,7 +148,7 @@ enum YTMusicHome {
 
     /// Not private any more: an artist page is the same browse endpoint with a different
     /// id, and duplicating the request would mean two places to keep the client in step.
-    static func browse(_ browseID: String) async throws -> [String: Any] {
+    static func browse(_ browseID: String, params: String? = nil) async throws -> [String: Any] {
         var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/browse?key=\(InnerTube.apiKey)")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -158,7 +158,7 @@ enum YTMusicHome {
             request.setValue(value, forHTTPHeaderField: field)
         }
 
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "context": [
                 "client": [
                     "clientName": "WEB_REMIX",
@@ -169,6 +169,9 @@ enum YTMusicHome {
             ],
             "browseId": browseID,
         ]
+        if let params = params {
+            body["params"] = params
+        }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)

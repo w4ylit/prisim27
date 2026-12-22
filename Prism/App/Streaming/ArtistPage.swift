@@ -1,6 +1,13 @@
 import Foundation
 
 /// An album or a single, as a rail on an artist's page.
+/// A browse request: the id and the `params` that pick one view of it. Albums and Singles & EPs
+/// share one artist-owned id and differ only by `params`, so the id alone is the wrong page.
+struct BrowseTarget: Hashable {
+    let id: String
+    let params: String?
+}
+
 struct RemoteAlbum: Identifiable, Hashable {
     let id: String
     let title: String
@@ -46,9 +53,9 @@ struct RemoteArtist: Hashable {
     let topSongs: [RemoteTrack]
     let albums: [RemoteAlbum]
     let singles: [RemoteAlbum]
-    /// The browse id behind the singles rail's own \"See all\": the whole catalogue of singles and
-    /// EPs, which the rail is only the start of. Nil when the page does not offer it.
-    var singlesMoreID: String? = nil
+    /// The browse request behind the singles rail's own \"See all\": the whole catalogue of singles
+    /// and EPs, which the rail is only the start of. Nil when the page does not offer it.
+    var singlesMore: BrowseTarget? = nil
 
     /// The same page with a longer Top songs list. A `let` struct cannot be filled in after the
     /// first browse, and the second browse is a detail of how the page was fetched, not a
@@ -63,7 +70,7 @@ struct RemoteArtist: Hashable {
             topSongs: songs,
             albums: albums,
             singles: singles,
-            singlesMoreID: singlesMoreID
+            singlesMore: singlesMore
         )
     }
 
@@ -105,8 +112,8 @@ enum YTArtist {
 
     /// Every single and EP the artist has: the list behind the singles rail's own "See all". The
     /// rail shows the first few; this is the whole catalogue of them, and it never includes albums.
-    static func allSingles(browseID: String) async throws -> [RemoteAlbum] {
-        let json = try await YTMusicHome.browse(browseID)
+    static func allSingles(_ target: BrowseTarget) async throws -> [RemoteAlbum] {
+        let json = try await YTMusicHome.browse(target.id, params: target.params)
         var items: [Any] = []
         collectGridItems(in: json, into: &items)
         var seen = Set<String>()
@@ -148,16 +155,23 @@ enum YTArtist {
         return seeAllID(in: shelf)
     }
 
-    /// The id behind "See all" on the first shelf whose title matches.
-    private static func seeAllID(in json: [String: Any], matching wanted: (String) -> Bool) -> String? {
+    /// The request behind "See all" on the singles and EPs shelf. Keeps the `params`, because the
+    /// same id without them is the albums grid.
+    private static func singlesSeeAll(in json: [String: Any]) -> BrowseTarget? {
         var shelves: [(title: String, node: [String: Any])] = []
         collectShelves(in: json, into: &shelves)
-        guard let shelf = shelves.first(where: { wanted($0.title.lowercased()) })?.node else { return nil }
-        return seeAllID(in: shelf)
+        guard let shelf = shelves.first(where: { ReleaseKind.isSingleOrEP($0.title.lowercased()) })?.node else { return nil }
+        guard let endpoint = seeAllEndpoint(in: shelf),
+              let id = endpoint["browseId"] as? String else { return nil }
+        return BrowseTarget(id: id, params: endpoint["params"] as? String)
     }
 
     private static func seeAllID(in shelf: [String: Any]) -> String? {
+        seeAllEndpoint(in: shelf)?["browseId"] as? String
+    }
 
+    /// The browse endpoint behind a shelf's "See all", wherever this response keeps it.
+    private static func seeAllEndpoint(in shelf: [String: Any]) -> [String: Any]? {
         let candidates: [Any?] = [
             shelf["moreContentButton"],
             (shelf["header"] as? [String: Any])?["musicShelfBasicHeaderRenderer"],
@@ -165,24 +179,24 @@ enum YTArtist {
         ]
         for candidate in candidates {
             guard let node = candidate else { continue }
-            if let id = firstBrowseID(in: node) { return id }
+            if let endpoint = firstBrowseEndpoint(in: node) { return endpoint }
         }
         return nil
     }
 
-    private static func firstBrowseID(in node: Any) -> String? {
+    private static func firstBrowseEndpoint(in node: Any) -> [String: Any]? {
         if let dictionary = node as? [String: Any] {
             if let endpoint = dictionary["browseEndpoint"] as? [String: Any],
                let id = endpoint["browseId"] as? String,
                !id.isEmpty {
-                return id
+                return endpoint
             }
             for value in dictionary.values {
-                if let found = firstBrowseID(in: value) { return found }
+                if let found = firstBrowseEndpoint(in: value) { return found }
             }
         } else if let array = node as? [Any] {
             for value in array {
-                if let found = firstBrowseID(in: value) { return found }
+                if let found = firstBrowseEndpoint(in: value) { return found }
             }
         }
         return nil
@@ -225,7 +239,7 @@ enum YTArtist {
             topSongs: topSongs,
             albums: albumRail,
             singles: singleRail,
-            singlesMoreID: seeAllID(in: json, matching: { title in ReleaseKind.isSingleOrEP(title) })
+            singlesMore: singlesSeeAll(in: json)
         )
     }
 
