@@ -57,6 +57,10 @@ final class DevOptions: ObservableObject {
     @Published var fullscreenBlur: Double { didSet { save() } }
     /// Full screen artwork: the sharp cover's size, as a multiple of the screen width.
     @Published var fullscreenZoom: Double { didSet { save() } }
+    /// Full screen artwork: where the blur has fully taken over, as a fraction of the screen height.
+    @Published var fullscreenFade: Double { didSet { save() } }
+    /// Lyrics: how long the new line takes to jump before it is painted white, in milliseconds.
+    @Published var lyricsPaintDelay: Double { didSet { save() } }
     /// The backup of the cover backdrop from before the artwork layer: the square cover under the gradient.
     @Published var classicCoverBackdrop: Bool { didSet { save() } }
     /// How far the lyrics dissolve at the top and bottom of the list, in points.
@@ -102,6 +106,8 @@ final class DevOptions: ObservableObject {
         static let lyricsArtBlur = "prism.dev.lyricsArtBlur.v1"
         static let fullscreenBlur = "prism.dev.fullscreenBlur.v1"
         static let fullscreenZoom = "prism.dev.fullscreenZoom.v1"
+        static let fullscreenFade = "prism.dev.fullscreenFade.v1"
+        static let lyricsPaintDelay = "prism.dev.lyricsPaintDelay.v1"
         static let classicCover = "prism.dev.classicCover.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
         static let volumePill = "prism.dev.volumePill.v1"
@@ -137,6 +143,8 @@ final class DevOptions: ObservableObject {
         lyricsArtBlur = d.object(forKey: Keys.lyricsArtBlur) as? Double ?? 6
         fullscreenBlur = d.object(forKey: Keys.fullscreenBlur) as? Double ?? 1
         fullscreenZoom = d.object(forKey: Keys.fullscreenZoom) as? Double ?? 1
+        fullscreenFade = d.object(forKey: Keys.fullscreenFade) as? Double ?? 0.65
+        lyricsPaintDelay = d.object(forKey: Keys.lyricsPaintDelay) as? Double ?? 550
         classicCoverBackdrop = d.object(forKey: Keys.classicCover) as? Bool ?? false
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
         volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
@@ -164,6 +172,8 @@ final class DevOptions: ObservableObject {
         defaults.set(lyricsArtBlur, forKey: Keys.lyricsArtBlur)
         defaults.set(fullscreenBlur, forKey: Keys.fullscreenBlur)
         defaults.set(fullscreenZoom, forKey: Keys.fullscreenZoom)
+        defaults.set(fullscreenFade, forKey: Keys.fullscreenFade)
+        defaults.set(lyricsPaintDelay, forKey: Keys.lyricsPaintDelay)
         defaults.set(classicCoverBackdrop, forKey: Keys.classicCover)
         defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
         defaults.set(volumePill, forKey: Keys.volumePill)
@@ -247,6 +257,8 @@ struct DevSection: View {
             row("Lyrics artwork blur", value: dev.lyricsArtBlur, range: 0...30, suffix: "pt") { dev.lyricsArtBlur = $0 }
             row("Full screen blur", value: dev.fullscreenBlur, range: 0...3, suffix: "×") { dev.fullscreenBlur = $0 }
             row("Full screen zoom", value: dev.fullscreenZoom, range: 0.8...1.5, suffix: "×") { dev.fullscreenZoom = $0 }
+            row("Full screen fade end", value: dev.fullscreenFade, range: 0.3...1.0, suffix: "") { dev.fullscreenFade = $0 }
+            row("Lyrics paint delay", value: dev.lyricsPaintDelay, range: 0...1000, suffix: "ms") { dev.lyricsPaintDelay = $0 }
             Toggle("Classic cover backdrop (backup)", isOn: $dev.classicCoverBackdrop)
 
             VStack(alignment: .leading, spacing: 6) {

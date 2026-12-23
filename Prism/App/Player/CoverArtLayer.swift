@@ -17,6 +17,9 @@ struct CoverArtLayer: View {
     /// The sharp cover's size as a multiple of the screen width. Full screen only; the backdrop
     /// keeps its own geometry.
     var zoom: CGFloat = 1
+    /// Full screen only: where the blur has fully taken over, as a fraction of the height. Nil keeps
+    /// the cover backdrop's own fade.
+    var fadeEnd: CGFloat? = nil
 
     /// How far the sharp cover stops short of the panel, so the two never touch.
     private let gapToPill: CGFloat = 12
@@ -32,12 +35,13 @@ struct CoverArtLayer: View {
 
             ZStack(alignment: .top) {
                 if blurs.count == 4 {
+                    let spans = bandSpans(start: start)
                     band(blurs[0], width: width, height: height)
-                        .mask(fade(start, start + 0.25))
+                        .mask(fade(spans[0].0, spans[0].1))
                     band(blurs[1], width: width, height: height)
-                        .mask(fade(start + 0.10, start + 0.40))
+                        .mask(fade(spans[1].0, spans[1].1))
                     band(blurs[2], width: width, height: height)
-                        .mask(fade(start + 0.20, start + 0.65))
+                        .mask(fade(spans[2].0, spans[2].1))
                     band(blurs[3], width: width, height: height)
                         .mask(fade(0.06, 0.26, rising: false))
                 }
@@ -51,6 +55,25 @@ struct CoverArtLayer: View {
             .frame(width: width, height: height, alignment: .top)
             .clipped()
         }
+    }
+
+    /// Where the three lower bands start and end. The cover backdrop keeps the original offsets; full
+    /// screen spreads them over the distance to `fadeEnd`, so the blur reaches the pill where chosen.
+    private func bandSpans(start: CGFloat) -> [(CGFloat, CGFloat)] {
+        guard let fadeEnd else {
+            return [
+                (start, start + 0.25),
+                (start + 0.10, start + 0.40),
+                (start + 0.20, start + 0.65),
+            ]
+        }
+        let end = max(start + 0.05, fadeEnd)
+        let span = end - start
+        return [
+            (start, start + span * 0.38),
+            (start + span * 0.15, start + span * 0.62),
+            (start + span * 0.31, end),
+        ]
     }
 
     private func band(_ image: UIImage, width: CGFloat, height: CGFloat) -> some View {

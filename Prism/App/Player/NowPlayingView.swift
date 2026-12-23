@@ -417,7 +417,8 @@ private struct PlayerBody: View {
                     ),
                     pillTop: pillTop,
                     growToPill: false,
-                    zoom: CGFloat(DevOptions.shared.fullscreenZoom)
+                    zoom: CGFloat(DevOptions.shared.fullscreenZoom),
+                    fadeEnd: CGFloat(DevOptions.shared.fullscreenFade)
                 )
             }
         }

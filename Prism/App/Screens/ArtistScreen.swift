@@ -257,10 +257,10 @@ struct ArtistScreen: View {
                     topSongsBlock(page)
                 }
                 if !page.albums.isEmpty {
-                    rail("Albums", page.albums, more: page.albumsMore == nil ? nil : .albums)
+                    rail("Albums", page.albums, more: .albums)
                 }
                 if !page.singles.isEmpty {
-                    rail("Singles and EPs", page.singles, more: page.singlesMore == nil ? nil : .singles)
+                    rail("Singles and EPs", page.singles, more: .singles)
                 }
                 libraryBlock
             }
@@ -474,7 +474,8 @@ struct ArtistScreen: View {
                 artist: name,
                 albumsTarget: page?.albumsMore,
                 singlesTarget: page?.singlesMore,
-                start: kind
+                start: kind,
+                known: (page?.albums ?? []) + (page?.singles ?? [])
             )
         ) {
             Image(systemName: "chevron.right")

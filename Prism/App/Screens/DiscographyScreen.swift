@@ -45,6 +45,8 @@ struct DiscographyScreen: View {
     let artist: String
     let albumsTarget: BrowseTarget?
     let singlesTarget: BrowseTarget?
+    /// What the artist's page already shows. Used when the page offers no full list.
+    var known: [RemoteAlbum] = []
 
     @State private var kind: DiscographyKind
     @State private var items: [DiscographyKind: [RemoteAlbum]] = [:]
@@ -150,7 +152,11 @@ struct DiscographyScreen: View {
     }
 
     private func load(_ kind: DiscographyKind) {
-        guard items[kind] == nil, let target = target(for: kind) else { return }
+        guard items[kind] == nil else { return }
+        guard let target = target(for: kind) else {
+            items[kind] = filter(known, kind)
+            return
+        }
         let key = target.id + "|" + (target.params ?? "")
         if let cached = DiscographyCache.albums(for: key) {
             items[kind] = filter(cached, kind)

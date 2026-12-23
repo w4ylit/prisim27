@@ -35,14 +35,16 @@ struct LyricsOptionsBar: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // The bar blurs the lines behind it. Only the background is blurred: the controls on
         // top of it are drawn after, so they stay sharp.
+        // The same translucent pill as the artists list on an album: material, a hairline, no tint.
         .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.black.opacity(0.22))
-            }
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                )
         )
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func group<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {

@@ -65,8 +65,6 @@ struct LyricsPanelView: View {
     /// The line that is painted as the current one. It follows `focus` only once the new line's
     /// jump has settled, so the line is not highlighted before it has moved.
     @State private var painted: Int?
-    /// How long the new line's jump takes to settle, before it is painted as current.
-    private static let jumpSettle: Double = 0.55
 
     /// The line sung at `now`: the last timed line that has started, or the fallback when there are
     /// no timings.
@@ -148,7 +146,7 @@ struct LyricsPanelView: View {
                     beginFlip()
                     // The jump first; the highlight when the jump has landed.
                     let target = liveFocus
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.jumpSettle) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + dev.lyricsPaintDelay / 1000) {
                         if liveFocus == target { painted = target }
                     }
                 } else {
