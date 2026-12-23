@@ -54,11 +54,13 @@ extension BlurredArt {
         let cacheKey = "fullscreen-\(key)" as NSString
         if let cached = fullscreenCache.object(forKey: cacheKey) as? [UIImage] { return cached }
 
-        let side: CGFloat = 220
+        // Rendered at 540, not 220: a 220 square blurred and stretched across a phone is soft in a
+        // way the sharp cover above it is not. The radii scale with the size so the bands look the same.
+        let side: CGFloat = 540
         let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
             source.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
-        let images = [6, 18, 36, 16].compactMap { square.blurred(radius: CGFloat($0)) }
+        let images = [15, 44, 88, 40].compactMap { square.blurred(radius: CGFloat($0)) }
         guard images.count == 4 else { return [] }
         fullscreenCache.setObject(images as NSArray, forKey: cacheKey)
         return images

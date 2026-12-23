@@ -7,7 +7,11 @@ import UIKit
 /// and it kept 500 points of detail, which is soft behind a full-height backdrop. This keeps
 /// the proportions and renders at `side` pixels.
 enum ArtworkSquare {
-    static let side: CGFloat = 1000
+    /// The stored square's side, by the Settings quality. Metrolist's canonical artwork is 1200;
+    /// the highest setting keeps 2000 so a 2400 source is not thrown away on the way in.
+    static func side(for quality: ArtworkQuality) -> CGFloat {
+        quality == .highest ? 2000 : 1200
+    }
 
     /// Downloads a picture and returns it square.
     ///
@@ -15,11 +19,12 @@ enum ArtworkSquare {
     /// built into the picture, so the bar-free `mqdefault` is the fallback before the one the
     /// search answered with. A size that does not exist answers 404 and is skipped.
     static func fetch(_ url: URL) async -> Data? {
-        for candidate in candidates(for: url, quality: ArtworkQuality.current) {
+        let quality = ArtworkQuality.current
+        for candidate in candidates(for: url, quality: quality) {
             guard let (data, response) = try? await URLSession.shared.data(from: candidate),
                   (response as? HTTPURLResponse)?.statusCode == 200,
                   let image = UIImage(data: data),
-                  let square = square(image)
+                  let square = square(image, side: side(for: quality))
             else { continue }
             return square
         }
@@ -31,6 +36,7 @@ enum ArtworkSquare {
     static func candidates(for url: URL, quality: ArtworkQuality = .normal) -> [URL] {
         // Search artwork: exactly the picture the search answered with, never a rewrite.
         if quality == .search { return [url] }
+        if let sized = googleCandidates(for: url, quality: quality) { return sized }
         let text = url.absoluteString
         let stills = ["maxresdefault", "sddefault", "hqdefault", "mqdefault", "hq720"]
         guard text.contains("ytimg.com/vi"),
@@ -52,8 +58,26 @@ enum ArtworkSquare {
         }
     }
 
+    /// Google-hosted artwork (YouTube Music's `lh3` pictures) carries its size in the URL as
+    /// `=w1200-h1200…` or `=s1200`. Highest asks for 2400 first, the largest size Metrolist
+    /// requests, and keeps the URL as given when that size does not exist. The other settings
+    /// keep the URL unchanged. Returns nil for any other host.
+    static func googleCandidates(for url: URL, quality: ArtworkQuality) -> [URL]? {
+        let text = url.absoluteString
+        guard text.contains("googleusercontent.com") || text.contains("ggpht.com") else { return nil }
+        guard quality == .highest else { return [url] }
+        var sized: String?
+        if let range = text.range(of: "=w[0-9]+-h[0-9]+[^?#]*", options: .regularExpression) {
+            sized = text.replacingCharacters(in: range, with: "=w2400-h2400-l90-rj")
+        } else if let range = text.range(of: "=s[0-9]+[^?#]*", options: .regularExpression) {
+            sized = text.replacingCharacters(in: range, with: "=s2400")
+        }
+        guard let sized, let big = URL(string: sized) else { return [url] }
+        return [big, url]
+    }
+
     /// The image scaled so its shorter side fills the square, then centred. Nothing is stretched.
-    static func square(_ image: UIImage) -> Data? {
+    static func square(_ image: UIImage, side: CGFloat) -> Data? {
         let shorter = min(image.size.width, image.size.height)
         guard shorter > 0 else { return nil }
         let scale = side / shorter
