@@ -375,9 +375,9 @@ private struct PlayerBody: View {
             // Above the wash, not below it: drawn underneath, the gradient painted
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
-            // The moving colour field belongs to the blurred artwork backdrop. "Backdrop motion" is
-            // only the drift of that backdrop, so the field is not tied to it.
-            if app.playerBackdropBlur {
+            // The moving colour field is gated by Backdrop motion, as it always was (since it was
+            // added). The blurred artwork switch only controls the blurred cover above.
+            if app.playerBackdropMotion {
                 // The field follows the same palette as the gradient now: it used to
                 // bucket the artwork itself, so the two could disagree about the record.
                 ColorField(
