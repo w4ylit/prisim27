@@ -219,8 +219,6 @@ struct LyricsPanelView: View {
             .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
     }
 
-    /// The Apple Music look: the sung part filled, ad-libs indented, distant lines softened. One
-    /// size and one weight for every line; only the light and the position change.
     /// Metrolist's size by distance from the sung line: the lines around it are nearly full size,
     /// and the ones far away shrink.
     static func metroScale(_ distance: Int) -> CGFloat {
@@ -232,6 +230,8 @@ struct LyricsPanelView: View {
         }
     }
 
+    /// The Apple Music look: the sung part filled, ad-libs indented, distant lines softened. One
+    /// size and one weight for every line; only the light and the position change.
     private func appleRow(line: LyricLine, index: Int) -> some View {
         let active = index == (painted ?? liveFocus)
         let distance = abs(index - (liveFocus ?? 0))
