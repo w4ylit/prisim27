@@ -296,7 +296,7 @@ private struct PlayerBody: View {
     }
 
     private func background(pillTop: CGFloat) -> some View {
-        let blurred = app.playerBackdropBlur && !app.playerFullscreenArt
+        let blurred = app.playerBackdropBlur
             ? BlurredArt.image(
                 for: player.current?.artworkData,
                 key: StreamCache.artworkKey(player.current?.id ?? ""),
@@ -360,7 +360,6 @@ private struct PlayerBody: View {
                 }
                 .transition(.opacity)
             }
-            if !app.playerFullscreenArt {
             LinearGradient(
                 colors: backdropStops,
                 startPoint: .top,
@@ -373,7 +372,6 @@ private struct PlayerBody: View {
             // Above the wash and below the field: the record's hue survives underneath,
             // the field still moves on top, and the middle is dark either way.
             Theme.background.opacity(darkVeil)
-            }
             // Above the wash, not below it: drawn underneath, the gradient painted
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.

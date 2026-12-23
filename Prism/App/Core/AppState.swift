@@ -17,14 +17,10 @@ final class AppState: ObservableObject {
     }
     /// The cover stretched behind the whole player, blurred in bands toward the bottom and the top,
     /// with the sharp cover on top. A third option beside the two above; off by default.
-    /// Full screen artwork is the top layer of the player's background: choosing it turns the blurred
-    /// backdrop off. The cover backdrop and the motion stay, behind it.
+    /// Full screen artwork is the top layer of the player's background. The other backdrops keep
+    /// their own switches and sit beneath it.
     @Published var playerFullscreenArt: Bool = false {
-        didSet {
-            defaults.set(playerFullscreenArt, forKey: Keys.fullscreenArt)
-            guard playerFullscreenArt else { return }
-            playerBackdropBlur = false
-        }
+        didSet { defaults.set(playerFullscreenArt, forKey: Keys.fullscreenArt) }
     }
     /// The cover, large and sharp across the top of the player, fading into the blurred backdrop
     /// above the controls. A setting beside the blur, not a replacement for it: off gives back
@@ -137,9 +133,6 @@ final class AppState: ObservableObject {
             playerBackdropCover = playerBackdropMotion
         }
         // Property observers do not run during init, so the full screen rule is applied here too.
-        if playerFullscreenArt {
-            playerBackdropBlur = false
-        }
         if defaults.object(forKey: Keys.coverAccent) != nil {
             coverAccentEnabled = defaults.bool(forKey: Keys.coverAccent)
         }

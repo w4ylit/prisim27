@@ -377,7 +377,6 @@ struct SettingsScreen: View {
                             }
                         }
                         .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-                        .disabled(app.playerFullscreenArt)
 
                         Toggle(isOn: $app.playerBackdropMotion) {
                             VStack(alignment: .leading, spacing: 1) {
