@@ -410,24 +410,8 @@ private struct PlayerBody: View {
                     // the one thing that has to survive.
                     .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
                     .blendMode(.plusLighter)
-                    // With the cover backdrop on, the motion stays off the sleeve: it is only
-                    // visible on the blurred part below it. Drawn over the cover it read as noise.
-                    .mask(
-                        app.playerBackdropCover
-                            ? AnyView(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0),
-                                        .init(color: .clear, location: 0.5),
-                                        .init(color: .black, location: 0.85),
-                                        .init(color: .black, location: 1),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-                            : AnyView(Color.black)
-                    )
+                    // The lights show across the whole player, cover backdrop included. The square
+                    // cover sits above the background, so the lights are never drawn over the sleeve.
             }
             // Full screen artwork: drawn last, so nothing sits over it. The cover backdrop and the
             // motion are behind it.
