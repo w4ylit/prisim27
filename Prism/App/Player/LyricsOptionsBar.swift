@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The bar the pen opens above the lines: where the lyrics come from, how big they are, and how
-/// they move. It is a plain translucent strip, not a blur, so the lines under it stay sharp while
-/// the owner picks; the choice shows on the lines straight away.
+/// they move. Its background blurs the lines behind it; the choices on top stay sharp, and the
+/// change shows on the lines straight away.
 struct LyricsOptionsBar: View {
     @ObservedObject private var prefs = LyricsPrefs.shared
     @EnvironmentObject private var player: LocalPlayer
@@ -33,9 +33,15 @@ struct LyricsOptionsBar: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The bar blurs the lines behind it. Only the background is blurred: the controls on
+        // top of it are drawn after, so they stay sharp.
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.black.opacity(0.62))
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.black.opacity(0.22))
+            }
         )
     }
 
