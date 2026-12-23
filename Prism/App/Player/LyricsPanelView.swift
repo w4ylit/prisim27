@@ -88,6 +88,7 @@ struct LyricsPanelView: View {
         }
         .overlay(alignment: .topTrailing) {
             penButton
+                .padding(.top, penTop)
         }
         .overlay(alignment: .top) {
             if optionsOpen {
@@ -114,6 +115,16 @@ struct LyricsPanelView: View {
                 .padding(.bottom, 2)
             }
         }
+    }
+
+    /// Where the pen's top sits so its centre is on the first lyric line's centre. The column
+    /// starts with a 40-point spacer and an 18-point gap (see the VStack above), and a line is
+    /// about 1.2 times its type size tall. The pen is 34 points, so its top is the line's centre
+    /// less half of that.
+    private var penTop: CGFloat {
+        let size = prefs.size.points * CGFloat(dev.lyricScale)
+        let lineHeight = size * 1.2
+        return 40 + 18 + lineHeight / 2 - 17
     }
 
     /// The pen at the top of the panel: a plain white glyph, no circle and no translucent
