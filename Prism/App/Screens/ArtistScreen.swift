@@ -230,11 +230,11 @@ struct ArtistScreen: View {
                 }
             }
             .foregroundColor(subscribed ? Theme.textPrimary : Theme.background)
-            // Wide enough for the name and the count together, and taller than before so it reads
-            // as the page's main key beside the two round ones.
-            .padding(.horizontal, 18)
-            .frame(minWidth: 168, minHeight: 46)
-            .fixedSize(horizontal: true, vertical: false)
+            // Sized by its text, one step taller than the old capsule. No fixed minimum width: that
+            // forced the capsule out of the row and made the page look overgrown.
+            .padding(.horizontal, 16)
+            .frame(height: 44)
+            .lineLimit(1)
             .background(
                 Capsule()
                     .fill(subscribed ? Color.white.opacity(0.12) : Color.white)

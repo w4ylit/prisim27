@@ -48,12 +48,34 @@ final class DownloadStore: ObservableObject {
     private var busyIDs: Set<String> = []
 
     private init() {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        folder = support.appendingPathComponent("Downloads", isDirectory: true)
+        let fm = FileManager.default
+        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        // Offline songs live in the Prism folder in Documents, which the Files app shows under
+        // On My iPhone → Prism. The index stays in Application Support: it is the app's, not the
+        // person's.
+        folder = documents.appendingPathComponent("Prism", isDirectory: true)
         indexURL = support.appendingPathComponent("downloads.json")
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        Self.moveLegacyDownloads(from: support.appendingPathComponent("Downloads", isDirectory: true), to: folder)
         load()
         recoverOrphans()
+    }
+
+    /// Songs downloaded before the move to Documents keep their files: each one is moved across once,
+    /// and the old folder goes when it is empty. A file already at the new place is left alone.
+    private static func moveLegacyDownloads(from legacy: URL, to folder: URL) {
+        let fm = FileManager.default
+        guard let contents = try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil) else { return }
+        for file in contents {
+            let destination = folder.appendingPathComponent(file.lastPathComponent)
+            if !fm.fileExists(atPath: destination.path) {
+                try? fm.moveItem(at: file, to: destination)
+            }
+        }
+        if (try? fm.contentsOfDirectory(atPath: legacy.path))?.isEmpty ?? false {
+            try? fm.removeItem(at: legacy)
+        }
     }
 
     // MARK: - Reading

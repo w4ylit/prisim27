@@ -4,7 +4,7 @@ import SwiftUI
 /// foundation will hang its account + quality options.
 struct SettingsScreen: View {
     @AppStorage(ArtworkSource.storageKey) private var artworkSource = ArtworkSource.youTube
-    @AppStorage(ArtworkQuality.storageKey) private var artworkQuality = ArtworkQuality.normal
+    @AppStorage(ArtworkQuality.storageKey) private var artworkQuality = ArtworkQuality.highest
     @ObservedObject private var lyricsPrefs = LyricsPrefs.shared
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary

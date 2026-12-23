@@ -84,8 +84,8 @@ final class DevOptions: ObservableObject {
         static let lyricsPanel = "prism.dev.lyricsPanel"
         static let inkForce = "prism.dev.inkForce.v1"
         static let paletteSource = "prism.dev.paletteSource.v2"
-        static let pillTint = "prism.dev.pillTint.v1"
-        static let pillStrength = "prism.dev.pillStrength.v1"
+        static let pillTint = "prism.dev.pillTint.v2"
+        static let pillStrength = "prism.dev.pillStrength.v2"
         static let lyricsArtBlur = "prism.dev.lyricsArtBlur.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
         static let volumePill = "prism.dev.volumePill.v1"
@@ -113,8 +113,8 @@ final class DevOptions: ObservableObject {
         // colours for the backdrop.
         paletteSource = d.object(forKey: Keys.paletteSource) as? Int
             ?? PaletteSource.combined.rawValue
-        pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.08
-        pillStrength = d.object(forKey: Keys.pillStrength) as? Double ?? 0.26
+        pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.16
+        pillStrength = d.object(forKey: Keys.pillStrength) as? Double ?? 0.0
         lyricsArtBlur = d.object(forKey: Keys.lyricsArtBlur) as? Double ?? 6
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
         volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
@@ -146,8 +146,8 @@ final class DevOptions: ObservableObject {
         backdropBlur = 60; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
         inkForce = 1; lyricsEdgeFade = 44
-        paletteSource = PaletteSource.combined.rawValue; pillTint = 0.08
-        pillStrength = 0.26; lyricsArtBlur = 6
+        paletteSource = PaletteSource.combined.rawValue; pillTint = 0.16
+        pillStrength = 0.0; lyricsArtBlur = 6
     }
 }
 

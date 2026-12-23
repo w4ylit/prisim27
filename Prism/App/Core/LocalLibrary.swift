@@ -129,23 +129,20 @@ final class LocalLibrary: ObservableObject {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 
-    /// Copies picked files into the library folder, renaming rather than
-    /// overwriting when the name is taken, then rescans.
+    /// Adds the picked files where they are. Nothing is copied: the library keeps a bookmark to
+    /// each file and plays it from its own location, then rescans.
     @discardableResult
     func importFiles(_ urls: [URL]) -> Int {
-        var copied = 0
-        for url in urls {
-            let destination = Self.uniqueDestination(for: url.lastPathComponent, in: documentsURL)
-            do {
-                try FileManager.default.copyItem(at: url, to: destination)
-                copied += 1
-            } catch {
-                // A failed copy must not stop the rest of the batch.
-                continue
-            }
+        var added = 0
+        for url in urls where Self.supports(url) {
+            if ExternalFiles.add(url) { added += 1 }
         }
-        if copied > 0 { scan() }
-        return copied
+        if added > 0 { scan() }
+        return added
+    }
+
+    private static func supports(_ url: URL) -> Bool {
+        supportedExtensions.contains(url.pathExtension.lowercased())
     }
 
     /// `Song.flac` → `Song 2.flac` → `Song 3.flac` …
@@ -163,8 +160,14 @@ final class LocalLibrary: ObservableObject {
         return candidate
     }
 
+    /// A file inside the app's folders is deleted. A file added from elsewhere is only
+    /// forgotten: it was never the app's, so it stays where the person keeps it.
     func delete(_ track: Track) {
-        try? FileManager.default.removeItem(at: track.url)
+        if track.url.path.hasPrefix(documentsURL.path) {
+            try? FileManager.default.removeItem(at: track.url)
+        } else {
+            ExternalFiles.remove(track.url)
+        }
         scan()
     }
 
@@ -184,6 +187,9 @@ final class LocalLibrary: ObservableObject {
         lastScanError = nil
 
         let root = documentsURL
+        // Read on the calling thread: it opens the access the added files need before any of them
+        // is read on the background queue below.
+        let external = ExternalFiles.resolved()
 
         // First frame first: if the snapshot exists, the library is on screen
         // before a single file is opened. The scan then reconciles underneath.
@@ -228,11 +234,16 @@ final class LocalLibrary: ObservableObject {
                 }
             }
 
-            let sorted = Self.sorted(scanned)
-            // Stored without artwork: one copy per album, re-attached on load.
+            // Added files are read every time and kept out of the index: they are not in the
+            // app's folder, so the index cannot promise they will still resolve on the next launch.
+            let added = external.compactMap { Self.readTrack(at: $0) }
+            let sorted = Self.sorted(scanned + added)
+            // Stored without artwork: one copy per album, re-attached on load. Only the app's own
+            // folder goes in the index.
+            let indexed = Self.sorted(scanned)
             var stripped: [Track] = []
-            stripped.reserveCapacity(sorted.count)
-            for track in sorted {
+            stripped.reserveCapacity(indexed.count)
+            for track in indexed {
                 var copy = track
                 copy.artworkData = nil
                 stripped.append(copy)

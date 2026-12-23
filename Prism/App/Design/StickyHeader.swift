@@ -190,19 +190,21 @@ struct StickyHero<Content: View>: View {
                     }
                     .clipped()
 
-                // The reference gradient: the picture at the top, the page's colour at the
-                // bottom, and enough black in between that white type reads on a pale cover.
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: tint.opacity(0.30), location: 0.45),
-                        .init(color: tint.opacity(0.62), location: 0.68),
-                        .init(color: Theme.background.opacity(0.86), location: 0.86),
-                        .init(color: Theme.background, location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                // The fade: the picture settles into the page's colour and then into the background
+                // along a smooth curve, not in four hard steps. The tint is strongest mid-way and
+                // gone at the top and the bottom, so the cover never meets the black in a line.
+                ZStack {
+                    LinearGradient(
+                        stops: StickyHeroFade.tintStops(tint),
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    LinearGradient(
+                        stops: StickyHeroFade.backgroundStops(Theme.background),
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
 
                 // The facts travel with the page at the page's speed and fade on the same
                 // ramp the bar fades in on, which is what makes the two look like one thing
@@ -287,5 +289,29 @@ struct SettingsGear: View {
         }
         .buttonStyle(PressShrinkStyle())
         .accessibilityLabel("Settings")
+    }
+}
+
+/// The hero fade as smooth ramps. Each stop is sampled from a smoothstep, so the change in
+/// brightness has no edge the eye can find.
+enum StickyHeroFade {
+    private static let steps = 16
+
+    static func backgroundStops(_ background: Color) -> [Gradient.Stop] {
+        (0...steps).map { index in
+            let t = Double(index) / Double(steps)
+            let ramp = max(0, min(1, (t - 0.30) / 0.70))
+            let eased = ramp * ramp * (3 - 2 * ramp)
+            return Gradient.Stop(color: background.opacity(eased), location: t)
+        }
+    }
+
+    static func tintStops(_ tint: Color) -> [Gradient.Stop] {
+        (0...steps).map { index in
+            let t = Double(index) / Double(steps)
+            // A bell across the lower half: nothing at the top, the most at about 0.6, gone by 1.
+            let bell = sin(.pi * max(0, min(1, (t - 0.15) / 0.85)))
+            return Gradient.Stop(color: tint.opacity(0.42 * bell), location: t)
+        }
     }
 }

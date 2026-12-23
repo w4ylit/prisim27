@@ -24,7 +24,10 @@ enum ArtworkSquare {
             guard let (data, response) = try? await URLSession.shared.data(from: candidate),
                   (response as? HTTPURLResponse)?.statusCode == 200,
                   let image = UIImage(data: data),
-                  let square = square(image, side: side(for: quality))
+                  // Never smaller than the picture it came from (up to 2400): the stored copy used
+                  // to drop to 1000 or 1200 and looked softer than the search picture it replaced.
+                  let shorter = min(image.size.width, image.size.height)
+                  let square = square(image, side: max(side(for: quality), min(shorter, 2400)))
             else { continue }
             return square
         }
@@ -88,7 +91,7 @@ enum ArtworkSquare {
         let rendered = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
             image.draw(in: CGRect(origin: origin, size: drawn))
         }
-        return rendered.jpegData(compressionQuality: 0.9)
+        return rendered.jpegData(compressionQuality: 0.95)
     }
 }
 
@@ -123,6 +126,6 @@ enum ArtworkQuality: String, CaseIterable, Identifiable {
     }
 
     static var current: ArtworkQuality {
-        ArtworkQuality(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .normal
+        ArtworkQuality(rawValue: UserDefaults.standard.string(forKey: storageKey) ?? "") ?? .highest
     }
 }
