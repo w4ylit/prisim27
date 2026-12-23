@@ -692,32 +692,55 @@ enum InnerTube {
         var isArtist: Bool = false
     }
 
+    /// The song's video id, read in the order Metrolist reads it: the row's playlist data first,
+    /// then its own link, then the play button on its art, then the link on its title. The first
+    /// one that is there wins, so the answer does not depend on the order of the keys in the JSON.
     private static func videoID(in render: [String: Any]) -> String? {
         if let item = render["playlistItemData"] as? [String: Any],
            let id = item["videoId"] as? String,
            !id.isEmpty {
             return id
         }
-        // Otherwise the watch endpoint inside the title's navigation data.
-        var id: String?
-        func walk(_ node: Any) {
-            guard id == nil else { return }
-            if let dictionary = node as? [String: Any] {
-                if let watch = dictionary["watchEndpoint"] as? [String: Any],
-                   let candidate = watch["videoId"] as? String,
-                   !candidate.isEmpty {
-                    id = candidate
-                    return
+        if let navigation = render["navigationEndpoint"], let id = watchVideoID(navigation) {
+            return id
+        }
+        if let overlay = render["overlay"] as? [String: Any],
+           let thumb = overlay["musicItemThumbnailOverlayRenderer"] as? [String: Any],
+           let content = thumb["content"] as? [String: Any],
+           let button = content["musicPlayButtonRenderer"] as? [String: Any],
+           let play = button["playNavigationEndpoint"],
+           let id = watchVideoID(play) {
+            return id
+        }
+        if let columns = render["flexColumns"] as? [Any],
+           let column = columns.first as? [String: Any],
+           let flex = column["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any],
+           let text = flex["text"] as? [String: Any],
+           let runs = text["runs"] as? [[String: Any]] {
+            for run in runs {
+                if let navigation = run["navigationEndpoint"], let id = watchVideoID(navigation) {
+                    return id
                 }
-                // The row's menu can link to another video (a music video, a radio). It is not this
-                // row's song, so it is never read for the id.
-                for (key, value) in dictionary where key != "menu" { walk(value) }
-            } else if let array = node as? [Any] {
-                for value in array { walk(value) }
             }
         }
-        walk(render)
-        return id
+        return nil
+    }
+
+    /// The `watchEndpoint` video id of a navigation node, looking through the wrappers YouTube Music
+    /// puts around it (the same wrappers Metrolist looks through).
+    private static func watchVideoID(_ node: Any) -> String? {
+        guard let dictionary = node as? [String: Any] else { return nil }
+        if let watch = dictionary["watchEndpoint"] as? [String: Any],
+           let id = watch["videoId"] as? String,
+           !id.isEmpty {
+            return id
+        }
+        for key in ["innertubeCommand", "playNavigationEndpoint", "navigationEndpoint", "command"] {
+            if let inner = dictionary[key], let id = watchVideoID(inner) {
+                return id
+            }
+        }
+        return nil
     }
 
     /// "3:45" or "1:02:44" → seconds. Anything else is not a duration.
