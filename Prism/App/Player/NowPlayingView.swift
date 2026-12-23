@@ -947,7 +947,13 @@ private struct PlayerBody: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
+                // The list is exactly the width of the sheet. Left to its ideal width, a long
+                // title made the column wider than the screen, and the scroll view centred the
+                // overflow: the list sat left with a gap on the right.
+                .frame(maxWidth: .infinity)
             }
+            .frame(maxWidth: .infinity)
+            .clipped()
             // Opening the queue lands on the song that is playing now, not the top of the list.
             // Done after the sheet has laid out, or the row is not there to scroll to yet.
             .onAppear {
@@ -965,17 +971,21 @@ private struct PlayerBody: View {
         let isCurrent = index == player.queueIndex
         return HStack(spacing: 10) {
             ArtworkView(image: track.artwork, size: 42, radius: 7)
+            // The text column takes what is left and cuts its own lines. Its width is set here,
+            // not by the length of the title.
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title)
                     .font(Theme.title(14))
                     .foregroundColor(isCurrent ? Theme.accent : ink.primary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
                 Text(track.artistKey)
                     .font(Theme.body(11))
                     .foregroundColor(ink.tertiary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            Spacer(minLength: 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
             // A song the radio has not resolved yet has no length of its own. A dash says so;
             // 0:00 read as a song that is empty.
             Text(track.duration > 0 ? Fmt.time(track.duration) : "—")
