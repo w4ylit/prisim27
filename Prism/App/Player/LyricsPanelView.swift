@@ -144,9 +144,11 @@ struct LyricsPanelView: View {
                 guard !isBrowsing else { return }
                 if prefs.style == .apple {
                     beginFlip()
-                    // The jump first; the highlight when the jump has landed.
+                    // The jump first; the highlight when the jump has landed, plus the extra hold
+                    // from Dev Settings (zero by default).
                     let target = liveFocus
-                    DispatchQueue.main.asyncAfter(deadline: .now() + dev.lyricsPaintDelay / 1000) {
+                    let wait = jumpLanding + dev.lyricsPaintDelay / 1000
+                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                         if liveFocus == target { painted = target }
                     }
                 } else {
@@ -361,6 +363,15 @@ struct LyricsPanelView: View {
         DispatchQueue.main.async {
             flips = start.mapValues { _ in 0 }
         }
+    }
+
+    /// When the focus line's jump has landed: the time a spring with this bounce takes to settle
+    /// (within about 2% of rest), about 4 / (damping × ω). Used to paint the line only once it is
+    /// still. Approximate, because SwiftUI's completion callback needs iOS 17.
+    private var jumpLanding: Double {
+        let damping = dev.lyricsWaveBounce
+        let omega = 2 * Double.pi / 0.5
+        return damping < 1 ? 4 / (damping * omega) : 0.5
     }
 
     /// The spring for one line, `distance` lines away from the focus. Its delay is the wave.

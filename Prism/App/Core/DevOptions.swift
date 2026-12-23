@@ -144,7 +144,7 @@ final class DevOptions: ObservableObject {
         fullscreenBlur = d.object(forKey: Keys.fullscreenBlur) as? Double ?? 1
         fullscreenZoom = d.object(forKey: Keys.fullscreenZoom) as? Double ?? 1
         fullscreenFade = d.object(forKey: Keys.fullscreenFade) as? Double ?? 0.65
-        lyricsPaintDelay = d.object(forKey: Keys.lyricsPaintDelay) as? Double ?? 550
+        lyricsPaintDelay = d.object(forKey: Keys.lyricsPaintDelay) as? Double ?? 0
         classicCoverBackdrop = d.object(forKey: Keys.classicCover) as? Bool ?? false
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
         volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
@@ -258,7 +258,7 @@ struct DevSection: View {
             row("Full screen blur", value: dev.fullscreenBlur, range: 0...3, suffix: "×") { dev.fullscreenBlur = $0 }
             row("Full screen zoom", value: dev.fullscreenZoom, range: 0.8...1.5, suffix: "×") { dev.fullscreenZoom = $0 }
             row("Full screen fade end", value: dev.fullscreenFade, range: 0.3...1.0, suffix: "") { dev.fullscreenFade = $0 }
-            row("Lyrics paint delay", value: dev.lyricsPaintDelay, range: 0...1000, suffix: "ms") { dev.lyricsPaintDelay = $0 }
+            row("Lyrics paint: extra hold after the jump lands", value: dev.lyricsPaintDelay, range: 0...1000, suffix: "ms") { dev.lyricsPaintDelay = $0 }
             Toggle("Classic cover backdrop (backup)", isOn: $dev.classicCoverBackdrop)
 
             VStack(alignment: .leading, spacing: 6) {
