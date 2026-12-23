@@ -57,6 +57,13 @@ final class DevOptions: ObservableObject {
     @Published var classicCoverBackdrop: Bool { didSet { save() } }
     /// How far the lyrics dissolve at the top and bottom of the list, in points.
     @Published var lyricsEdgeFade: Double { didSet { save() } }
+    /// Apple style: the delay between one line and the next, away from the current line, in ms.
+    @Published var lyricsWaveDelay: Double { didSet { save() } }
+    /// Apple style: the spring's damping. Lower bounces more; 1 does not overshoot at all.
+    @Published var lyricsWaveBounce: Double { didSet { save() } }
+    /// Apple style: how far each line starts displaced when the focus moves, as a multiple of the
+    /// distance the list travels.
+    @Published var lyricsWaveJump: Double { didSet { save() } }
 
     /// The translucent capsule behind the volume bar in the player. Off: the bar sits on the
     /// backdrop with no capsule. On: the capsule is drawn again, for comparing the two.
@@ -92,6 +99,9 @@ final class DevOptions: ObservableObject {
         static let classicCover = "prism.dev.classicCover.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
         static let volumePill = "prism.dev.volumePill.v1"
+        static let waveDelay = "prism.dev.lyricsWaveDelay.v1"
+        static let waveBounce = "prism.dev.lyricsWaveBounce.v1"
+        static let waveJump = "prism.dev.lyricsWaveJump.v1"
     }
 
     private init() {
@@ -122,6 +132,9 @@ final class DevOptions: ObservableObject {
         classicCoverBackdrop = d.object(forKey: Keys.classicCover) as? Bool ?? false
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
         volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
+        lyricsWaveDelay = d.object(forKey: Keys.waveDelay) as? Double ?? 60
+        lyricsWaveBounce = d.object(forKey: Keys.waveBounce) as? Double ?? 0.86
+        lyricsWaveJump = d.object(forKey: Keys.waveJump) as? Double ?? 1
     }
 
     private func save() {
@@ -144,6 +157,9 @@ final class DevOptions: ObservableObject {
         defaults.set(classicCoverBackdrop, forKey: Keys.classicCover)
         defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
         defaults.set(volumePill, forKey: Keys.volumePill)
+        defaults.set(lyricsWaveDelay, forKey: Keys.waveDelay)
+        defaults.set(lyricsWaveBounce, forKey: Keys.waveBounce)
+        defaults.set(lyricsWaveJump, forKey: Keys.waveJump)
     }
 
     func reset() {
@@ -153,6 +169,7 @@ final class DevOptions: ObservableObject {
         inkForce = 1; lyricsEdgeFade = 44
         paletteSource = PaletteSource.combined.rawValue; pillTint = 0.16
         pillStrength = 0.0; lyricsArtBlur = 6
+        lyricsWaveDelay = 60; lyricsWaveBounce = 0.86; lyricsWaveJump = 1
     }
 }
 
@@ -191,6 +208,10 @@ struct DevSection: View {
             row("Backdrop blur", value: dev.backdropBlur, range: 0...60, suffix: "pt") { dev.backdropBlur = $0 }
 
             row("Lyrics edge fade", value: dev.lyricsEdgeFade, range: 0...120, suffix: "pt") { dev.lyricsEdgeFade = $0 }
+
+            row("Apple wave delay per line", value: dev.lyricsWaveDelay, range: 0...250, suffix: "ms") { dev.lyricsWaveDelay = $0 }
+            row("Apple wave bounce (damping)", value: dev.lyricsWaveBounce, range: 0.4...1.0, suffix: "") { dev.lyricsWaveBounce = $0 }
+            row("Apple wave jump", value: dev.lyricsWaveJump, range: 0...2, suffix: "×") { dev.lyricsWaveJump = $0 }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Palette from artwork")
@@ -280,7 +301,7 @@ struct DevSection: View {
                     .font(Theme.body(12))
                     .foregroundColor(Theme.textPrimary)
                 Spacer()
-                Text(String(format: "%.2f%@", value, suffix))
+                Text(String(format: suffix == "ms" ? "%.0f%@" : "%.2f%@", value, suffix))
                     .font(Theme.mono(10))
                     .foregroundColor(Theme.textTertiary)
             }

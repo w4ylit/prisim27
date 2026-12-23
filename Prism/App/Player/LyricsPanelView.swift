@@ -39,6 +39,13 @@ struct LyricsPanelView: View {
     let onSeek: (TimeInterval) -> Void
 
     @State private var browsingUntil: Date?
+    /// Apple style: where each line sat on screen before a focus change, waiting for the list to
+    /// move so the difference can be measured.
+    @State private var flipFrom: [Int: CGFloat]?
+    @State private var lyricPositions = LyricPositions()
+    /// Apple style: each line's current displacement, which springs back to rest after its delay.
+    @State private var flips: [Int: CGFloat] = [:]
+    static let scrollSpace = "lyricsScroll"
     /// Owned by the sheet: the pen sits in the sheet's title row, beside "Lyrics".
     @Binding var optionsOpen: Bool
 
@@ -83,14 +90,23 @@ struct LyricsPanelView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 2)
-                // One curve for the whole column: lines rise and fade together. Apple Music
-                // uses a spring, which settles the way its lines do.
+                // Plain: one curve for the whole column. Apple: each line has its own delayed
+                // spring (see `appleRow`), so the column itself does not animate.
                 .animation(
-                    prefs.style == .apple
-                        ? .spring(response: 0.5, dampingFraction: 0.86)
-                        : .easeOut(duration: 0.3),
+                    prefs.style == .apple ? nil : .easeOut(duration: 0.3),
                     value: liveFocus
                 )
+            }
+            .coordinateSpace(name: Self.scrollSpace)
+            .onPreferenceChange(LyricRowYKey.self) { positions in
+                // Kept without publishing: a dictionary in @State would redraw the panel on every
+                // frame of a scroll.
+                let before = flipFrom
+                lyricPositions.values = positions
+                if let before {
+                    flipFrom = nil
+                    applyFlip(before: before, after: positions)
+                }
             }
             // A half-line at the rim is the one genuinely ugly thing on this screen: the panel's
             // corner cuts it mid-glyph. Dissolving the last few points of the column hides the
@@ -106,7 +122,11 @@ struct LyricsPanelView: View {
             .onAppear { scrollToFocus(proxy, animated: false) }
             .onChange(of: liveFocus) { _ in
                 guard !isBrowsing else { return }
-                scrollToFocus(proxy, animated: true)
+                if prefs.style == .apple {
+                    flipScroll(proxy)
+                } else {
+                    scrollToFocus(proxy, animated: true)
+                }
             }
         }
         .overlay(alignment: .top) {
@@ -194,6 +214,8 @@ struct LyricsPanelView: View {
             .opacity(adLib ? opacity * 0.8 : opacity)
             .blur(radius: !active && distance >= 2 ? 1.2 : 0)
             .scaleEffect(active ? 1 : 0.972, anchor: .leading)
+            // This line's own spring, delayed by its distance from the focus: the wave.
+            .animation(waveAnimation(distance), value: distance * 2 + (active ? 1 : 0))
             .lineSpacing(2)
             // Ad-libs sit under the line they answer, a step in from the lyric's edge.
             .padding(.leading, adLib ? 16 : 0)
@@ -204,6 +226,18 @@ struct LyricsPanelView: View {
                 onSeek(line.time)
             }
             .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
+            // Reported in the list's own space, before the displacement below, so the measurement
+            // is where the line sits and not where it is being pushed to.
+            .background(
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: LyricRowYKey.self,
+                        value: [index: proxy.frame(in: .named(Self.scrollSpace)).minY]
+                    )
+                }
+            )
+            .offset(y: flips[index] ?? 0)
+            .animation(waveAnimation(distance), value: flips[index] ?? 0)
     }
 
     /// Ad-libs are the lines the singer sings over the lyric, written in brackets.
@@ -253,6 +287,41 @@ struct LyricsPanelView: View {
         }
     }
 
+    /// Apple style: the list jumps to the new line at once, and every line is shown where it was.
+    /// The difference is then taken back out and springs to rest, one line after another, each
+    /// after its own delay. The lines follow one path, staggered, rather than gliding as a block.
+    private func flipScroll(_ proxy: ScrollViewProxy) {
+        guard let index = liveFocus else { return }
+        flipFrom = lyricPositions.values
+        proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
+        // If the list did not move, no position change arrives: drop the pending measurement.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { flipFrom = nil }
+    }
+
+    private func applyFlip(before: [Int: CGFloat], after: [Int: CGFloat]) {
+        var start: [Int: CGFloat] = [:]
+        for (index, y) in after {
+            guard let old = before[index] else { continue }
+            let delta = (old - y) * CGFloat(dev.lyricsWaveJump)
+            if abs(delta) > 0.5 { start[index] = delta }
+        }
+        guard !start.isEmpty else { return }
+        // Put every line back where it was, without animating that step...
+        var none = Transaction()
+        none.disablesAnimations = true
+        withTransaction(none) { flips = start }
+        // ...then let each one spring to rest. Each line's own delay sets when it starts.
+        DispatchQueue.main.async {
+            flips = start.mapValues { _ in 0 }
+        }
+    }
+
+    /// The spring for one line, `distance` lines away from the focus. Its delay is the wave.
+    private func waveAnimation(_ distance: Int) -> Animation {
+        .spring(response: 0.5, dampingFraction: dev.lyricsWaveBounce)
+            .delay(Double(distance) * dev.lyricsWaveDelay / 1000)
+    }
+
     private func scrollToFocus(_ proxy: ScrollViewProxy, animated: Bool) {
         guard let index = liveFocus else { return }
         if animated {
@@ -262,6 +331,19 @@ struct LyricsPanelView: View {
         } else {
             proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
         }
+    }
+}
+
+/// Each line's position on screen, kept outside SwiftUI's state so updating it costs nothing.
+final class LyricPositions {
+    var values: [Int: CGFloat] = [:]
+}
+
+/// Reports every line's position in the lyric list's scroll space.
+struct LyricRowYKey: PreferenceKey {
+    static var defaultValue: [Int: CGFloat] = [:]
+    static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
+        value.merge(nextValue()) { _, new in new }
     }
 }
 
