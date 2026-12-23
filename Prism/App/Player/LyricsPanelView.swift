@@ -62,6 +62,12 @@ struct LyricsPanelView: View {
     @State private var focus: Int?
     private var liveFocus: Int? { focus }
 
+    /// The line that is painted as the current one. It follows `focus` only once the new line's
+    /// jump has settled, so the line is not highlighted before it has moved.
+    @State private var painted: Int?
+    /// How long the new line's jump takes to settle, before it is painted as current.
+    private static let jumpSettle: Double = 0.55
+
     /// The line sung at `now`: the last timed line that has started, or the fallback when there are
     /// no timings.
     static func lineSung(in lines: [LyricLine], at now: TimeInterval, fallback: Int?) -> Int? {
@@ -127,10 +133,6 @@ struct LyricsPanelView: View {
             // corner cuts it mid-glyph. Dissolving the last few points of the column hides the
             // cut, and only the column, so the record behind it stays as it was.
             .mask(edgeFade)
-            // One blur for each edge, not one per line: distant lines soften where they reach
-            // the rim, and the rows themselves are not blurred.
-            .overlay(alignment: .top) { edgeBlur(fadesDown: true) }
-            .overlay(alignment: .bottom) { edgeBlur(fadesDown: false) }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6)
                     .onChanged { _ in
@@ -139,11 +141,18 @@ struct LyricsPanelView: View {
                     }
             )
             .onAppear { scrollToFocus(proxy, animated: false) }
+            .onAppear { painted = liveFocus }
             .onChange(of: liveFocus) { _ in
                 guard !isBrowsing else { return }
                 if prefs.style == .apple {
                     beginFlip()
+                    // The jump first; the highlight when the jump has landed.
+                    let target = liveFocus
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.jumpSettle) {
+                        if liveFocus == target { painted = target }
+                    }
                 } else {
+                    painted = liveFocus
                     scrollToFocus(proxy, animated: true)
                 }
             }
@@ -213,7 +222,7 @@ struct LyricsPanelView: View {
     /// The Apple Music look: the sung part filled, ad-libs indented, distant lines softened. One
     /// size and one weight for every line; only the light and the position change.
     private func appleRow(line: LyricLine, index: Int) -> some View {
-        let active = index == liveFocus
+        let active = index == (painted ?? liveFocus)
         let distance = abs(index - (liveFocus ?? 0))
         let opacity: Double = active ? 1 : (distance == 1 ? 0.55 : (distance == 2 ? 0.38 : 0.24))
         let adLib = Self.isAdLib(line.text)
@@ -283,23 +292,6 @@ struct LyricsPanelView: View {
             )
             .frame(height: height)
         }
-    }
-
-    /// A blur band over one rim of the list. It is a single layer, faded in towards the middle, so
-    /// the lines softening at the edges cost one pass rather than one pass per row.
-    private func edgeBlur(fadesDown: Bool) -> some View {
-        let height = max(0.001, CGFloat(dev.lyricsEdgeFade)) * 2
-        return Rectangle()
-            .fill(.ultraThinMaterial)
-            .mask(
-                LinearGradient(
-                    colors: fadesDown ? [.black, .clear] : [.clear, .black],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-            .frame(height: height)
-            .allowsHitTesting(false)
     }
 
     /// Apple style: the list jumps to the new line at once, and every line is shown where it was.

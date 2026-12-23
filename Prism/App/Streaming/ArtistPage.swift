@@ -56,6 +56,9 @@ struct RemoteArtist: Hashable {
     /// The browse request behind the singles rail's own \"See all\": the whole catalogue of singles
     /// and EPs, which the rail is only the start of. Nil when the page does not offer it.
     var singlesMore: BrowseTarget? = nil
+    /// The same for the albums rail: the whole discography of albums. Nil when the page does not
+    /// offer it.
+    var albumsMore: BrowseTarget? = nil
 
     /// The same page with a longer Top songs list. A `let` struct cannot be filled in after the
     /// first browse, and the second browse is a detail of how the page was fetched, not a
@@ -70,7 +73,8 @@ struct RemoteArtist: Hashable {
             topSongs: songs,
             albums: albums,
             singles: singles,
-            singlesMore: singlesMore
+            singlesMore: singlesMore,
+            albumsMore: albumsMore
         )
     }
 
@@ -126,6 +130,13 @@ enum YTArtist {
         }
     }
 
+    /// One kind out of a whole catalogue: singles and EPs, or albums. Anything else (a compilation
+    /// row, a video) is left out of both.
+    static func discography(_ target: BrowseTarget, singles: Bool) async throws -> [RemoteAlbum] {
+        let all = try await allSingles(target)
+        return all.filter { singles ? $0.isSingle : !$0.isSingle }
+    }
+
     /// The items of every grid on a page. A "See all" page lays its records out as a grid, not as
     /// the carousels the artist page uses, so it needs its own walk.
     private static func collectGridItems(in node: Any, into found: inout [Any]) {
@@ -154,6 +165,19 @@ enum YTArtist {
             ?? shelves.first { !InnerTube.parseTrackRenders(in: $0.node).isEmpty }
         guard let shelf = chosen?.node else { return nil }
         return seeAllID(in: shelf)
+    }
+
+    /// The request behind "See all" on the albums shelf: the whole list of albums.
+    private static func albumsSeeAll(in json: [String: Any]) -> BrowseTarget? {
+        var shelves: [(title: String, node: [String: Any])] = []
+        collectShelves(in: json, into: &shelves)
+        let shelf = shelves.first { shelf in
+            let title = shelf.title.lowercased()
+            return title.contains("album") && !ReleaseKind.isSingleOrEP(title)
+        }
+        guard let node = shelf?.node, let endpoint = seeAllEndpoint(in: node),
+              let id = endpoint["browseId"] as? String else { return nil }
+        return BrowseTarget(id: id, params: endpoint["params"] as? String)
     }
 
     /// The request behind "See all" on the singles and EPs shelf. Keeps the `params`, because the
@@ -240,7 +264,8 @@ enum YTArtist {
             topSongs: topSongs,
             albums: albumRail,
             singles: singleRail,
-            singlesMore: singlesSeeAll(in: json)
+            singlesMore: singlesSeeAll(in: json),
+            albumsMore: albumsSeeAll(in: json)
         )
     }
 

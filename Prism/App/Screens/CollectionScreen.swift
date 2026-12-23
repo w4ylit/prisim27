@@ -85,6 +85,12 @@ struct CollectionScreen: View {
                     controls
                         .padding(.horizontal, Theme.gutter)
                         .padding(.top, 16)
+                        // While the artists are listed, the buttons under the pill step back: blurred
+                        // and out of reach until the list is closed.
+                        .blur(radius: creditsOpen ? 8 : 0)
+                        .opacity(creditsOpen ? 0.45 : 1)
+                        .allowsHitTesting(!creditsOpen)
+                        .animation(.easeOut(duration: 0.2), value: creditsOpen)
                 }
 
                 rows
@@ -262,6 +268,16 @@ struct CollectionScreen: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .padding(14)
+                // The list sits in its own translucent pill, so it reads as part of the same control.
+                .background(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                        )
+                )
                 .transition(.opacity)
             }
         }

@@ -162,7 +162,9 @@ private struct PlayerBody: View {
                             // With the cover backdrop on, the zoomed artwork behind the player
                             // is the cover: the square one is not drawn, and the space it had
                             // is given to the page.
-                            if app.playerBackdropCover || app.playerFullscreenArt {
+                            // Only full screen artwork replaces the square. The cover backdrop is an
+                            // extra layer behind the page and leaves the square where it is.
+                            if app.playerFullscreenArt {
                                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
                             } else {
                                 cover(track, side: coverSide)
@@ -294,6 +296,40 @@ private struct PlayerBody: View {
     }
 
     private func background(pillTop: CGFloat) -> some View {
+        // Full screen artwork is its own background: the record's cover, the motion under it, and
+        // nothing else. The gradient, the wash and the veil were drawn over the cover and hid it.
+        if app.playerFullscreenArt {
+            return AnyView(fullscreenBackground(pillTop: pillTop))
+        }
+        return AnyView(defaultBackground(pillTop: pillTop))
+    }
+
+    private func fullscreenBackground(pillTop: CGFloat) -> some View {
+        ZStack {
+            Theme.background
+            if app.playerBackdropMotion {
+                ColorField(
+                    colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+                )
+                .opacity(DevOptions.shared.fieldOpacity)
+                .blendMode(.plusLighter)
+            }
+            if let art = player.current?.artwork {
+                CoverArtLayer(
+                    art: art,
+                    blurs: BlurredArt.fullscreenBlurs(
+                        for: player.current?.artworkData,
+                        key: StreamCache.artworkKey(player.current?.id ?? "")
+                    ),
+                    pillTop: pillTop,
+                    growToPill: false
+                )
+            }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func defaultBackground(pillTop: CGFloat) -> some View {
         let blurred = app.playerBackdropBlur && !app.playerFullscreenArt
             ? BlurredArt.image(
                 for: player.current?.artworkData,

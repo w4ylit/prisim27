@@ -42,19 +42,38 @@ enum PageLookup {
         let key = "album:" + query.lowercased()
         if let remembered = remembered(key) { return remembered }
 
+        // The answer must be the record that was asked for. A search for a single's name is
+        // answered with the album it sits on, which is how "Bottega" opened "Belvedere": the top
+        // result is only taken when its title is the album's own title.
         var id: String?
-        if let top = try? await YouTubeTop.result(for: query),
+        if let top = try? await YouTubeTop.result(for: album),
            let browseID = top.browseID,
-           browseID.hasPrefix("MPRE") {
+           browseID.hasPrefix("MPRE"),
+           sameTitle(top.title, album) {
             id = browseID
         }
         if id == nil,
            let items = try? await InnerTube.searchItems(query, filter: InnerTube.albumFilter),
-           let first = items.first(where: { $0.kind == .album })?.browseID {
+           let first = items.first(where: { $0.kind == .album && sameTitle($0.title, album) })?.browseID {
             id = first
         }
         if let id { remember(id, for: key) }
         return id
+    }
+
+    /// Two titles name the same record: equal once case, accents and punctuation are set aside, or
+    /// one contains the other ("Bottega" and "Bottega (Radio Edit)"). Nothing looser.
+    static func sameTitle(_ found: String, _ asked: String) -> Bool {
+        let a = normalised(found)
+        let b = normalised(asked)
+        guard !a.isEmpty, !b.isEmpty else { return false }
+        return a == b || a.contains(b) || b.contains(a)
+    }
+
+    private static func normalised(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .joined()
     }
 
     private static func remembered(_ key: String) -> String? {

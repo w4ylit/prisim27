@@ -31,9 +31,6 @@ struct ArtistScreen: View {
     @State private var error: String?
     @State private var showingAllSongs = false
     @State private var showingLibrary = false
-    @State private var showingSingles = false
-    @State private var singles: [RemoteAlbum]?
-    @State private var singlesLoading = false
 
     @State private var subscribed = false
     @State private var subscribing = false
@@ -128,9 +125,6 @@ struct ArtistScreen: View {
         )
         .navigationBarHidden(true)
         .keepsSwipeBack()
-        .sheet(isPresented: $showingSingles) {
-            singlesSheet
-        }
         .sheet(isPresented: $showingLibrary) {
             NavigationView {
                 ScrollView(showsIndicators: false) {
@@ -263,14 +257,10 @@ struct ArtistScreen: View {
                     topSongsBlock(page)
                 }
                 if !page.albums.isEmpty {
-                    rail("Albums", page.albums)
+                    rail("Albums", page.albums, more: page.albumsMore == nil ? nil : .albums)
                 }
                 if !page.singles.isEmpty {
-                    rail(
-                        "Singles and EPs",
-                        page.singles,
-                        onSeeAll: page.singlesMore == nil ? nil : { openSingles() }
-                    )
+                    rail("Singles and EPs", page.singles, more: page.singlesMore == nil ? nil : .singles)
                 }
                 libraryBlock
             }
@@ -435,33 +425,23 @@ struct ArtistScreen: View {
         .playNextMenu { player.playNextOrStart(track) }
     }
 
-    /// A section title at the reference's size: large and bold, with the chevron that opens the
-    /// whole list when there is one.
-    private func sectionTitle(_ text: String, onSeeAll: (() -> Void)?) -> some View {
-        HStack(alignment: .center) {
-            Text(text)
-                .font(Theme.title(22))
-                .foregroundColor(Theme.textPrimary)
-            Spacer(minLength: 0)
-            if let onSeeAll {
-                Button(action: onSeeAll) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Theme.textSecondary)
-                }
-                .buttonStyle(PressShrinkStyle())
-            }
-        }
-    }
-
     /// A rail of records, drawn the way the reference draws them: large square sleeves, the
     /// title in bold, and the year or kind under it.
-    private func rail(_ title: String, _ albums: [RemoteAlbum], onSeeAll: (() -> Void)? = nil) -> some View {
+    /// Ten at most. The arrow at the end of the title opens the whole discography, on this tab.
+    private func rail(_ title: String, _ albums: [RemoteAlbum], more: DiscographyKind?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(title, onSeeAll: onSeeAll)
+            HStack(alignment: .center) {
+                Text(title)
+                    .font(Theme.title(22))
+                    .foregroundColor(Theme.textPrimary)
+                Spacer(minLength: 0)
+                if let more {
+                    moreArrow(more)
+                }
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 16) {
-                    ForEach(albums) { album in
+                    ForEach(Array(albums.prefix(10))) { album in
                         NavigationLink(
                             destination: RemoteDestination(title: album.title, browseID: album.id)
                         ) {
@@ -484,6 +464,24 @@ struct ArtistScreen: View {
                 .padding(.vertical, 2)
             }
         }
+    }
+
+    /// The arrow that opens the whole discography. No line, no label: a chevron, as the rest of the
+    /// page uses for "more".
+    private func moreArrow(_ kind: DiscographyKind) -> some View {
+        NavigationLink(
+            destination: DiscographyScreen(
+                artist: name,
+                albumsTarget: page?.albumsMore,
+                singlesTarget: page?.singlesMore,
+                start: kind
+            )
+        ) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(Theme.textSecondary)
+        }
+        .buttonStyle(PressShrinkStyle())
     }
 
     /// The bottom of the page: this artist, from the phone. The same shelf as Top songs.
@@ -513,79 +511,6 @@ struct ArtistScreen: View {
             let names = Set(ArtistCredits.names(in: track.artistKey).map { $0.lowercased() })
             return !names.isDisjoint(with: wanted)
         }
-    }
-
-    // MARK: - Singles
-
-    private func openSingles() {
-        showingSingles = true
-        loadSingles()
-    }
-
-    /// The whole catalogue of singles and EPs, from the rail's own \"See all\". Loaded once, when the
-    /// list is first opened, and kept while the page is open.
-    private func loadSingles() {
-        guard singles == nil, !singlesLoading, let target = page?.singlesMore else { return }
-        singlesLoading = true
-        Task {
-            let found = (try? await YTArtist.allSingles(target)) ?? []
-            singles = found
-            singlesLoading = false
-        }
-    }
-
-    private var singlesSheet: some View {
-        NavigationView {
-            ScrollView(showsIndicators: false) {
-                if let singles, !singles.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 124), spacing: 16, alignment: .top)], alignment: .leading, spacing: 20) {
-                        ForEach(singles) { album in
-                            NavigationLink(
-                                destination: RemoteDestination(title: album.title, browseID: album.id)
-                            ) {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    RemoteArtwork(url: album.artworkURL, size: 124, radius: 8)
-                                    Text(album.title)
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(Theme.textPrimary)
-                                        .lineLimit(1)
-                                    Text(album.subtitle)
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(Theme.textTertiary)
-                                        .lineLimit(1)
-                                }
-                                .frame(width: 124, alignment: .leading)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 12)
-                } else if singlesLoading {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 40)
-                } else {
-                    Text("Couldn't load the singles and EPs. Try again later.")
-                        .font(Theme.body(13))
-                        .foregroundColor(Theme.textSecondary)
-                        .padding(.horizontal, Theme.gutter)
-                        .padding(.top, 24)
-                }
-            }
-            .bottomContentInset()
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Singles and EPs")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { showingSingles = false }
-                        .font(Theme.detail(13))
-                        .foregroundColor(Theme.accent)
-                }
-            }
-        }
-        .navigationViewStyle(.stack)
     }
 
     // MARK: - Data
