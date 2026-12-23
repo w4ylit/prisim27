@@ -20,6 +20,9 @@ struct CoverArtLayer: View {
     /// Full screen only: where the blur has fully taken over, as a fraction of the height. Nil keeps
     /// the cover backdrop's own fade.
     var fadeEnd: CGFloat? = nil
+    /// Full screen only: the moving lights, drawn over the blur and under the sharp cover, so they
+    /// show on the blur the artwork leaves uncovered and never on the artwork itself.
+    var motion: AnyView? = nil
 
     /// How far the sharp cover stops short of the panel, so the two never touch.
     private let gapToPill: CGFloat = 12
@@ -47,6 +50,23 @@ struct CoverArtLayer: View {
                         .mask(fade(spans[2].0, spans[2].1))
                     band(blurs[3], width: width, height: height)
                         .mask(fade(0.06, 0.26, rising: false))
+                }
+                if fadeEnd != nil, let motion {
+                    // Clear down to the bottom of the sharp cover, lit below it.
+                    motion
+                        .frame(width: width, height: height, alignment: .top)
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0),
+                                    .init(color: .clear, location: min(1, start)),
+                                    .init(color: .black, location: min(1, start + 0.04)),
+                                    .init(color: .black, location: 1),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
                 }
                 // The sharp cover is drawn above the blur, so it is never softened.
                 Image(uiImage: art)

@@ -398,7 +398,8 @@ private struct PlayerBody: View {
             // added). The blurred artwork switch only controls the blurred cover above.
             // Off under full screen artwork for the same reason as the drift: its fade would show the
             // lights through the artwork.
-            if app.playerBackdropMotion {
+            // Not under full screen artwork: there the lights are drawn over the blur inside the layer.
+            if app.playerBackdropMotion && !app.playerFullscreenArt {
                 // The field follows the same palette as the gradient now: it used to
                 // bucket the artwork itself, so the two could disagree about the record.
                 ColorField(
@@ -427,8 +428,6 @@ private struct PlayerBody: View {
                             )
                             : AnyView(Color.black)
                     )
-                    // Full screen: the lights only show in the lower blur, never through the artwork.
-                    .mask(fullscreenMotionMask())
             }
             // Full screen artwork: drawn last, so nothing sits over it. The cover backdrop and the
             // motion are behind it.
@@ -443,7 +442,14 @@ private struct PlayerBody: View {
                     pillTop: pillTop,
                     growToPill: false,
                     zoom: CGFloat(DevOptions.shared.fullscreenZoom),
-                    fadeEnd: CGFloat(DevOptions.shared.fullscreenFade)
+                    fadeEnd: CGFloat(DevOptions.shared.fullscreenFade),
+                    motion: app.playerBackdropMotion ? AnyView(
+                        ColorField(
+                            colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+                        )
+                        .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+                        .blendMode(.plusLighter)
+                    ) : nil
                 )
             }
         }
