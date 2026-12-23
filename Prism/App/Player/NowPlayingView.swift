@@ -295,6 +295,24 @@ private struct PlayerBody: View {
         return stops + [Theme.background.opacity(0.96)]
     }
 
+    /// Full screen artwork: the motion layers show only in the lower blur, so they never show
+    /// through the sharp cover or its fade. Everywhere else the mask is solid, so nothing changes.
+    private func fullscreenMotionMask() -> AnyView {
+        guard app.playerFullscreenArt else { return AnyView(Color.black) }
+        return AnyView(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .clear, location: 0.42),
+                    .init(color: .black, location: 0.62),
+                    .init(color: .black, location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+    }
+
     private func background(pillTop: CGFloat) -> some View {
         let blurred = app.playerBackdropBlur
             ? BlurredArt.image(
@@ -313,9 +331,8 @@ private struct PlayerBody: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .opacity(0.62)
-                    // Full screen artwork is drawn over this, and its fade is see-through: the drift
-                    // would show through it. So full screen holds the backdrop still.
-                    .modifier(SlowDrift(active: app.playerBackdropMotion && !app.playerFullscreenArt))
+                    .modifier(SlowDrift(active: app.playerBackdropMotion))
+                    .mask(fullscreenMotionMask())
             }
             // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
             // fades out over its lower part, so it turns into the blurred backdrop above the
@@ -381,7 +398,7 @@ private struct PlayerBody: View {
             // added). The blurred artwork switch only controls the blurred cover above.
             // Off under full screen artwork for the same reason as the drift: its fade would show the
             // lights through the artwork.
-            if app.playerBackdropMotion && !app.playerFullscreenArt {
+            if app.playerBackdropMotion {
                 // The field follows the same palette as the gradient now: it used to
                 // bucket the artwork itself, so the two could disagree about the record.
                 ColorField(
@@ -410,6 +427,8 @@ private struct PlayerBody: View {
                             )
                             : AnyView(Color.black)
                     )
+                    // Full screen: the lights only show in the lower blur, never through the artwork.
+                    .mask(fullscreenMotionMask())
             }
             // Full screen artwork: drawn last, so nothing sits over it. The cover backdrop and the
             // motion are behind it.
