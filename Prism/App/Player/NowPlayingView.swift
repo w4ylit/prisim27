@@ -313,7 +313,9 @@ private struct PlayerBody: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .opacity(0.62)
-                    .modifier(SlowDrift(active: app.playerBackdropMotion))
+                    // Full screen artwork is drawn over this, and its fade is see-through: the drift
+                    // would show through it. So full screen holds the backdrop still.
+                    .modifier(SlowDrift(active: app.playerBackdropMotion && !app.playerFullscreenArt))
             }
             // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
             // fades out over its lower part, so it turns into the blurred backdrop above the
@@ -377,7 +379,9 @@ private struct PlayerBody: View {
             // what "i cant see it" was.
             // The moving colour field is gated by Backdrop motion, as it always was (since it was
             // added). The blurred artwork switch only controls the blurred cover above.
-            if app.playerBackdropMotion {
+            // Off under full screen artwork for the same reason as the drift: its fade would show the
+            // lights through the artwork.
+            if app.playerBackdropMotion && !app.playerFullscreenArt {
                 // The field follows the same palette as the gradient now: it used to
                 // bucket the artwork itself, so the two could disagree about the record.
                 ColorField(
