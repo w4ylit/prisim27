@@ -36,10 +36,27 @@ struct CandidateChoiceOverlay: View {
                         HStack(spacing: 10) {
                             RemoteArtwork(url: option.song.artworkURL, size: 44, radius: 7)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(option.song.title)
-                                    .font(.system(size: 13, weight: .semibold))
-                                    .foregroundColor(.white)
-                                    .lineLimit(1)
+                                HStack(spacing: 5) {
+                                    // The explicit badge is for the listener to see only. The
+                                    // matcher never reads it: a clean and an explicit cut of one
+                                    // song are the same recording.
+                                    if option.song.isExplicit {
+                                        Text("E")
+                                            .font(.system(size: 9, weight: .heavy))
+                                            .foregroundColor(.black.opacity(0.8))
+                                            .padding(.horizontal, 3)
+                                            .padding(.vertical, 1)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                                    .fill(Color.white.opacity(0.75))
+                                            )
+                                            .accessibilityLabel("Explicit")
+                                    }
+                                    Text(option.song.title)
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                }
                                 Text(line(for: option.song))
                                     .font(.system(size: 11, weight: .regular))
                                     .foregroundColor(.white.opacity(0.6))

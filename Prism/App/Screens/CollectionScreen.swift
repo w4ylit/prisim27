@@ -28,6 +28,25 @@ struct CollectionScreen: View {
         return header?.artistName ?? ""
     }
 
+    /// A row as the audio matcher should see it. A row whose own artist or album did not come
+    /// through used to be searched by its title alone, which is how an album reading "unknown
+    /// artist" found no recording and would not play. The page's artist and, for a record, its
+    /// title stand in for what the row lacks.
+    private func playable(_ track: RemoteTrack) -> RemoteTrack {
+        let artist = rowArtist(track)
+        let album = track.album.isEmpty && (header?.isAlbum ?? false) ? (header?.title ?? "") : track.album
+        guard artist != track.artist || album != track.album else { return track }
+        return RemoteTrack(
+            id: track.id,
+            title: track.title,
+            artist: artist,
+            album: album,
+            duration: track.duration,
+            artworkURL: track.artworkURL,
+            albumID: track.albumID
+        )
+    }
+
     /// The page's own header, when YouTube Music sends one. Albums, playlists and mixes
     /// all answer with a cover, a title and two lines of metadata; the list is what the
     /// page used to be, and it is the least of it.
@@ -100,7 +119,7 @@ struct CollectionScreen: View {
             RemoteArtwork(url: coverURL, size: 176, radius: 10)
                 .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
 
-            Marquee(resetID: header?.title ?? title, centred: true, tapToScroll: true) {
+            Marquee(resetID: header?.title ?? title, centred: true) {
                 Text(header?.title ?? title)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(.white)
@@ -330,7 +349,7 @@ struct CollectionScreen: View {
 
     private func play(from index: Int) {
         guard tracks.indices.contains(index) else { return }
-        let all = tracks
+        let all = tracks.map(playable)
         player.prepare(cache.placeholder(for: all[index]))
         app.showPlayer = true
         Task { await RemoteAutoplay.shared.play(all, startingAt: index, player: player) }
@@ -362,7 +381,7 @@ struct CollectionScreen: View {
 
     private func mix() {
         guard !tracks.isEmpty else { return }
-        let all = tracks.shuffled()
+        let all = tracks.map(playable).shuffled()
         player.prepare(cache.placeholder(for: all[0]))
         app.showPlayer = true
         Task { await RemoteAutoplay.shared.play(all, startingAt: 0, player: player) }

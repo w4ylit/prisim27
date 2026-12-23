@@ -9,7 +9,11 @@ import Foundation
 struct YouTubeTopResult: Identifiable, Hashable {
     let id: String
     let title: String
+    /// The line as shown: kind, artist, and whatever else the card says, joined with dots.
     let subtitle: String
+    /// The artist alone. What a song played from this card is searched by, so the kind
+    /// ("Song", "Video") and the counts must never reach it.
+    let artist: String
     /// Present when the card is an album, playlist or artist that can be opened.
     let browseID: String?
     /// Present when the card is a song.
@@ -95,6 +99,7 @@ enum YouTubeTop {
             id: id,
             title: title,
             subtitle: runs.joined(separator: " · "),
+            artist: artistName(in: runs),
             browseID: browseID,
             videoID: videoID,
             artworkURL: thumbnail(in: card)
@@ -102,6 +107,28 @@ enum YouTubeTop {
     }
 
     // MARK: - Bits
+
+    /// The kind words a card puts first in its subtitle. They describe the card, not the artist.
+    private static let kinds: Set<String> = [
+        "song", "video", "album", "single", "ep", "playlist", "artist", "profile",
+        "mixtape", "episode", "podcast",
+    ]
+
+    /// The artist from a subtitle's runs: the first run that is neither a kind word, a joiner,
+    /// a running time, nor a play or view count. "Song · Artist · 3:45" gives "Artist";
+    /// "Video · Artist · 1.2M views" gives "Artist".
+    static func artistName(in runs: [String]) -> String {
+        for run in runs {
+            let lower = run.lowercased()
+            if kinds.contains(lower) || ["•", "·", ",", "&"].contains(run) { continue }
+            if run.range(of: #"^\d{1,2}:\d{2}(:\d{2})?$"#, options: .regularExpression) != nil { continue }
+            let isCount = run.range(of: #"\d"#, options: .regularExpression) != nil
+                && ["view", "play", "listener", "subscriber", "reproducc"].contains { lower.contains($0) }
+            if isCount { continue }
+            return run
+        }
+        return ""
+    }
 
     private static func firstCard(in node: Any) -> [String: Any]? {
         if let dictionary = node as? [String: Any] {

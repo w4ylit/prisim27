@@ -337,7 +337,8 @@ struct SearchScreen: View {
                 play(RemoteTrack(
                     id: videoID,
                     title: result.title,
-                    artist: result.subtitle,
+                    // The artist alone: the kind ("Song", "Video") is not a name to search by.
+                    artist: result.artist,
                     album: "",
                     duration: 0,
                     artworkURL: result.artworkURL

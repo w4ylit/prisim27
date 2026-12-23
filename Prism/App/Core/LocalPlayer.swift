@@ -450,6 +450,15 @@ final class LocalPlayer: ObservableObject {
         // the streaming layer is fetching the file. Ask, swap the real file in
         // where the name is, and come back through this method.
         if Self.isPending(track) {
+            // Silence what was playing first. The previous song is still sounding in the engine
+            // until it is stopped here; left running, it played on under this entry's name when
+            // the resolution failed, which is the "the last song starts again" the owner heard.
+            streamer?.cancel()
+            streamer = nil
+            node.stop()
+            fallback.stop()
+            audioFile = nil
+            stopClock()
             current = track
             duration = track.duration
             currentTime = 0

@@ -515,8 +515,7 @@ private struct PlayerBody: View {
                     }
                     .frame(height: (compact ? 22 : 28) * 1.3)
 
-                    Spacer(minLength: 4)
-
+                    // No spacer: the line runs out to the like button, and its end blurs there.
                     RatingButton(
                         symbol: ratings.isLiked(track.id) ? "hand.thumbsup.fill" : "hand.thumbsup",
                         active: ratings.isLiked(track.id),

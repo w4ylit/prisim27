@@ -212,8 +212,9 @@ struct ArtistScreen: View {
                     ProgressView()
                         .scaleEffect(0.5)
                         .frame(width: 10, height: 10)
-                } else {
-                    Image(systemName: subscribed ? "checkmark" : "plus")
+                } else if subscribed {
+                    // Only the checkmark once subscribed; an unsubscribed key carries no icon.
+                    Image(systemName: "checkmark")
                         .font(.system(size: 11, weight: .bold))
                 }
                 // A control, not a heading: 11.5 points, and the count smaller still. The count

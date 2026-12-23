@@ -104,8 +104,8 @@ enum SourceMatcher {
     /// The questions, richest first. Duplicates are cheap; a missed record is not.
     private static func queries(for track: RemoteTrack) -> [String] {
         let title = track.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let artist = track.artist.trimmingCharacters(in: .whitespacesAndNewlines)
-        let album = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
+        let artist = searchable(track.artist)
+        let album = searchable(track.album)
         guard !title.isEmpty else { return [] }
 
         var list: [String] = []
@@ -118,6 +118,22 @@ enum SourceMatcher {
             if !list.contains(title) { list.append(title) }
         }
         return list
+    }
+
+    /// Words YouTube Music puts in a subtitle to say what kind of thing a row is. They are not
+    /// names, and a query that carries them asks for a song nobody called that.
+    private static let kindWords: Set<String> = [
+        "song", "video", "album", "single", "ep", "playlist", "artist", "mixtape",
+    ]
+
+    /// A name with its kind segments removed: "Video · Artist" becomes "Artist". Only whole
+    /// dot-separated segments are dropped, so a title or an artist that contains the word is
+    /// left alone.
+    static func searchable(_ text: String) -> String {
+        text.components(separatedBy: "·")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !kindWords.contains($0.lowercased()) }
+            .joined(separator: " · ")
     }
 
     /// 0…1, or nil when the candidate is a different recording. The gates are the point:
