@@ -72,6 +72,8 @@ private struct PlayerBody: View {
     }
 
     @State private var route: Route?
+    /// The top edge of the translucent panel, in the player's coordinate space.
+    @State private var pillTop: CGFloat = 0
     /// The metadata sheet. Base layer for now: the facts the file already carries.
     @State private var showingInfo = false
     /// The which-recording question, when the catalogue offered more than one answer.
@@ -130,11 +132,14 @@ private struct PlayerBody: View {
             let coverSide = max(96, min(geo.size.width - side * 2, usable * (compact ? 0.44 : 0.50)))
 
             ZStack {
-                background
+                background(pillTop: pillTop)
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
                     // With the lyrics open the artwork behind the lines softens, so they can be read.
                     .blur(radius: route == .lyrics ? CGFloat(DevOptions.shared.lyricsArtBlur) : 0)
+                    // Blurring fades the edges of the layer to transparent, and the page underneath
+                    // showed through the top and bottom. An opaque floor under it keeps the player whole.
+                    .background(Theme.background)
                     .animation(.easeInOut(duration: 0.35), value: route == .lyrics)
                 if let track = player.current {
                     // Nothing here is given a fixed height except the grab band,
@@ -162,6 +167,14 @@ private struct PlayerBody: View {
                             }
                             Spacer(minLength: compact ? 10 : 14)
                             panel(track, compact: compact)
+                                .background(
+                                    GeometryReader { proxy in
+                                        Color.clear.preference(
+                                            key: PillTopKey.self,
+                                            value: proxy.frame(in: .named("player")).minY
+                                        )
+                                    }
+                                )
                         }
                         .opacity(immersiveLyrics ? 0 : 1)
                         .scaleEffect(immersiveLyrics ? CGFloat(DevOptions.shared.lyricsScaleDown) : 1)
@@ -200,6 +213,8 @@ private struct PlayerBody: View {
                         .zIndex(3)
                 }
             }
+            .coordinateSpace(name: "player")
+            .onPreferenceChange(PillTopKey.self) { pillTop = $0 }
         }
     }
 
@@ -276,7 +291,7 @@ private struct PlayerBody: View {
         return stops + [Theme.background.opacity(0.96)]
     }
 
-    private var background: some View {
+    private func background(pillTop: CGFloat) -> some View {
         let blurred = app.playerBackdropBlur && !app.playerFullscreenArt
             ? BlurredArt.image(
                 for: player.current?.artworkData,
@@ -299,12 +314,14 @@ private struct PlayerBody: View {
             // Full screen: the cover stretched behind everything, blurred in bands. The sharp cover
             // is drawn on top by the cover code below.
             if app.playerFullscreenArt, let art = player.current?.artwork {
-                StretchedArtBackdrop(
-                    base: art,
+                CoverArtLayer(
+                    art: art,
                     blurs: BlurredArt.fullscreenBlurs(
                         for: player.current?.artworkData,
                         key: player.current?.id ?? ""
-                    )
+                    ),
+                    pillTop: pillTop,
+                    growToPill: false
                 )
                 .transition(.opacity)
             }
@@ -315,7 +332,23 @@ private struct PlayerBody: View {
             // fades out over its lower part, so it turns into the blurred backdrop above the
             // controls rather than stopping at a hard edge. Its own switch: off gives the blurred
             // backdrop alone. Full screen artwork replaces it, so it is never drawn with that on.
-            if app.playerBackdropCover && !app.playerFullscreenArt, let art = player.current?.artwork {
+            if app.playerBackdropCover && !app.playerFullscreenArt && !DevOptions.shared.classicCoverBackdrop,
+               let art = player.current?.artwork {
+                CoverArtLayer(
+                    art: art,
+                    blurs: BlurredArt.fullscreenBlurs(
+                        for: player.current?.artworkData,
+                        key: player.current?.id ?? ""
+                    ),
+                    pillTop: pillTop,
+                    growToPill: true
+                )
+                .transition(.opacity)
+            }
+            // The backup of the cover backdrop as it was before the artwork layer: the square
+            // cover under the gradient. Kept behind a Dev Settings switch.
+            if app.playerBackdropCover && !app.playerFullscreenArt && DevOptions.shared.classicCoverBackdrop,
+               let art = player.current?.artwork {
                 GeometryReader { geo in
                     Image(uiImage: art)
                         .resizable()
