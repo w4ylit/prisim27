@@ -114,9 +114,11 @@ struct RemoteTrackRow: View {
     let artworkURL: URL?
     var isBusy = false
     var note: String?
+    var isExplicit = false
 
     init(track: RemoteTrack, isBusy: Bool = false, note: String? = nil) {
         title = track.title
+        isExplicit = track.isExplicit
         subtitle = [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
         duration = track.duration
         artworkURL = track.artworkURL
@@ -128,10 +130,25 @@ struct RemoteTrackRow: View {
         HStack(spacing: 12) {
             RemoteArtwork(url: artworkURL, size: 44)
             VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(Theme.title(15))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    // Before the name, as the listener's cue. The "E" matches the candidate chooser.
+                    if isExplicit {
+                        Text("E")
+                            .font(.system(size: 9, weight: .heavy))
+                            .foregroundColor(.black.opacity(0.8))
+                            .padding(.horizontal, 3)
+                            .padding(.vertical, 1)
+                            .background(
+                                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                    .fill(Color.white.opacity(0.75))
+                            )
+                            .accessibilityLabel("Explicit")
+                    }
+                    Text(title)
+                        .font(Theme.title(15))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                }
                 Text(note ?? subtitle)
                     .font(Theme.body(12))
                     .foregroundColor(note == nil ? Theme.textSecondary : Theme.accent)

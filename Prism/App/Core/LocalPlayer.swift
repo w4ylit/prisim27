@@ -782,6 +782,12 @@ final class LocalPlayer: ObservableObject {
     }
 
     private func segmentFinished(segmentIndex: Int) {
+        // A finish that arrives while a load is resolving, or while the current entry is still a
+        // pending placeholder, belongs to audio that was just stopped. It must not move the queue
+        // on, or the next entry (or the one before it) starts in place of the song that failed.
+        if isPreparing { return }
+        if let current, Self.isPending(current) { return }
+
         switch repeatMode {
         case .one:
             loadCurrent(from: 0, autoplay: true)

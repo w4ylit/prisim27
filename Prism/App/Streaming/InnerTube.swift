@@ -12,6 +12,9 @@ struct RemoteTrack: Identifiable, Hashable {
     /// album from the link is what finds the right record: a search by name can return another
     /// release by the same artist, which is how a single opened a different single.
     var albumID: String? = nil
+    /// YouTube Music marks explicit songs with a badge on the row. The listener sees it; the
+    /// matcher never reads it.
+    var isExplicit: Bool = false
 }
 
 /// What a catalogue search row is. Songs play; the rest open a page. Before this existed
@@ -420,8 +423,23 @@ enum InnerTube {
             album: album,
             duration: duration,
             artworkURL: largestThumbnail(in: render),
-            albumID: albumBrowseID(in: render)
+            albumID: albumBrowseID(in: render),
+            isExplicit: hasExplicitBadge(render)
         )
+    }
+
+    /// The explicit badge on a row: an inline badge whose icon is YouTube Music's explicit mark.
+    private static func hasExplicitBadge(_ render: [String: Any]) -> Bool {
+        guard let badges = render["badges"] as? [Any] else { return false }
+        for badge in badges {
+            guard let dict = badge as? [String: Any],
+                  let inner = dict["musicInlineBadgeRenderer"] as? [String: Any],
+                  let icon = inner["icon"] as? [String: Any],
+                  (icon["iconType"] as? String) == "MUSIC_EXPLICIT_BADGE"
+            else { continue }
+            return true
+        }
+        return false
     }
 
     /// The album a song row links to: the browse ID on the link in its details line. Only a

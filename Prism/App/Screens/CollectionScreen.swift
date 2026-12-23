@@ -156,6 +156,10 @@ struct CollectionScreen: View {
             if artists.count > 1 {
                 // More than one artist: a pill that opens in place, listing them with their photos.
                 creditsPill(artists)
+                    .task(id: artists.joined(separator: "|")) {
+                        // Their photos are fetched as the album opens, not when the pill is tapped.
+                        CreditedArtistPhotos.shared.prefetch(artists)
+                    }
                 if !tail.isEmpty {
                     Text(tail)
                         .font(.system(size: 12, weight: .medium))
