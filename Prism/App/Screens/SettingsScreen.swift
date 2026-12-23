@@ -13,6 +13,9 @@ struct SettingsScreen: View {
     @EnvironmentObject private var downloads: DownloadStore
     @State private var showSignIn = false
     @State private var showDeviceSignIn = false
+    @State private var showLogShare = false
+    @State private var logFile: URL?
+    @State private var logError: String?
     @ObservedObject private var dev = DevOptions.shared
     @ObservedObject private var session = YouTubeSession.shared
 
@@ -221,6 +224,28 @@ struct SettingsScreen: View {
                             Text(line)
                                 .foregroundColor(Theme.textTertiary)
                                 .lineLimit(1)
+                        }
+                        Button {
+                            do {
+                                logFile = try Trace.exportFile(count: 20)
+                                logError = nil
+                                showLogShare = true
+                            } catch {
+                                logError = "Could not write the log file: \(error.localizedDescription)"
+                            }
+                        } label: {
+                            Text("Export last 20 logs (.txt)")
+                                .foregroundColor(Theme.accent)
+                                .padding(.top, 6)
+                        }
+                        .buttonStyle(.plain)
+                        if let logError {
+                            Text(logError).foregroundColor(Theme.accent)
+                        }
+                    }
+                    .sheet(isPresented: $showLogShare) {
+                        if let logFile {
+                            ShareSheet(items: [logFile])
                         }
                     }
                     .font(Theme.mono(10))

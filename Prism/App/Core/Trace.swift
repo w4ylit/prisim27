@@ -30,6 +30,38 @@ enum Trace {
         return events.reversed().map { "\(formatter.string(from: $0.0))  \($0.1)" }
     }
 
+    // MARK: - Export
+
+    /// The last `count` breadcrumbs, oldest first, as the text of a log file: the build, when it
+    /// was exported, any stall on record, then one line per event.
+    static func exportText(count: Int = 20) -> String {
+        lock.lock()
+        let last = Array(events.suffix(count))
+        lock.unlock()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        var lines = [
+            "Prism build \(BuildInfo.push)",
+            "Exported \(formatter.string(from: Date()))",
+            "Last \(last.count) log lines",
+            "",
+        ]
+        if let stall = lastStall {
+            lines.append("Main thread stalled \(stall)")
+            lines.append("")
+        }
+        lines += last.map { "\(formatter.string(from: $0.0))  \($0.1)" }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Writes `exportText` to a .txt file in the temporary folder, ready to share.
+    static func exportFile(count: Int = 20) throws -> URL {
+        let name = "Prism-logs-\(Int(Date().timeIntervalSince1970)).txt"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try exportText(count: count).write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
     // MARK: - Stall watchdog
 
     private static let queue = DispatchQueue(label: "prism.stall", qos: .utility)
