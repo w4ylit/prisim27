@@ -111,6 +111,21 @@ enum YouTubeAudio {
         ),
     ]
 
+    /// The clients in the order the workbench asks for, so a different one can be tried without a
+    /// new build. "default" is the list above.
+    private static var ordering: [Client] {
+        let names: [String]
+        switch DevOptions.shared.audioClientOrder {
+        case "phone":
+            names = ["IOS", "ANDROID_VR", "ANDROID", "WEB_REMIX", "MWEB", "TVHTML5_SIMPLY_EMBEDDED_PLAYER"]
+        case "web":
+            names = ["WEB_REMIX", "MWEB", "TVHTML5_SIMPLY_EMBEDDED_PLAYER", "IOS", "ANDROID_VR", "ANDROID"]
+        default:
+            return clients
+        }
+        return names.compactMap { name in clients.first { $0.name == name } }
+    }
+
     /// The audio for a video.
     ///
     /// `after:` is the retry: when a resolved address is refused partway through — which is
@@ -122,11 +137,12 @@ enum YouTubeAudio {
         guard !videoID.isEmpty else { throw YouTubeAudioError.unplayable("no video id") }
         var lastReason = "no client answered"
 
+        let source = ordering
         let ordered: [Client]
-        if let clientName, let index = clients.firstIndex(where: { $0.name == clientName }) {
-            ordered = Array(clients[(index + 1)...]) + Array(clients[...index])
+        if let clientName, let index = source.firstIndex(where: { $0.name == clientName }) {
+            ordered = Array(source[(index + 1)...]) + Array(source[...index])
         } else {
-            ordered = clients
+            ordered = source
         }
 
         for client in ordered {

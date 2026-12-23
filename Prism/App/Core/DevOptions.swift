@@ -63,6 +63,9 @@ final class DevOptions: ObservableObject {
     @Published var lyricsPaintDelay: Double { didSet { save() } }
     /// The backup of the cover backdrop from before the artwork layer: the square cover under the gradient.
     @Published var classicCoverBackdrop: Bool { didSet { save() } }
+    /// Which YouTube player clients are asked first for audio: "default", "phone" or "web".
+    /// A workbench knob, for finding the one that still answers.
+    @Published var audioClientOrder: String { didSet { save() } }
     /// How far the lyrics dissolve at the top and bottom of the list, in points.
     @Published var lyricsEdgeFade: Double { didSet { save() } }
     /// Apple style: the delay between one line and the next, away from the current line, in ms.
@@ -109,6 +112,7 @@ final class DevOptions: ObservableObject {
         static let fullscreenFade = "prism.dev.fullscreenFade.v2"
         static let lyricsPaintDelay = "prism.dev.lyricsPaintDelay.v1"
         static let classicCover = "prism.dev.classicCover.v1"
+        static let audioClientOrder = "prism.dev.audioClientOrder.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
         static let volumePill = "prism.dev.volumePill.v1"
         static let waveDelay = "prism.dev.lyricsWaveDelay.v1"
@@ -146,6 +150,7 @@ final class DevOptions: ObservableObject {
         fullscreenFade = d.object(forKey: Keys.fullscreenFade) as? Double ?? 0.45
         lyricsPaintDelay = d.object(forKey: Keys.lyricsPaintDelay) as? Double ?? 0
         classicCoverBackdrop = d.object(forKey: Keys.classicCover) as? Bool ?? false
+        audioClientOrder = d.object(forKey: Keys.audioClientOrder) as? String ?? "default"
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
         volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
         lyricsWaveDelay = d.object(forKey: Keys.waveDelay) as? Double ?? 60
@@ -175,6 +180,7 @@ final class DevOptions: ObservableObject {
         defaults.set(fullscreenFade, forKey: Keys.fullscreenFade)
         defaults.set(lyricsPaintDelay, forKey: Keys.lyricsPaintDelay)
         defaults.set(classicCoverBackdrop, forKey: Keys.classicCover)
+        defaults.set(audioClientOrder, forKey: Keys.audioClientOrder)
         defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
         defaults.set(volumePill, forKey: Keys.volumePill)
         defaults.set(lyricsWaveDelay, forKey: Keys.waveDelay)
@@ -260,6 +266,18 @@ struct DevSection: View {
             row("Full screen fade end", value: dev.fullscreenFade, range: 0.3...1.0, suffix: "") { dev.fullscreenFade = $0 }
             row("Lyrics paint: extra hold after the jump lands", value: dev.lyricsPaintDelay, range: 0...1000, suffix: "ms") { dev.lyricsPaintDelay = $0 }
             Toggle("Classic cover backdrop (backup)", isOn: $dev.classicCoverBackdrop)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("YouTube audio client order")
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textPrimary)
+                Picker("YouTube audio client order", selection: $dev.audioClientOrder) {
+                    Text("Default").tag("default")
+                    Text("Phone first").tag("phone")
+                    Text("Web first").tag("web")
+                }
+                .pickerStyle(SegmentedPickerStyle())
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Player ink")
