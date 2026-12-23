@@ -334,6 +334,21 @@ struct SettingsScreen: View {
 
                         Divider().background(Theme.edge)
 
+                        Toggle(isOn: $app.playerFullscreenArt) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Full screen artwork")
+                                    .font(Theme.body(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text("The cover stretched behind the whole player, blurred toward the bottom, with the sharp cover on top.")
+                                    .font(Theme.micro(9))
+                                    .foregroundColor(Theme.textTertiary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                        Divider().background(Theme.edge)
+
                         Toggle(isOn: $app.playerBackdropBlur) {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text("Blurred artwork backdrop")

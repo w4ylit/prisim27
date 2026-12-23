@@ -152,7 +152,7 @@ private struct PlayerBody: View {
                             // With the cover backdrop on, the zoomed artwork behind the player
                             // is the cover: the square one is not drawn, and the space it had
                             // is given to the page.
-                            if app.playerBackdropCover {
+                            if app.playerBackdropCover || app.playerFullscreenArt {
                                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
                             } else {
                                 cover(track, side: coverSide)
@@ -274,7 +274,7 @@ private struct PlayerBody: View {
     }
 
     private var background: some View {
-        let blurred = app.playerBackdropBlur
+        let blurred = app.playerBackdropBlur && !app.playerFullscreenArt
             ? BlurredArt.image(
                 for: player.current?.artworkData,
                 key: player.current?.id ?? "",
@@ -292,6 +292,18 @@ private struct PlayerBody: View {
                     .aspectRatio(contentMode: .fill)
                     .opacity(0.62)
                     .modifier(SlowDrift(active: app.playerBackdropMotion))
+            }
+            // Full screen: the cover stretched behind everything, blurred in bands. The sharp cover
+            // is drawn on top by the cover code below.
+            if app.playerFullscreenArt, let art = player.current?.artwork {
+                StretchedArtBackdrop(
+                    base: art,
+                    blurs: BlurredArt.fullscreenBlurs(
+                        for: player.current?.artworkData,
+                        key: player.current?.id ?? ""
+                    )
+                )
+                .transition(.opacity)
             }
             // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
             // fades out over its lower part, so it turns into the blurred backdrop above the
@@ -311,7 +323,7 @@ private struct PlayerBody: View {
             // The zoomed cover sits above the wash and the veil, so it is the picture the
             // reader sees at the top, not a dim copy of it. Its lower part fades to clear,
             // and what is under that is the wash, so the controls read on the dark room.
-            if app.playerBackdropCover, let art = player.current?.artwork {
+            if app.playerBackdropCover || app.playerFullscreenArt, let art = player.current?.artwork {
                 GeometryReader { geo in
                     Image(uiImage: art)
                         .resizable()

@@ -10,11 +10,15 @@ final class AppState: ObservableObject {
     /// environment lookup.
     /// The blurred cover behind the player. Off means a solid backdrop, which is
     /// opaque and cheaper — nobody needs to see Home through the player.
-    /// On by default now that the palette work makes the blur worth looking at: the
-    /// owner's call, and the reason the key moved to v3 rather than silently changing
-    /// what an existing install already saved.
-    @Published var playerBackdropBlur: Bool = true {
+    /// Off by default: the owner's call. The key moved to v6 so that an install which saved the
+    /// old default still gets this one.
+    @Published var playerBackdropBlur: Bool = false {
         didSet { defaults.set(playerBackdropBlur, forKey: Keys.backdropBlur) }
+    }
+    /// The cover stretched behind the whole player, blurred in bands toward the bottom and the top,
+    /// with the sharp cover on top. A third option beside the two above; off by default.
+    @Published var playerFullscreenArt: Bool = false {
+        didSet { defaults.set(playerFullscreenArt, forKey: Keys.fullscreenArt) }
     }
     /// The cover, large and sharp across the top of the player, fading into the blurred backdrop
     /// above the controls. A setting beside the blur, not a replacement for it: off gives back
@@ -96,7 +100,8 @@ final class AppState: ObservableObject {
         static let pinned = "prism.pinnedAlbumKey"
         static let glass = "prism.glassEnabled"
         static let coverAccent = "prism.coverAccentEnabled"
-        static let backdropBlur = "prism.playerBackdropBlur.v5"
+        static let backdropBlur = "prism.playerBackdropBlur.v6"
+        static let fullscreenArt = "prism.playerFullscreenArt.v1"
         static let backdropMotion = "prism.playerBackdropMotion.v2"
         static let backdropCover = "prism.playerBackdropCover.v1"
         static let accentName = "prism.accentName"
@@ -111,6 +116,9 @@ final class AppState: ObservableObject {
         pinnedAlbumKey = defaults.string(forKey: Keys.pinned)
         if defaults.object(forKey: Keys.backdropBlur) != nil {
             playerBackdropBlur = defaults.bool(forKey: Keys.backdropBlur)
+        }
+        if defaults.object(forKey: Keys.fullscreenArt) != nil {
+            playerFullscreenArt = defaults.bool(forKey: Keys.fullscreenArt)
         }
         if defaults.object(forKey: Keys.backdropMotion) != nil {
             playerBackdropMotion = defaults.bool(forKey: Keys.backdropMotion)

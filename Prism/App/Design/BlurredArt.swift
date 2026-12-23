@@ -45,6 +45,28 @@ private extension UIImage {
     }
 }
 
+extension BlurredArt {
+    /// The Full screen backdrop's blur, rendered once per track: the cover at 220 points, blurred
+    /// four ways. Order: bottom soft, bottom softer, bottom softest, then the top band under the
+    /// status bar. Empty when there is no artwork.
+    static func fullscreenBlurs(for artwork: Data?, key: String) -> [UIImage] {
+        guard let artwork, let source = UIImage(data: artwork) else { return [] }
+        let cacheKey = "fullscreen-\(key)" as NSString
+        if let cached = fullscreenCache.object(forKey: cacheKey) as? [UIImage] { return cached }
+
+        let side: CGFloat = 220
+        let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            source.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        let images = [6, 18, 36, 16].compactMap { square.blurred(radius: CGFloat($0)) }
+        guard images.count == 4 else { return [] }
+        fullscreenCache.setObject(images as NSArray, forKey: cacheKey)
+        return images
+    }
+
+    private static let fullscreenCache = NSCache<NSString, NSArray>()
+}
+
 /// A very slow drift of the backdrop, so the player breathes instead of sitting
 /// still. Off by default: it animates a full-screen image forever, which is a
 /// different trade from a static blur and belongs behind a switch.
