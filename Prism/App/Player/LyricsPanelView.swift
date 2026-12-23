@@ -221,10 +221,22 @@ struct LyricsPanelView: View {
 
     /// The Apple Music look: the sung part filled, ad-libs indented, distant lines softened. One
     /// size and one weight for every line; only the light and the position change.
+    /// Metrolist's size by distance from the sung line: the lines around it are nearly full size,
+    /// and the ones far away shrink.
+    static func metroScale(_ distance: Int) -> CGFloat {
+        switch distance {
+        case 0, 1: return 0.97
+        case 2, 3: return 0.93
+        case 4: return 0.90
+        default: return 0.85
+        }
+    }
+
     private func appleRow(line: LyricLine, index: Int) -> some View {
         let active = index == (painted ?? liveFocus)
         let distance = abs(index - (liveFocus ?? 0))
-        let opacity: Double = active ? 1 : (distance == 1 ? 0.55 : (distance == 2 ? 0.38 : 0.24))
+        // Metrolist: unlit lines sit at 35% and the sung line is full. Distance only changes the size.
+        let opacity: Double = active ? 1 : 0.35
         let adLib = Self.isAdLib(line.text)
 
         return Group {
@@ -242,7 +254,7 @@ struct LyricsPanelView: View {
                 weight: (active && dev.boldCurrent) ? .bold : .semibold
             ))
             .opacity(adLib ? opacity * 0.8 : opacity)
-            .scaleEffect(active ? 1 : 0.972, anchor: .leading)
+            .scaleEffect(active ? 1 : Self.metroScale(distance), anchor: .leading)
             // This line's own spring, delayed by its distance from the focus: the wave.
             .animation(waveAnimation(distance), value: distance * 2 + (active ? 1 : 0))
             .lineSpacing(2)
