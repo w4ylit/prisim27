@@ -3,9 +3,9 @@ import SwiftUI
 /// A line that is cut to fit and only moves when it is asked to.
 ///
 /// The owner's rule for a title that does not fit:
-/// - it stays still, cut with "…" — but never in a hard cut: its end runs into a soft blur a
-///   little short of whatever sits beside it (the like button, the artist's controls), so the
-///   text seems to dissolve rather than stop;
+/// - it stays still, cut with "…" — but never in a hard cut: its end fades out a little short
+///   of whatever sits beside it (the like button, the artist's controls), so the text seems to
+///   dissolve rather than stop. A fade only: a blur there drew white blocks, as the lyrics did;
 /// - it runs once, through to its end and back to the start, every `interval` seconds
 ///   (20 by default);
 /// - pressing the line runs it once straight away.
@@ -52,14 +52,11 @@ struct Marquee<Content: View>: View {
 
             ZStack(alignment: .leading) {
                 if overflow {
-                    // The sharp part stops short of the trailing edge; the blurred part only
-                    // exists there. Together they make the line dissolve where it is cut.
+                    // The line fades out over its last few points. No blurred copy: a blur layer
+                    // drew white blocks around the text.
                     let masks = Marquee.fadeMasks(available: available, fade: fadeWidth)
                     stage(available: available, overflow: true)
                         .mask(masks.head)
-                    stage(available: available, overflow: true)
-                        .blur(radius: 3)
-                        .mask(masks.tail)
                 } else {
                     stage(available: available, overflow: false)
                 }

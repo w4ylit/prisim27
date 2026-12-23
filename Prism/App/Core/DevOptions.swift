@@ -104,9 +104,9 @@ final class DevOptions: ObservableObject {
         static let pillTint = "prism.dev.pillTint.v2"
         static let pillStrength = "prism.dev.pillStrength.v2"
         static let lyricsArtBlur = "prism.dev.lyricsArtBlur.v1"
-        static let fullscreenBlur = "prism.dev.fullscreenBlur.v1"
+        static let fullscreenBlur = "prism.dev.fullscreenBlur.v2"
         static let fullscreenZoom = "prism.dev.fullscreenZoom.v1"
-        static let fullscreenFade = "prism.dev.fullscreenFade.v1"
+        static let fullscreenFade = "prism.dev.fullscreenFade.v2"
         static let lyricsPaintDelay = "prism.dev.lyricsPaintDelay.v1"
         static let classicCover = "prism.dev.classicCover.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
@@ -141,9 +141,9 @@ final class DevOptions: ObservableObject {
         pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.16
         pillStrength = d.object(forKey: Keys.pillStrength) as? Double ?? 0.0
         lyricsArtBlur = d.object(forKey: Keys.lyricsArtBlur) as? Double ?? 6
-        fullscreenBlur = d.object(forKey: Keys.fullscreenBlur) as? Double ?? 1
+        fullscreenBlur = d.object(forKey: Keys.fullscreenBlur) as? Double ?? 0.45
         fullscreenZoom = d.object(forKey: Keys.fullscreenZoom) as? Double ?? 1
-        fullscreenFade = d.object(forKey: Keys.fullscreenFade) as? Double ?? 0.65
+        fullscreenFade = d.object(forKey: Keys.fullscreenFade) as? Double ?? 0.45
         lyricsPaintDelay = d.object(forKey: Keys.lyricsPaintDelay) as? Double ?? 0
         classicCoverBackdrop = d.object(forKey: Keys.classicCover) as? Bool ?? false
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
