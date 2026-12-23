@@ -483,35 +483,29 @@ private struct PlayerBody: View {
     }
 
     private func openAlbum(_ track: Track) {
-        // A streamed song knows its album's page. Going there is exact; a name search is only for
-        // a song that came without a link.
-        if let albumID = track.albumID {
-            app.openFromPlayer(PageRequest(
-                title: track.album,
-                browseID: albumID,
-                artworkData: track.artworkData
-            ))
-            return
-        }
-        // No link on the row: ask YouTube Music for this song's album. The name is the fallback.
-        if let videoID = track.videoID {
-            Task {
-                let found = await InnerTube.albumID(forVideo: videoID)
-                await MainActor.run {
-                    if let found {
+        // A link from the song's own data is used only when the page it opens is titled as the
+        // album is. Otherwise the song's own link is asked again for this one song, then the name
+        // is searched. The name search has the same title check.
+        Task {
+            var candidates: [String] = []
+            if let linked = track.albumID { candidates.append(linked) }
+            if let videoID = track.videoID, let asked = await InnerTube.albumID(forVideo: videoID) {
+                candidates.append(asked)
+            }
+            for candidate in candidates {
+                if let verified = await PageLookup.verifiedAlbum(candidate, album: track.album) {
+                    await MainActor.run {
                         app.openFromPlayer(PageRequest(
                             title: track.album,
-                            browseID: found,
+                            browseID: verified,
                             artworkData: track.artworkData
                         ))
-                    } else {
-                        openAlbumByName(track)
                     }
+                    return
                 }
             }
-            return
+            await MainActor.run { openAlbumByName(track) }
         }
-        openAlbumByName(track)
     }
 
     private func openAlbumByName(_ track: Track) {

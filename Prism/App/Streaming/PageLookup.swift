@@ -61,6 +61,18 @@ enum PageLookup {
         return id
     }
 
+    /// A link to an album page is used only when that page is titled as the album is. A link can
+    /// come from the wrong record (a single's row can point at another album), so the page's own
+    /// title is checked before it is trusted. Returns nil when it does not match.
+    static func verifiedAlbum(_ browseID: String, album: String) async -> String? {
+        guard browseID.hasPrefix("MPRE") else { return nil }
+        guard let page = try? await YTMusicHome.collection(browseID: browseID),
+              let header = page.header,
+              sameTitle(header.title, album)
+        else { return nil }
+        return browseID
+    }
+
     /// Two titles name the same record: equal once case, accents and punctuation are set aside, or
     /// one contains the other ("Bottega" and "Bottega (Radio Edit)"). Nothing looser.
     static func sameTitle(_ found: String, _ asked: String) -> Bool {

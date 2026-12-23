@@ -74,6 +74,19 @@ struct DiscographyScreen: View {
                     ForEach(DiscographyKind.allCases) { option in
                         tab(option)
                     }
+                    Spacer(minLength: 0)
+                    // Moves to the other tab: Albums to Singles & EPs, and back.
+                    Button {
+                        kind = kind == .albums ? .singles : .albums
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(Color.white.opacity(0.14)))
+                    }
+                    .buttonStyle(PressShrinkStyle())
+                    .accessibilityLabel("Next")
                 }
                 .padding(.horizontal, Theme.gutter)
 
