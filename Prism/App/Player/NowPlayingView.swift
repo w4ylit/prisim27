@@ -589,6 +589,7 @@ private struct PlayerBody: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
+            .background(volumePillFill)
             .frame(maxWidth: .infinity)
 
             Button {
@@ -683,6 +684,19 @@ private struct PlayerBody: View {
 
     /// Chips that read on either panel: a hush of white on a dark one, of black on a
     /// pastel one. Hard-coded white was invisible the moment the ink inverted.
+    /// The translucent capsule behind the volume bar. Drawn only when the workbench's
+    /// \"Volume pill\" switch is on; off, the bar sits on the backdrop.
+    @ViewBuilder
+    private var volumePillFill: some View {
+        if dev.volumePill {
+            Capsule()
+                .fill(chipFill)
+                .overlay(Capsule().stroke(chipStroke, lineWidth: 1))
+        } else {
+            Color.clear
+        }
+    }
+
     private var chipFill: Color {
         let strength = DevOptions.shared.pillTint
         return ink.isLight ? Color.black.opacity(strength) : Color.white.opacity(strength)

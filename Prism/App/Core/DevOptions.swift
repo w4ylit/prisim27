@@ -52,6 +52,10 @@ final class DevOptions: ObservableObject {
     /// How far the lyrics dissolve at the top and bottom of the list, in points.
     @Published var lyricsEdgeFade: Double { didSet { save() } }
 
+    /// The translucent capsule behind the volume bar in the player. Off: the bar sits on the
+    /// backdrop with no capsule. On: the capsule is drawn again, for comparing the two.
+    @Published var volumePill: Bool { didSet { save() } }
+
     /// Draw the frame counter over everything.
     @Published var showFPS: Bool { didSet { save() } }
 
@@ -78,6 +82,7 @@ final class DevOptions: ObservableObject {
         static let paletteSource = "prism.dev.paletteSource.v2"
         static let pillTint = "prism.dev.pillTint.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
+        static let volumePill = "prism.dev.volumePill.v1"
     }
 
     private init() {
@@ -104,6 +109,7 @@ final class DevOptions: ObservableObject {
             ?? PaletteSource.dominant.rawValue
         pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.08
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
+        volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
     }
 
     private func save() {
@@ -122,6 +128,7 @@ final class DevOptions: ObservableObject {
         defaults.set(paletteSource, forKey: Keys.paletteSource)
         defaults.set(pillTint, forKey: Keys.pillTint)
         defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
+        defaults.set(volumePill, forKey: Keys.volumePill)
     }
 
     func reset() {
@@ -207,6 +214,11 @@ struct DevSection: View {
                     .foregroundColor(Theme.accent)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            Toggle("Volume pill", isOn: $dev.volumePill)
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textPrimary)
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
 
             Toggle("Frame counter", isOn: $dev.showFPS)
                 .font(Theme.body(13))

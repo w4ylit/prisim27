@@ -75,7 +75,6 @@ final class StreamCache: ObservableObject {
     }
 
     func prefetchArtwork(for remote: RemoteTrack) {
-        guard let url = remote.artworkURL else { return }
         let key = StreamCache.placeholderArtworkKey(for: remote.id)
         if ArtworkCache.shared.object(forKey: key as NSString) != nil { return }
         guard !artworkInFlight.contains(key) else { return }
@@ -83,7 +82,8 @@ final class StreamCache: ObservableObject {
 
         Task {
             defer { artworkInFlight.remove(key) }
-            guard let data = await ArtworkSquare.fetch(url),
+            guard let url = await ArtworkSource.current.coverURL(for: remote),
+                  let data = await ArtworkSquare.fetch(url),
                   let image = UIImage(data: data)
             else { return }
             ArtworkCache.shared.setObject(image, forKey: key as NSString)
@@ -92,6 +92,14 @@ final class StreamCache: ObservableObject {
     }
 
     private var artworkInFlight: Set<String> = []
+
+    /// Called when the artwork source changes: covers already downloaded came from the other
+    /// source, so they are dropped and fetched again the next time they are shown.
+    func artworkSourceChanged() {
+        artworkMemory.removeAll()
+        ArtworkCache.shared.removeAllObjects()
+        artworkRevision += 1
+    }
 
     /// `choosing` is true for the one resolution a person started — the row they pressed. Only
     /// there is a popup allowed: a prefetch or a queue fill happening in the background must
@@ -128,7 +136,8 @@ final class StreamCache: ObservableObject {
                 try await fetchAudio(remote: remote, to: url)
             }
 
-            let artwork = await artworkData(url: remote.artworkURL, key: remote.id)
+            let cover = await ArtworkSource.current.coverURL(for: remote)
+            let artwork = await artworkData(url: cover, key: remote.id)
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
             lastError = nil
 

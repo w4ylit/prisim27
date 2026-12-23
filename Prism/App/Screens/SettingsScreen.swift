@@ -3,6 +3,7 @@ import SwiftUI
 /// Settings: library maintenance, the equalizer, and where the streaming
 /// foundation will hang its account + quality options.
 struct SettingsScreen: View {
+    @AppStorage(ArtworkSource.storageKey) private var artworkSource = ArtworkSource.youTube
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
@@ -251,6 +252,26 @@ struct SettingsScreen: View {
                             EmptyView()
                         }
                     }
+                    .panel(radius: Theme.corner)
+
+                    SectionLabel(text: "Artwork")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Where covers come from. JioSaavn matches each song to its own entry and uses that cover; when nothing matches, the YouTube Music picture is used.")
+                            .font(Theme.micro(9))
+                            .foregroundColor(Theme.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Picker("Artwork source", selection: $artworkSource) {
+                            ForEach(ArtworkSource.allCases) { source in
+                                Text(source.title).tag(source)
+                            }
+                        }
+                        .pickerStyle(SegmentedPickerStyle())
+                        .onChange(of: artworkSource) { _ in
+                            StreamCache.shared.artworkSourceChanged()
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
                     .panel(radius: Theme.corner)
 
                     SectionLabel(text: "Appearance")
