@@ -48,9 +48,12 @@ struct Marquee<Content: View>: View {
             let available = max(1, geo.size.width)
             let travel = contentWidth + gap
 
-            ZStack(alignment: centred ? .center : .leading) {
+            // The alignment applies to the fitting line only. Centring the whole stack
+            // also centred the scrolling copy, which pushed both ends out of view.
+            ZStack(alignment: .leading) {
                 if contentWidth <= available + 0.5 {
                     line
+                        .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
                 } else {
                     TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
                         HStack(spacing: gap) {
@@ -72,7 +75,7 @@ struct Marquee<Content: View>: View {
                     }
                 }
             }
-            .frame(width: available, height: geo.size.height, alignment: centred ? .center : .leading)
+            .frame(width: available, height: geo.size.height, alignment: .leading)
             .clipped()
             .onPreferenceChange(MarqueeWidthKey.self) { contentWidth = $0 }
         }

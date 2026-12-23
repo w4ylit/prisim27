@@ -551,7 +551,7 @@ private struct PlayerBody: View {
     /// arrangement, and the one that keeps the play key where the thumb rests.
     private func transport(compact: Bool) -> some View {
         HStack(spacing: 0) {
-            KeyButton(systemImage: "backward.fill", size: compact ? 30 : 34) { player.previous() }
+            dimKey(systemImage: "backward.fill", size: compact ? 34 : 40) { player.previous() }
                 .frame(maxWidth: .infinity)
 
             if player.isPreparing {
@@ -569,7 +569,7 @@ private struct PlayerBody: View {
                 .frame(maxWidth: .infinity)
             }
 
-            KeyButton(systemImage: "forward.fill", size: compact ? 30 : 34) { player.next() }
+            dimKey(systemImage: "forward.fill", size: compact ? 34 : 40) { player.next() }
                 .frame(maxWidth: .infinity)
 
             HStack(spacing: 8) {
@@ -735,6 +735,20 @@ private struct PlayerBody: View {
             .foregroundColor(active ? accent : ink.secondary)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
+    }
+
+    /// Skip and previous: a small dim circle with no outline, like the mode keys. The
+    /// play key is the only solid one.
+    private func dimKey(systemImage: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: size * 0.40, weight: .semibold))
+                .foregroundColor(ink.secondary)
+                .frame(width: size, height: size)
+                .background(Circle().fill(chipFill))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressShrinkStyle())
     }
 
     private func modeKey(symbol: String, active: Bool, size: CGFloat, action: @escaping () -> Void) -> some View {
