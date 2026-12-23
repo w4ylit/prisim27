@@ -53,10 +53,17 @@ struct DiscographyScreen: View {
     @State private var loading = false
     @State private var failed = false
 
-    init(artist: String, albumsTarget: BrowseTarget?, singlesTarget: BrowseTarget?, start: DiscographyKind) {
+    init(
+        artist: String,
+        albumsTarget: BrowseTarget?,
+        singlesTarget: BrowseTarget?,
+        start: DiscographyKind,
+        known: [RemoteAlbum] = []
+    ) {
         self.artist = artist
         self.albumsTarget = albumsTarget
         self.singlesTarget = singlesTarget
+        self.known = known
         _kind = State(initialValue: start)
     }
 
