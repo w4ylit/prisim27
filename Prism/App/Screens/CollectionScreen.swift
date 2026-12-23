@@ -54,6 +54,8 @@ struct CollectionScreen: View {
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
     @State private var isLoading = false
+    /// The credits sheet for an album with more than one artist.
+    @State private var showingArtists = false
     @State private var error: String?
     /// The album key's two halves: the work while it happens, and the fact once it is done.
     @State private var savingAlbum = false
@@ -151,24 +153,41 @@ struct CollectionScreen: View {
             .joined(separator: " · ")
         let artists = ArtistCredits.names(in: header?.artistName ?? "")
         return HStack(spacing: 5) {
-            ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
-                if index > 0 {
-                    Text(", ")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(.white.opacity(0.5))
-                }
-                NavigationLink(
-                    destination: LookupScreen(
-                        request: PageRequest(title: name, lookup: .artist(name))
-                    )
-                ) {
-                    Text(name)
+            if artists.count > 1 {
+                // More than one artist: the names are one tap away, as circles with their photos.
+                Button {
+                    showingArtists = true
+                } label: {
+                    Text("Multiple artists")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundColor(.white)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
                 }
                 .buttonStyle(.plain)
+                .sheet(isPresented: $showingArtists) {
+                    CreditedArtistsSheet(names: artists)
+                }
+            } else {
+                ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
+                    if index > 0 {
+                        Text(", ")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.5))
+                    }
+                    NavigationLink(
+                        destination: LookupScreen(
+                            request: PageRequest(title: name, lookup: .artist(name))
+                        )
+                    ) {
+                        Text(name)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .buttonStyle(.plain)
+                }
+
             }
 
             if !artists.isEmpty, !tail.isEmpty {
