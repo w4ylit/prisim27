@@ -54,16 +54,7 @@ struct ArtistScreen: View {
     /// "2.42M subscribers" is a sentence; "2.42M" is a number that fits in a capsule. The noun
     /// is dropped in every language this app has seen the line in.
     private var subscriberCount: String? {
-        guard var text = page?.subscribers else { return nil }
-        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let nouns = [
-            "subscribers", "subscriber", "suscriptores", "suscriptor", "abonnés", "abonnenten",
-            "iscritti", "inscritos", "inscrito", "abonnés", "prenumeranter", "abone",
-        ]
-        for noun in nouns where text.lowercased().hasSuffix(noun) {
-            text = String(text.dropLast(noun.count)).trimmingCharacters(in: .whitespaces)
-        }
-        return text.isEmpty ? nil : text
+        SubscriberCount.compact(page?.subscribers)
     }
 
     /// True while what is playing is this artist, which is what turns the play key into the
@@ -198,9 +189,11 @@ struct ArtistScreen: View {
             // The same two sizes the album page uses — 46 for a secondary key, 58 for play —
             // and one row height for all three controls. The capsule and the circles used to be
             // three different heights, which is what read as three different rows.
+            // Shuffle is the same 58 as play, so the two read as a pair. It keeps its own
+            // translucent style: only the size changed.
             RoundIconButton(
                 systemImage: "shuffle",
-                size: 46,
+                size: 58,
                 accessibility: "Mix"
             ) { mix() }
             BigPlayKey(isPlaying: playingThisArtist, tint: keyTint) { play(from: 0) }
@@ -221,25 +214,24 @@ struct ArtistScreen: View {
                         .frame(width: 10, height: 10)
                 } else {
                     Image(systemName: subscribed ? "checkmark" : "plus")
-                        .font(.system(size: 9.5, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                 }
                 // A control, not a heading: 11.5 points, and the count smaller still. The count
                 // loses its noun — "2.42M subscribers" was wider than the two circles it shares
                 // the row with, which is what made the capsule look wrong however small the
                 // type got.
                 Text(subscribed ? "Subscribed" : "Subscribe")
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                 if let count = subscriberCount {
                     Text(count)
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .opacity(0.65)
                         .lineLimit(1)
                 }
             }
             .foregroundColor(subscribed ? Theme.textPrimary : Theme.background)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6.5)
-            .frame(height: 32)
+            .padding(.horizontal, 15)
+            .frame(height: 40)
             .background(
                 Capsule()
                     .fill(subscribed ? Color.white.opacity(0.12) : Color.white)
@@ -363,23 +355,22 @@ struct ArtistScreen: View {
                 .accessibilityLabel("See all")
             }
 
-            // A page per column: one swipe moves exactly one column and stops there, as the
-            // reference does. A free scroll drifts between columns and leaves the reader
-            // between two sets of songs. Paging is the iOS 15 way, so it works on the floor.
-            TabView {
-                ForEach(columns.indices, id: \.self) { column in
+            // One swipe moves exactly one column and stops there, and the next column's edge shows
+            // at the right: half a sleeve, as the reference draws it.
+            GeometryReader { geo in
+                SnapColumnRail(
+                    width: geo.size.width,
+                    height: CGFloat(4 * 56 + 3 * 12),
+                    columnCount: columns.count,
+                    peek: 28
+                ) { column in
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(columns[column], id: \.self) { position in
                             row(position)
                         }
-                        Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.trailing, 8)
-                    .tag(column)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
             .frame(height: CGFloat(4 * 56 + 3 * 12))
         }
     }

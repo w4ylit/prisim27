@@ -234,29 +234,28 @@ struct HomeScreen: View {
         }
     }
 
-    /// Up to twenty tracks as five columns of four rows, in a horizontal rail. The next column
-    /// shows at the edge, which is what tells you there is more to the right.
-    ///
-    /// The rail is not a snapping pager: iOS 15 has no scroll-target behaviour, and a
-    /// hand-built drag that snaps would fight the vertical scroll it sits inside. A column that
-    /// stops halfway is the trade for that.
+    /// Up to twenty tracks as five columns of four rows, in a rail that moves one column at a
+    /// time. The next column's edge shows at the right, as YouTube Music's rails do.
     private func fourRowPager(title: String, tracks: [Track]) -> some View {
-        let columnWidth = (UIScreen.main.bounds.width - 2 * Theme.gutter) * 0.86
+        let rows = columns(of: tracks)
         return VStack(alignment: .leading, spacing: 8) {
             SectionLabel(text: title)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) {
-                    ForEach(Array(columns(of: tracks).enumerated()), id: \.offset) { _, column in
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(column) { track in
-                                pickRow(track, queue: tracks)
-                            }
+            GeometryReader { geo in
+                SnapColumnRail(
+                    width: geo.size.width,
+                    height: CGFloat(4 * 40 + 3 * 10),
+                    columnCount: rows.count,
+                    spacing: 14,
+                    peek: 20
+                ) { index in
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(rows[index]) { track in
+                            pickRow(track, queue: tracks)
                         }
-                        .frame(width: columnWidth, alignment: .leading)
                     }
                 }
-                .padding(.vertical, 2)
             }
+            .frame(height: CGFloat(4 * 40 + 3 * 10))
         }
     }
 

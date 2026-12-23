@@ -74,10 +74,10 @@ struct RemoteArtist: Hashable {
         )
     }
 
-    /// The line under the name: listeners if there are any, then the subscriber count.
+    /// The line under the name: the monthly listeners only. The subscriber count lives on the
+    /// subscribe key, so it never takes this line.
     var subtitle: String {
         if !listeners.isEmpty { return listeners }
-        if !subscribers.isEmpty { return subscribers }
         return "Artist"
     }
 }
