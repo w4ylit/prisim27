@@ -171,6 +171,8 @@ enum YTArtist {
     private static func albumsSeeAll(in json: [String: Any]) -> BrowseTarget? {
         var shelves: [(title: String, node: [String: Any])] = []
         collectShelves(in: json, into: &shelves)
+        // The artist page lays its albums and singles out as carousels, not as music shelves.
+        collectCarousels(in: json, into: &shelves)
         let shelf = shelves.first { shelf in
             let title = shelf.title.lowercased()
             return title.contains("album") && !ReleaseKind.isSingleOrEP(title)
@@ -185,6 +187,8 @@ enum YTArtist {
     private static func singlesSeeAll(in json: [String: Any]) -> BrowseTarget? {
         var shelves: [(title: String, node: [String: Any])] = []
         collectShelves(in: json, into: &shelves)
+        // The artist page lays its albums and singles out as carousels, not as music shelves.
+        collectCarousels(in: json, into: &shelves)
         guard let shelf = shelves.first(where: { ReleaseKind.isSingleOrEP($0.title.lowercased()) })?.node else { return nil }
         guard let endpoint = seeAllEndpoint(in: shelf),
               let id = endpoint["browseId"] as? String else { return nil }
@@ -197,9 +201,12 @@ enum YTArtist {
 
     /// The browse endpoint behind a shelf's "See all", wherever this response keeps it.
     private static func seeAllEndpoint(in shelf: [String: Any]) -> [String: Any]? {
+        let header = shelf["header"] as? [String: Any]
         let candidates: [Any?] = [
             shelf["moreContentButton"],
-            (shelf["header"] as? [String: Any])?["musicShelfBasicHeaderRenderer"],
+            header?["musicShelfBasicHeaderRenderer"],
+            // A carousel (the artist page's albums and singles) keeps its button in its own header.
+            (header?["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any])?["moreContentButton"],
             shelf["bottomEndpoint"],
         ]
         for candidate in candidates {
