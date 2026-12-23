@@ -860,7 +860,7 @@ private struct PlayerBody: View {
                     .font(Theme.title(15))
                     .foregroundColor(ink.secondary)
                 Text(player.onlineLyricsEnabled
-                     ? "Embedded lyrics, a .lrc beside the audio, or LRCLIB when the network is up."
+                     ? "Embedded lyrics, a .lrc beside the audio, or an online source (LRCLIB, SimpMusic, Limusic) when the network is up."
                      : "Embedded lyrics and .lrc files only. Online lyrics are switched off.")
                     .font(Theme.body(12))
                     .foregroundColor(ink.tertiary)

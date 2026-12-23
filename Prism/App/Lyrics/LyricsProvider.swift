@@ -7,6 +7,8 @@ struct LyricsDocument {
         case sidecar = "LRC file"
         case embedded = "Embedded"
         case remote = "LRCLIB"
+        case simpMusic = "SimpMusic"
+        case limusic = "Limusic"
     }
 
     let lines: [LyricLine]

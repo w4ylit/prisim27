@@ -49,7 +49,8 @@ final class StreamCache: ObservableObject {
             format: "AAC",
             artworkData: nil,
             sizeBytes: 0,
-            albumID: remote.albumID
+            albumID: remote.albumID,
+            videoID: remote.id
         )
     }
 
@@ -154,7 +155,8 @@ final class StreamCache: ObservableObject {
                 format: "M4A",
                 artworkData: artwork,
                 sizeBytes: size,
-                albumID: remote.albumID
+                albumID: remote.albumID,
+            videoID: remote.id
             )
         } catch {
             lastError = "Not on JioSaavn, and YouTube Music would not serve it: \(error.localizedDescription)"

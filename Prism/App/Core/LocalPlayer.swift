@@ -799,10 +799,17 @@ final class LocalPlayer: ObservableObject {
 
     // MARK: - Lyrics
 
+    /// Fetches the lyrics of the song playing again, after the source was changed in the panel.
+    func reloadLyrics() {
+        guard let track = current else { return }
+        loadLyrics(for: track)
+    }
+
     private func loadLyrics(for track: Track) {
         lyrics = nil
         lyricsRequestID = track.id
         let wantsRemote = onlineLyricsEnabled
+        let provider = LyricsPrefs.shared.provider
         Task.detached(priority: .utility) { [weak self] in
             // Filesystem first: it is instant and it is the owner's own data.
             var document = LyricsProvider.load(for: track)
@@ -811,7 +818,9 @@ final class LocalPlayer: ObservableObject {
                     title: track.title,
                     artist: track.artist,
                     album: track.album,
-                    duration: track.duration
+                    duration: track.duration,
+                    videoID: track.videoID,
+                    provider: provider
                 )
             }
             let resolved = document

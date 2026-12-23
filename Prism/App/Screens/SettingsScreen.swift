@@ -4,6 +4,7 @@ import SwiftUI
 /// foundation will hang its account + quality options.
 struct SettingsScreen: View {
     @AppStorage(ArtworkSource.storageKey) private var artworkSource = ArtworkSource.youTube
+    @ObservedObject private var lyricsPrefs = LyricsPrefs.shared
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
@@ -93,13 +94,40 @@ struct SettingsScreen: View {
                             .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
                         }
                         Divider().background(Theme.edge)
-                        row(title: "Online lyrics", detail: "LRCLIB") {
+                        row(title: "Online lyrics", detail: "LRCLIB, SimpMusic, Limusic") {
                             Toggle("", isOn: Binding(
                                 get: { player.onlineLyricsEnabled },
                                 set: { player.onlineLyricsEnabled = $0 }
                             ))
                             .labelsHidden()
                             .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                        }
+                        Divider().background(Theme.edge)
+                        row(title: "Lyric source", detail: lyricsPrefs.provider.title) {
+                            Menu {
+                                ForEach(OnlineLyricsProvider.allCases) { choice in
+                                    Button(choice.title) {
+                                        lyricsPrefs.provider = choice
+                                        player.reloadLyrics()
+                                    }
+                                }
+                            } label: {
+                                Text("Change")
+                                    .font(Theme.detail(13))
+                                    .foregroundColor(Theme.accent)
+                            }
+                        }
+                        Divider().background(Theme.edge)
+                        row(title: "Lyric style", detail: lyricsPrefs.style.title) {
+                            Menu {
+                                ForEach(LyricsStyle.allCases) { style in
+                                    Button(style.title) { lyricsPrefs.style = style }
+                                }
+                            } label: {
+                                Text("Change")
+                                    .font(Theme.detail(13))
+                                    .foregroundColor(Theme.accent)
+                            }
                         }
                         Divider().background(Theme.edge)
                         row(title: "Repeat", detail: player.repeatMode.rawValue.capitalized) {
