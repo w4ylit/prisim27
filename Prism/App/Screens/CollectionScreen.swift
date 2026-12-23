@@ -100,7 +100,7 @@ struct CollectionScreen: View {
             RemoteArtwork(url: coverURL, size: 176, radius: 10)
                 .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
 
-            Marquee(resetID: header?.title ?? title) {
+            Marquee(resetID: header?.title ?? title, centred: true) {
                 Text(header?.title ?? title)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(.white)

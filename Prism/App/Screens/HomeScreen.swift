@@ -575,7 +575,7 @@ struct AlbumDetailScreen: View {
             ArtworkView(image: group.artwork, size: 176, radius: 10)
                 .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
 
-            Marquee(resetID: group.id) {
+            Marquee(resetID: group.id, centred: true) {
                 Text(group.title)
                     .font(.system(size: 22, weight: .bold))
                     .foregroundColor(.white)

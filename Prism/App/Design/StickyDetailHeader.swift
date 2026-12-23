@@ -218,7 +218,7 @@ struct StickyHeaderModifier: ViewModifier {
                         .frame(height: 13)
                     }
                 }
-                .padding(.horizontal, showsBack ? 60 : 56)
+                .padding(.horizontal, showsBack ? 64 : 56)
                 .frame(maxWidth: .infinity)
                 .opacity(Double(shown))
                 // A few points of rise as it settles in, which is the reference's own gesture.
