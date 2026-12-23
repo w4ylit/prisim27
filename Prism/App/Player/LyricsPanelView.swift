@@ -51,25 +51,26 @@ struct LyricsPanelView: View {
     /// Owned by the sheet: the pen sits in the sheet's title row, beside "Lyrics".
     @Binding var optionsOpen: Bool
 
-    /// Time is published by the clock, not by the player, so this view subscribes to the clock
-    /// itself. Reading `tick` without observing the object creates no dependency at all.
-    @ObservedObject private var clock = PlaybackClock.shared
     @ObservedObject private var dev = DevOptions.shared
     @ObservedObject private var prefs = LyricsPrefs.shared
     /// The record's ink, so a pastel sleeve gets dark lyrics instead of white ones.
     @Environment(\.playerInk) private var ink
     @EnvironmentObject private var player: LocalPlayer
 
-    /// The line being sung, recomputed here from elapsed time rather than trusted from a parent
-    /// that no longer re-renders on every tick.
-    private var liveFocus: Int? {
-        guard document.lines.contains(where: { $0.isTimed }) else { return focusIndex }
-        let now = player.currentTime
+    /// The line being sung. Set by `LyricFocusWatcher` when it changes, so the list redraws when
+    /// the line does and not on every clock tick.
+    @State private var focus: Int?
+    private var liveFocus: Int? { focus }
+
+    /// The line sung at `now`: the last timed line that has started, or the fallback when there are
+    /// no timings.
+    static func lineSung(in lines: [LyricLine], at now: TimeInterval, fallback: Int?) -> Int? {
+        guard lines.contains(where: { $0.isTimed }) else { return fallback }
         var index: Int?
-        for (offset, line) in document.lines.enumerated() where line.isTimed && line.time <= now {
+        for (offset, line) in lines.enumerated() where line.isTimed && line.time <= now {
             index = offset
         }
-        return index ?? focusIndex
+        return index ?? fallback
     }
 
     private var isBrowsing: Bool {
@@ -78,8 +79,8 @@ struct LyricsPanelView: View {
     }
 
     var body: some View {
-        // Time is published by the clock now, not by the player. Reading the tick here is what
-        // makes the highlighted line advance instead of sticking.
+        // The sung line comes from `LyricFocusWatcher`, which follows the clock. This view redraws
+        // only when that line changes or the list scrolls.
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
@@ -100,6 +101,7 @@ struct LyricsPanelView: View {
                 )
             }
             .coordinateSpace(name: Self.scrollSpace)
+            .background(LyricFocusWatcher(document: document, fallback: focusIndex, focus: $focus))
             .onPreferenceChange(LyricRowYKey.self) { positions in
                 // Readers are only on during a measurement, so this is quiet the rest of the time.
                 guard !positions.isEmpty else { return }
@@ -366,6 +368,25 @@ struct LyricsPanelView: View {
         } else {
             proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
         }
+    }
+}
+
+/// Follows the clock and tells the list which line is sung, only when that line changes. It is
+/// the one view that redraws every tick; the list itself does not.
+private struct LyricFocusWatcher: View {
+    let document: LyricsDocument
+    let fallback: Int?
+    @Binding var focus: Int?
+
+    @ObservedObject private var clock = PlaybackClock.shared
+    @EnvironmentObject private var player: LocalPlayer
+
+    var body: some View {
+        let sung = LyricsPanelView.lineSung(in: document.lines, at: player.currentTime, fallback: fallback)
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onAppear { focus = sung }
+            .onChange(of: sung) { focus = $0 }
     }
 }
 
