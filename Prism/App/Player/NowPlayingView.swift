@@ -493,6 +493,28 @@ private struct PlayerBody: View {
             ))
             return
         }
+        // No link on the row: ask YouTube Music for this song's album. The name is the fallback.
+        if let videoID = track.videoID {
+            Task {
+                let found = await InnerTube.albumID(forVideo: videoID)
+                await MainActor.run {
+                    if let found {
+                        app.openFromPlayer(PageRequest(
+                            title: track.album,
+                            browseID: found,
+                            artworkData: track.artworkData
+                        ))
+                    } else {
+                        openAlbumByName(track)
+                    }
+                }
+            }
+            return
+        }
+        openAlbumByName(track)
+    }
+
+    private func openAlbumByName(_ track: Track) {
         // The album belongs to the first artist on the line; a collaboration is not a query.
         let artist = ArtistCredits.primary(in: track.artistKey)
         app.openFromPlayer(PageRequest(

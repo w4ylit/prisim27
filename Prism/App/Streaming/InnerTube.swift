@@ -459,6 +459,79 @@ enum InnerTube {
             else { continue }
             return id
         }
+        // Not in the details line: a single's album can sit in another column, or only in the
+        // row's menu. The same rule as for the details, applied to the whole row.
+        return firstAlbumLink(in: render)
+    }
+
+    /// The first link to an album page anywhere in a node.
+    private static func firstAlbumLink(in node: Any) -> String? {
+        if let dict = node as? [String: Any] {
+            if let endpoint = dict["browseEndpoint"] as? [String: Any],
+               let id = endpoint["browseId"] as? String,
+               id.hasPrefix("MPRE") {
+                return id
+            }
+            for value in dict.values {
+                if let found = firstAlbumLink(in: value) { return found }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let found = firstAlbumLink(in: value) { return found }
+            }
+        }
+        return nil
+    }
+
+    /// The album a song belongs to, asked of YouTube Music for that one song. Used when the row the
+    /// song came from did not carry the album's link.
+    static func albumID(forVideo videoID: String) async -> String? {
+        guard !videoID.isEmpty else { return nil }
+        var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/next?key=\(apiKey)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        request.timeoutInterval = 15
+        for (field, value) in await YouTubeAuth.headers() {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+        let body: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": clientVersion,
+                    "hl": "en",
+                    "gl": "US",
+                ],
+            ],
+            "videoId": videoID,
+            "isAudioOnly": true,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        request.httpBody = data
+        guard let (answer, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: answer) as? [String: Any]
+        else { return nil }
+        return albumLink(forVideo: videoID, in: json)
+    }
+
+    /// The album link on this song's own entry in the answer, and on no other shelf of it.
+    private static func albumLink(forVideo videoID: String, in node: Any) -> String? {
+        if let dict = node as? [String: Any] {
+            if let panel = dict["playlistPanelVideoRenderer"] as? [String: Any],
+               (panel["videoId"] as? String) == videoID,
+               let id = firstAlbumLink(in: panel) {
+                return id
+            }
+            for value in dict.values {
+                if let found = albumLink(forVideo: videoID, in: value) { return found }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let found = albumLink(forVideo: videoID, in: value) { return found }
+            }
+        }
         return nil
     }
 
