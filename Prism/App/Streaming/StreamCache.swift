@@ -95,12 +95,38 @@ final class StreamCache: ObservableObject {
 
     private var artworkInFlight: Set<String> = []
 
+    /// Posted when the artwork source or quality changes. The player listens, and re-reads the
+    /// covers of what is playing and what is next.
+    nonisolated static let artworkSettingChanged = Notification.Name("prism.artworkSettingChanged")
+
+    /// The two settings as one string. Anything that caches a picture's derived values (palette,
+    /// luminance) keys them with this, so a changed setting is a new key, not a stale colour.
+    nonisolated static var settingsStamp: String {
+        ArtworkSource.current.rawValue + "|" + ArtworkQuality.current.rawValue
+    }
+
+    /// The cache key for a track's derived artwork values under the current settings.
+    nonisolated static func artworkKey(_ id: String) -> String {
+        id + "|" + settingsStamp
+    }
+
     /// Called when the artwork source changes: covers already downloaded came from the other
     /// source, so they are dropped and fetched again the next time they are shown.
     func artworkSourceChanged() {
         artworkMemory.removeAll()
         ArtworkCache.shared.removeAllObjects()
         artworkRevision += 1
+        NotificationCenter.default.post(name: Self.artworkSettingChanged, object: nil)
+    }
+
+    /// The cover a streamed song should show under the current settings. Falls back to the other
+    /// source when the chosen one has no picture for it. Nil for a song that has no streamed cover.
+    func currentArtwork(for track: Track) async -> Data? {
+        let youTube = track.youTubeArtwork
+        let jioSaavn = track.jioSaavnArtwork
+        let url = ArtworkSource.current == .youTube ? (youTube ?? jioSaavn) : (jioSaavn ?? youTube)
+        guard let url else { return nil }
+        return await ArtworkSquare.fetch(url)
     }
 
     /// `choosing` is true for the one resolution a person started — the row they pressed. Only
@@ -111,14 +137,14 @@ final class StreamCache: ObservableObject {
             let options = await SourceMatcher.choices(for: remote)
             if options.count > 1,
                let picked = await CandidateChooser.shared.ask(track: remote, options: options),
-               let track = await track(for: picked) {
+               let track = await track(for: picked, remoteArtwork: remote.artworkURL) {
                 return track
             }
         }
         // JioSaavn first: it is faster, gives a better bitrate, and is where most
         // of the catalogue lives.
         if let song = await SourceMatcher.bestMatch(for: remote) {
-            if let track = await track(for: song) { return track }
+            if let track = await track(for: song, remoteArtwork: remote.artworkURL) { return track }
         }
         // Not there, or there but unplayable — regional releases, new singles,
         // covers, uploads. The catalogue that named the track can serve it too.
@@ -156,7 +182,8 @@ final class StreamCache: ObservableObject {
                 artworkData: artwork,
                 sizeBytes: size,
                 albumID: remote.albumID,
-            videoID: remote.id
+                videoID: remote.id,
+                youTubeArtwork: remote.artworkURL
             )
         } catch {
             lastError = "Not on JioSaavn, and YouTube Music would not serve it: \(error.localizedDescription)"
@@ -210,7 +237,9 @@ final class StreamCache: ObservableObject {
     }
 
     /// Downloads (once) and returns a `Track` ready for the player.
-    func track(for song: SaavnSong) async -> Track? {
+    /// `remoteArtwork` is the cover YouTube Music gave the row this song was matched to, when
+    /// there is one. Both covers are kept on the track, so the player can follow the setting.
+    func track(for song: SaavnSong, remoteArtwork: URL? = nil) async -> Track? {
         guard !busyIDs.contains(song.id) else { return nil }
         busyIDs.insert(song.id)
         defer { busyIDs.remove(song.id) }
@@ -227,7 +256,10 @@ final class StreamCache: ObservableObject {
                 bitrateFor(song.id, stream.kbps)
             }
 
-            let artwork = await artworkData(for: song)
+            let cover = ArtworkSource.current == .youTube
+                ? (remoteArtwork ?? song.artworkURL)
+                : (song.artworkURL ?? remoteArtwork)
+            let artwork = await artworkData(url: cover, key: song.id)
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
 
             return Track(
@@ -241,7 +273,9 @@ final class StreamCache: ObservableObject {
                 bitrateKbps: bitrateFor(song.id, nil),
                 format: "AAC",
                 artworkData: artwork,
-                sizeBytes: size
+                sizeBytes: size,
+                youTubeArtwork: remoteArtwork,
+                jioSaavnArtwork: song.artworkURL
             )
         } catch {
             lastError = error.localizedDescription
@@ -256,10 +290,6 @@ final class StreamCache: ObservableObject {
     private func bitrateFor(_ id: String, _ kbps: Int?) -> Int {
         if let kbps { bitrates[id] = kbps }
         return bitrates[id] ?? 0
-    }
-
-    private func artworkData(for song: SaavnSong) async -> Data? {
-        await artworkData(url: song.artworkURL, key: song.id)
     }
 
     private func artworkData(url: URL?, key: String) async -> Data? {

@@ -177,6 +177,38 @@ final class LocalPlayer: ObservableObject {
             name: AVAudioSession.interruptionNotification,
             object: nil
         )
+        NotificationCenter.default.addObserver(
+            forName: StreamCache.artworkSettingChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in await self?.refreshArtwork() }
+        }
+    }
+
+    /// The artwork source or quality changed. The song playing and the next few re-read their
+    /// covers under the new setting. Without this the player kept the cover it was given when the
+    /// song loaded, while the rows had already moved on to the new picture.
+    @MainActor
+    func refreshArtwork() async {
+        guard queue.indices.contains(queueIndex) else { return }
+        let upper = min(queue.count, queueIndex + 9)
+        for index in queueIndex..<upper where queue.indices.contains(index) {
+            let track = queue[index]
+            guard !Self.isPending(track),
+                  track.youTubeArtwork != nil || track.jioSaavnArtwork != nil,
+                  let data = await StreamCache.shared.currentArtwork(for: track)
+            else { continue }
+            // The queue may have moved while the picture was fetched: only write to the entry
+            // that is still this song.
+            if queue.indices.contains(index), queue[index].id == track.id {
+                queue[index].artworkData = data
+            }
+            if current?.id == track.id {
+                current?.artworkData = data
+                palette = ArtworkPalette.colors(for: data, key: StreamCache.artworkKey(track.id))
+            }
+        }
     }
 
     deinit {
@@ -201,7 +233,7 @@ final class LocalPlayer: ObservableObject {
         isPlaying = false
         isPreparing = true
         lastError = nil
-        palette = ArtworkPalette.colors(for: track.artworkData, key: track.id)
+        palette = ArtworkPalette.colors(for: track.artworkData, key: StreamCache.artworkKey(track.id))
         Trace.mark("remote.prepare")
     }
 
@@ -506,7 +538,7 @@ final class LocalPlayer: ObservableObject {
         current = track
         duration = track.duration
         currentTime = time
-        palette = ArtworkPalette.colors(for: track.artworkData, key: track.id)
+        palette = ArtworkPalette.colors(for: track.artworkData, key: StreamCache.artworkKey(track.id))
         loadLyrics(for: track)
 
         // The node is stopped — it must be, to drop what it was scheduling —
@@ -782,7 +814,7 @@ final class LocalPlayer: ObservableObject {
             current = queue[nextIndex]
             duration = queue[nextIndex].duration
             currentTime = 0
-            palette = ArtworkPalette.colors(for: queue[nextIndex].artworkData, key: queue[nextIndex].id)
+            palette = ArtworkPalette.colors(for: queue[nextIndex].artworkData, key: StreamCache.artworkKey(queue[nextIndex].id))
             if let file = try? AVAudioFile(forReading: OpusMP4.playableURL(for: queue[nextIndex].url)) {
                 audioFile = file
             }
@@ -1022,7 +1054,7 @@ final class LocalPlayer: ObservableObject {
     /// source has to ask the picture again.
     func refreshPalette() {
         guard let track = current else { return }
-        palette = ArtworkPalette.colors(for: track.artworkData, key: track.id)
+        palette = ArtworkPalette.colors(for: track.artworkData, key: StreamCache.artworkKey(track.id))
     }
 
     static let fallbackPalette: [Color] = [

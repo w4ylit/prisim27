@@ -40,6 +40,12 @@ enum ArtworkSquare {
         // Search artwork: exactly the picture the search answered with, never a rewrite.
         if quality == .search { return [url] }
         if let sized = googleCandidates(for: url, quality: quality) { return sized }
+        // JioSaavn's own covers come at 500 pixels. Highest asks for 1000 first; a size that is
+        // not there is refused and the 500 is used, so nothing is lost by asking.
+        if quality == .highest, url.absoluteString.contains("500x500") {
+            let larger = url.absoluteString.replacingOccurrences(of: "500x500", with: "1000x1000")
+            if let bigger = URL(string: larger) { return [bigger, url] }
+        }
         let text = url.absoluteString
         let stills = ["maxresdefault", "sddefault", "hqdefault", "mqdefault", "hq720"]
         guard text.contains("ytimg.com/vi"),

@@ -21,7 +21,7 @@ struct NowPlayingView: View {
         let palette = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
         let mean = CoverTone.meanLuminance(
             for: player.current?.artworkData,
-            key: player.current?.id ?? ""
+            key: StreamCache.artworkKey(player.current?.id ?? "")
         )
         return PlayerInk.forCover(palette: palette, mean: mean, force: dev.inkForce)
     }
@@ -295,7 +295,7 @@ private struct PlayerBody: View {
         let blurred = app.playerBackdropBlur && !app.playerFullscreenArt
             ? BlurredArt.image(
                 for: player.current?.artworkData,
-                key: player.current?.id ?? "",
+                key: StreamCache.artworkKey(player.current?.id ?? ""),
                 radius: CGFloat(DevOptions.shared.backdropBlur)
             )
             : nil
@@ -318,7 +318,7 @@ private struct PlayerBody: View {
                     art: art,
                     blurs: BlurredArt.fullscreenBlurs(
                         for: player.current?.artworkData,
-                        key: player.current?.id ?? ""
+                        key: StreamCache.artworkKey(player.current?.id ?? "")
                     ),
                     pillTop: pillTop,
                     growToPill: false
@@ -338,7 +338,7 @@ private struct PlayerBody: View {
                     art: art,
                     blurs: BlurredArt.fullscreenBlurs(
                         for: player.current?.artworkData,
-                        key: player.current?.id ?? ""
+                        key: StreamCache.artworkKey(player.current?.id ?? "")
                     ),
                     pillTop: pillTop,
                     growToPill: true

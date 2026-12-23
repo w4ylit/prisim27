@@ -28,6 +28,10 @@ struct Track: Identifiable, Hashable, Codable {
     var albumID: String? = nil
     /// The YouTube video id of a streamed song. Online lyrics that are keyed by video read it.
     var videoID: String? = nil
+    /// The covers a streamed song can show, one per source. The player reads the one the
+    /// Settings source names, and reads it again when that setting changes.
+    var youTubeArtwork: URL? = nil
+    var jioSaavnArtwork: URL? = nil
 
     var id: String { url.path }
 
