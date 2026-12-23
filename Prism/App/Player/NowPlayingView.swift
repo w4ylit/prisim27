@@ -311,6 +311,32 @@ private struct PlayerBody: View {
             // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
             // fades out over its lower part, so it turns into the blurred backdrop above the
             // controls rather than stopping at a hard edge.
+            // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
+            // fades out over its lower part, so it turns into the blurred backdrop above the
+            // controls rather than stopping at a hard edge. Its own switch: off gives the blurred
+            // backdrop alone. Full screen artwork replaces it, so it is never drawn with that on.
+            if app.playerBackdropCover && !app.playerFullscreenArt, let art = player.current?.artwork {
+                GeometryReader { geo in
+                    Image(uiImage: art)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.width)
+                        .clipped()
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: 0.5),
+                                    .init(color: .clear, location: 0.82),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+                .transition(.opacity)
+            }
             LinearGradient(
                 colors: backdropStops,
                 startPoint: .top,
@@ -323,31 +349,6 @@ private struct PlayerBody: View {
             // Above the wash and below the field: the record's hue survives underneath,
             // the field still moves on top, and the middle is dark either way.
             Theme.background.opacity(darkVeil)
-            // The zoomed cover sits above the wash and the veil, so it is the picture the
-            // reader sees at the top, not a dim copy of it. Its lower part fades to clear,
-            // and what is under that is the wash, so the controls read on the dark room.
-            if app.playerBackdropCover || app.playerFullscreenArt, let art = player.current?.artwork {
-                GeometryReader { geo in
-                    Image(uiImage: art)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: geo.size.width, height: geo.size.height * 0.7)
-                        .clipped()
-                        .mask(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0),
-                                    .init(color: .black, location: 0.6),
-                                    .init(color: .clear, location: 0.94),
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .frame(maxHeight: .infinity, alignment: .top)
-                }
-                .transition(.opacity)
-            }
             // Above the wash, not below it: drawn underneath, the gradient painted
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
@@ -365,13 +366,13 @@ private struct PlayerBody: View {
                     // With the cover backdrop on, the motion stays off the sleeve: it is only
                     // visible on the blurred part below it. Drawn over the cover it read as noise.
                     .mask(
-                        app.playerBackdropCover || app.playerFullscreenArt
+                        app.playerBackdropCover && !app.playerFullscreenArt
                             ? AnyView(
                                 LinearGradient(
                                     stops: [
                                         .init(color: .clear, location: 0),
-                                        .init(color: .clear, location: 0.55),
-                                        .init(color: .black, location: 0.9),
+                                        .init(color: .clear, location: 0.5),
+                                        .init(color: .black, location: 0.85),
                                         .init(color: .black, location: 1),
                                     ],
                                     startPoint: .top,
