@@ -185,7 +185,12 @@ struct LyricsPanelView: View {
             base: ink.secondary,
             fill: ink.primary
         )
-            .font(.system(size: prefs.size.points * CGFloat(dev.lyricScale), weight: .medium))
+            // The same face and weight as the plain style, so switching styles changes the motion
+            // and not the type. It was .medium, which read as thin next to the plain lines.
+            .font(.system(
+                size: prefs.size.points * CGFloat(dev.lyricScale),
+                weight: (active && dev.boldCurrent) ? .bold : .semibold
+            ))
             .opacity(adLib ? opacity * 0.8 : opacity)
             .blur(radius: !active && distance >= 2 ? 1.2 : 0)
             .scaleEffect(active ? 1 : 0.972, anchor: .leading)
