@@ -404,8 +404,6 @@ struct SettingsScreen: View {
                             }
                         }
                         .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-                        // Full screen artwork replaces this backdrop, so the switch is locked while it is on.
-                        .disabled(app.playerFullscreenArt)
                     }
                     .padding(12)
                     .panel(radius: Theme.corner)

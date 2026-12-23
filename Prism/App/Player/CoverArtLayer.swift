@@ -14,6 +14,9 @@ struct CoverArtLayer: View {
     let blurs: [UIImage]
     let pillTop: CGFloat
     let growToPill: Bool
+    /// The sharp cover's size as a multiple of the screen width. Full screen only; the backdrop
+    /// keeps its own geometry.
+    var zoom: CGFloat = 1
 
     /// How far the sharp cover stops short of the panel, so the two never touch.
     private let gapToPill: CGFloat = 12
@@ -24,7 +27,7 @@ struct CoverArtLayer: View {
             let width = max(1, geo.size.width)
             let height = max(1, geo.size.height)
             let room = max(0, pillTop - originY - gapToPill)
-            let side = growToPill ? max(width, min(room, height)) : width
+            let side = growToPill ? max(width, min(room, height)) : width * zoom
             let start = min(1, side / height)
 
             ZStack(alignment: .top) {

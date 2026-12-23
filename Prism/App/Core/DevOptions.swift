@@ -53,6 +53,10 @@ final class DevOptions: ObservableObject {
     @Published var pillStrength: Double { didSet { save() } }
     /// Blur on the artwork while the lyrics are open, so the lines can be read.
     @Published var lyricsArtBlur: Double { didSet { save() } }
+    /// Full screen artwork: the blur bands' strength, as a multiple of the default radii.
+    @Published var fullscreenBlur: Double { didSet { save() } }
+    /// Full screen artwork: the sharp cover's size, as a multiple of the screen width.
+    @Published var fullscreenZoom: Double { didSet { save() } }
     /// The backup of the cover backdrop from before the artwork layer: the square cover under the gradient.
     @Published var classicCoverBackdrop: Bool { didSet { save() } }
     /// How far the lyrics dissolve at the top and bottom of the list, in points.
@@ -96,6 +100,8 @@ final class DevOptions: ObservableObject {
         static let pillTint = "prism.dev.pillTint.v2"
         static let pillStrength = "prism.dev.pillStrength.v2"
         static let lyricsArtBlur = "prism.dev.lyricsArtBlur.v1"
+        static let fullscreenBlur = "prism.dev.fullscreenBlur.v1"
+        static let fullscreenZoom = "prism.dev.fullscreenZoom.v1"
         static let classicCover = "prism.dev.classicCover.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
         static let volumePill = "prism.dev.volumePill.v1"
@@ -129,6 +135,8 @@ final class DevOptions: ObservableObject {
         pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.16
         pillStrength = d.object(forKey: Keys.pillStrength) as? Double ?? 0.0
         lyricsArtBlur = d.object(forKey: Keys.lyricsArtBlur) as? Double ?? 6
+        fullscreenBlur = d.object(forKey: Keys.fullscreenBlur) as? Double ?? 1
+        fullscreenZoom = d.object(forKey: Keys.fullscreenZoom) as? Double ?? 1
         classicCoverBackdrop = d.object(forKey: Keys.classicCover) as? Bool ?? false
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
         volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
@@ -154,6 +162,8 @@ final class DevOptions: ObservableObject {
         defaults.set(pillTint, forKey: Keys.pillTint)
         defaults.set(pillStrength, forKey: Keys.pillStrength)
         defaults.set(lyricsArtBlur, forKey: Keys.lyricsArtBlur)
+        defaults.set(fullscreenBlur, forKey: Keys.fullscreenBlur)
+        defaults.set(fullscreenZoom, forKey: Keys.fullscreenZoom)
         defaults.set(classicCoverBackdrop, forKey: Keys.classicCover)
         defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
         defaults.set(volumePill, forKey: Keys.volumePill)
@@ -235,6 +245,8 @@ struct DevSection: View {
             row("Pill tint", value: dev.pillTint, range: 0...0.35, suffix: "") { dev.pillTint = $0 }
             row("Pill translucency", value: dev.pillStrength, range: 0...1, suffix: "") { dev.pillStrength = $0 }
             row("Lyrics artwork blur", value: dev.lyricsArtBlur, range: 0...30, suffix: "pt") { dev.lyricsArtBlur = $0 }
+            row("Full screen blur", value: dev.fullscreenBlur, range: 0...3, suffix: "×") { dev.fullscreenBlur = $0 }
+            row("Full screen zoom", value: dev.fullscreenZoom, range: 0.8...1.5, suffix: "×") { dev.fullscreenZoom = $0 }
             Toggle("Classic cover backdrop (backup)", isOn: $dev.classicCoverBackdrop)
 
             VStack(alignment: .leading, spacing: 6) {

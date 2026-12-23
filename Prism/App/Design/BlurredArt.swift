@@ -49,9 +49,9 @@ extension BlurredArt {
     /// The Full screen backdrop's blur, rendered once per track: the cover at 220 points, blurred
     /// four ways. Order: bottom soft, bottom softer, bottom softest, then the top band under the
     /// status bar. Empty when there is no artwork.
-    static func fullscreenBlurs(for artwork: Data?, key: String) -> [UIImage] {
+    static func fullscreenBlurs(for artwork: Data?, key: String, scale: Double = 1) -> [UIImage] {
         guard let artwork, let source = UIImage(data: artwork) else { return [] }
-        let cacheKey = "fullscreen-\(key)" as NSString
+        let cacheKey = "fullscreen-\(key)-\(scale)" as NSString
         if let cached = fullscreenCache.object(forKey: cacheKey) as? [UIImage] { return cached }
 
         // Rendered at 540, not 220: a 220 square blurred and stretched across a phone is soft in a
@@ -60,7 +60,9 @@ extension BlurredArt {
         let square = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
             source.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
         }
-        let images = [15, 44, 88, 40].compactMap { square.blurred(radius: CGFloat($0)) }
+        let images = [15.0, 44, 88, 40].compactMap {
+            square.blurred(radius: CGFloat($0 * max(0.05, scale)))
+        }
         guard images.count == 4 else { return [] }
         fullscreenCache.setObject(images as NSArray, forKey: cacheKey)
         return images

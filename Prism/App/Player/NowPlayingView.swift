@@ -296,40 +296,6 @@ private struct PlayerBody: View {
     }
 
     private func background(pillTop: CGFloat) -> some View {
-        // Full screen artwork is its own background: the record's cover, the motion under it, and
-        // nothing else. The gradient, the wash and the veil were drawn over the cover and hid it.
-        if app.playerFullscreenArt {
-            return AnyView(fullscreenBackground(pillTop: pillTop))
-        }
-        return AnyView(defaultBackground(pillTop: pillTop))
-    }
-
-    private func fullscreenBackground(pillTop: CGFloat) -> some View {
-        ZStack {
-            Theme.background
-            if app.playerBackdropMotion {
-                ColorField(
-                    colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-                )
-                .opacity(DevOptions.shared.fieldOpacity)
-                .blendMode(.plusLighter)
-            }
-            if let art = player.current?.artwork {
-                CoverArtLayer(
-                    art: art,
-                    blurs: BlurredArt.fullscreenBlurs(
-                        for: player.current?.artworkData,
-                        key: StreamCache.artworkKey(player.current?.id ?? "")
-                    ),
-                    pillTop: pillTop,
-                    growToPill: false
-                )
-            }
-        }
-        .ignoresSafeArea()
-    }
-
-    private func defaultBackground(pillTop: CGFloat) -> some View {
         let blurred = app.playerBackdropBlur && !app.playerFullscreenArt
             ? BlurredArt.image(
                 for: player.current?.artworkData,
@@ -349,28 +315,14 @@ private struct PlayerBody: View {
                     .opacity(0.62)
                     .modifier(SlowDrift(active: app.playerBackdropMotion))
             }
-            // Full screen: the cover stretched behind everything, blurred in bands. The sharp cover
-            // is drawn on top by the cover code below.
-            if app.playerFullscreenArt, let art = player.current?.artwork {
-                CoverArtLayer(
-                    art: art,
-                    blurs: BlurredArt.fullscreenBlurs(
-                        for: player.current?.artworkData,
-                        key: StreamCache.artworkKey(player.current?.id ?? "")
-                    ),
-                    pillTop: pillTop,
-                    growToPill: false
-                )
-                .transition(.opacity)
-            }
             // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
             // fades out over its lower part, so it turns into the blurred backdrop above the
             // controls rather than stopping at a hard edge.
             // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
             // fades out over its lower part, so it turns into the blurred backdrop above the
             // controls rather than stopping at a hard edge. Its own switch: off gives the blurred
-            // backdrop alone. Full screen artwork replaces it, so it is never drawn with that on.
-            if app.playerBackdropCover && !app.playerFullscreenArt && !DevOptions.shared.classicCoverBackdrop,
+            // backdrop alone. Full screen artwork sits above it and does not switch it off.
+            if app.playerBackdropCover && !DevOptions.shared.classicCoverBackdrop,
                let art = player.current?.artwork {
                 CoverArtLayer(
                     art: art,
@@ -385,7 +337,7 @@ private struct PlayerBody: View {
             }
             // The backup of the cover backdrop as it was before the artwork layer: the square
             // cover under the gradient. Kept behind a Dev Settings switch.
-            if app.playerBackdropCover && !app.playerFullscreenArt && DevOptions.shared.classicCoverBackdrop,
+            if app.playerBackdropCover && DevOptions.shared.classicCoverBackdrop,
                let art = player.current?.artwork {
                 GeometryReader { geo in
                     Image(uiImage: art)
@@ -408,6 +360,7 @@ private struct PlayerBody: View {
                 }
                 .transition(.opacity)
             }
+            if !app.playerFullscreenArt {
             LinearGradient(
                 colors: backdropStops,
                 startPoint: .top,
@@ -420,6 +373,7 @@ private struct PlayerBody: View {
             // Above the wash and below the field: the record's hue survives underneath,
             // the field still moves on top, and the middle is dark either way.
             Theme.background.opacity(darkVeil)
+            }
             // Above the wash, not below it: drawn underneath, the gradient painted
             // over the moving colours and the field was invisible — which is exactly
             // what "i cant see it" was.
@@ -437,7 +391,7 @@ private struct PlayerBody: View {
                     // With the cover backdrop on, the motion stays off the sleeve: it is only
                     // visible on the blurred part below it. Drawn over the cover it read as noise.
                     .mask(
-                        app.playerBackdropCover && !app.playerFullscreenArt
+                        app.playerBackdropCover
                             ? AnyView(
                                 LinearGradient(
                                     stops: [
@@ -452,6 +406,21 @@ private struct PlayerBody: View {
                             )
                             : AnyView(Color.black)
                     )
+            }
+            // Full screen artwork: drawn last, so nothing sits over it. The cover backdrop and the
+            // motion are behind it.
+            if app.playerFullscreenArt, let art = player.current?.artwork {
+                CoverArtLayer(
+                    art: art,
+                    blurs: BlurredArt.fullscreenBlurs(
+                        for: player.current?.artworkData,
+                        key: StreamCache.artworkKey(player.current?.id ?? ""),
+                        scale: DevOptions.shared.fullscreenBlur
+                    ),
+                    pillTop: pillTop,
+                    growToPill: false,
+                    zoom: CGFloat(DevOptions.shared.fullscreenZoom)
+                )
             }
         }
         .ignoresSafeArea()
