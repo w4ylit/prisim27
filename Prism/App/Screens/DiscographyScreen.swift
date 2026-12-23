@@ -80,10 +80,10 @@ struct DiscographyScreen: View {
                         kind = kind == .albums ? .singles : .albums
                     } label: {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 14, weight: .bold))
                             .foregroundColor(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(Color.white.opacity(0.14)))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 10)
                     }
                     .buttonStyle(PressShrinkStyle())
                     .accessibilityLabel("Next")
