@@ -186,7 +186,8 @@ struct DiscographyScreen: View {
         failed = false
         Task {
             do {
-                let everything = try await YTArtist.allSingles(target)
+                // The tab says what the page holds, so the page decides the kind of each record.
+                let everything = try await YTArtist.allSingles(target, single: kind == .singles)
                 DiscographyCache.store(everything, for: key)
                 items[kind] = filter(everything, kind)
             } catch {

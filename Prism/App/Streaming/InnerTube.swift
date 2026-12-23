@@ -709,7 +709,9 @@ enum InnerTube {
                     id = candidate
                     return
                 }
-                for value in dictionary.values { walk(value) }
+                // The row's menu can link to another video (a music video, a radio). It is not this
+                // row's song, so it is never read for the id.
+                for (key, value) in dictionary where key != "menu" { walk(value) }
             } else if let array = node as? [Any] {
                 for value in array { walk(value) }
             }

@@ -14,9 +14,18 @@ struct RemoteAlbum: Identifiable, Hashable {
     /// "2022" or "Single · 2021", straight from the card.
     let subtitle: String
     let artworkURL: URL?
+    /// Set by the shelf or page the record came from, which is the reliable answer. A card often
+    /// shows only its year, and a year says nothing about being a single.
+    var single: Bool? = nil
 
     var isSingle: Bool {
-        ReleaseKind.isSingleOrEP(subtitle)
+        single ?? ReleaseKind.isSingleOrEP(subtitle)
+    }
+
+    func tagged(single: Bool) -> RemoteAlbum {
+        var copy = self
+        copy.single = single
+        return copy
     }
 }
 
@@ -117,7 +126,7 @@ enum YTArtist {
 
     /// Every single and EP the artist has: the list behind the singles rail's own "See all". The
     /// rail shows the first few; this is the whole catalogue of them, and it never includes albums.
-    static func allSingles(_ target: BrowseTarget) async throws -> [RemoteAlbum] {
+    static func allSingles(_ target: BrowseTarget, single: Bool? = nil) async throws -> [RemoteAlbum] {
         let json = try await YTMusicHome.browse(target.id, params: target.params)
         var items: [Any] = []
         collectGridItems(in: json, into: &items)
@@ -126,7 +135,8 @@ enum YTArtist {
             guard let item = YTMusicHome.item(from: entry), let id = item.browseID else { return nil }
             guard !RemoteLink.isArtist(id) else { return nil }
             guard seen.insert(id).inserted else { return nil }
-            return RemoteAlbum(id: id, title: item.title, subtitle: item.subtitle, artworkURL: item.artworkURL)
+            let album = RemoteAlbum(id: id, title: item.title, subtitle: item.subtitle, artworkURL: item.artworkURL)
+            return single.map { album.tagged(single: $0) } ?? album
         }
     }
 
@@ -240,10 +250,10 @@ enum YTArtist {
         let artwork = header.flatMap { YTMusicHome.thumbnail(in: $0) }
         let albumRail = albums(in: json) { title in
             title.contains("album") && !title.contains("single")
-        }
+        }.map { $0.tagged(single: false) }
         let singleRail = albums(in: json) { title in
             ReleaseKind.isSingleOrEP(title)
-        }
+        }.map { $0.tagged(single: true) }
         // A song with no picture of its own takes its album's sleeve, found by name. Never the
         // artist's photograph: that is the picture of the person, not of the record.
         let sleeves = Dictionary(
