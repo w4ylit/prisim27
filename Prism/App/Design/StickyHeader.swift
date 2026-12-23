@@ -302,7 +302,7 @@ enum StickyHeroFade {
             let t = Double(index) / Double(steps)
             let ramp = max(0, min(1, (t - 0.30) / 0.70))
             let eased = ramp * ramp * (3 - 2 * ramp)
-            return Gradient.Stop(color: background.opacity(eased), location: t)
+            return Gradient.Stop(color: background.opacity(eased), location: CGFloat(t))
         }
     }
 
@@ -311,7 +311,7 @@ enum StickyHeroFade {
             let t = Double(index) / Double(steps)
             // A bell across the lower half: nothing at the top, the most at about 0.6, gone by 1.
             let bell = sin(.pi * max(0, min(1, (t - 0.15) / 0.85)))
-            return Gradient.Stop(color: tint.opacity(0.42 * bell), location: t)
+            return Gradient.Stop(color: tint.opacity(0.42 * bell), location: CGFloat(t))
         }
     }
 }

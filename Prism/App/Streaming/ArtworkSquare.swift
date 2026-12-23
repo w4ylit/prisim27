@@ -23,13 +23,13 @@ enum ArtworkSquare {
         for candidate in candidates(for: url, quality: quality) {
             guard let (data, response) = try? await URLSession.shared.data(from: candidate),
                   (response as? HTTPURLResponse)?.statusCode == 200,
-                  let image = UIImage(data: data),
-                  // Never smaller than the picture it came from (up to 2400): the stored copy used
-                  // to drop to 1000 or 1200 and looked softer than the search picture it replaced.
-                  let shorter = min(image.size.width, image.size.height)
-                  let square = square(image, side: max(side(for: quality), min(shorter, 2400)))
+                  let image = UIImage(data: data)
             else { continue }
-            return square
+            // Never smaller than the picture it came from (up to 2400): the stored copy used
+            // to drop to 1000 or 1200 and looked softer than the search picture it replaced.
+            let shorter = min(image.size.width, image.size.height)
+            guard let cropped = square(image, side: max(side(for: quality), min(shorter, 2400))) else { continue }
+            return cropped
         }
         return nil
     }
