@@ -127,6 +127,10 @@ struct LyricsPanelView: View {
             // corner cuts it mid-glyph. Dissolving the last few points of the column hides the
             // cut, and only the column, so the record behind it stays as it was.
             .mask(edgeFade)
+            // One blur for each edge, not one per line: distant lines soften where they reach
+            // the rim, and the rows themselves are not blurred.
+            .overlay(alignment: .top) { edgeBlur(fadesDown: true) }
+            .overlay(alignment: .bottom) { edgeBlur(fadesDown: false) }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 6)
                     .onChanged { _ in
@@ -229,7 +233,6 @@ struct LyricsPanelView: View {
                 weight: (active && dev.boldCurrent) ? .bold : .semibold
             ))
             .opacity(adLib ? opacity * 0.8 : opacity)
-            .blur(radius: !active && distance >= 2 ? 1.2 : 0)
             .scaleEffect(active ? 1 : 0.972, anchor: .leading)
             // This line's own spring, delayed by its distance from the focus: the wave.
             .animation(waveAnimation(distance), value: distance * 2 + (active ? 1 : 0))
@@ -280,6 +283,23 @@ struct LyricsPanelView: View {
             )
             .frame(height: height)
         }
+    }
+
+    /// A blur band over one rim of the list. It is a single layer, faded in towards the middle, so
+    /// the lines softening at the edges cost one pass rather than one pass per row.
+    private func edgeBlur(fadesDown: Bool) -> some View {
+        let height = max(0.001, CGFloat(dev.lyricsEdgeFade)) * 2
+        return Rectangle()
+            .fill(.ultraThinMaterial)
+            .mask(
+                LinearGradient(
+                    colors: fadesDown ? [.black, .clear] : [.clear, .black],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            .frame(height: height)
+            .allowsHitTesting(false)
     }
 
     /// Apple style: the list jumps to the new line at once, and every line is shown where it was.
