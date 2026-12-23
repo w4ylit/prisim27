@@ -76,6 +76,8 @@ private struct PlayerBody: View {
     @State private var pillTop: CGFloat = 0
     /// The metadata sheet. Base layer for now: the facts the file already carries.
     @State private var showingInfo = false
+    /// The lyric options bar, opened by the pen in the lyrics title row.
+    @State private var lyricsOptionsOpen = false
     /// The which-recording question, when the catalogue offered more than one answer.
     @ObservedObject private var chooser = CandidateChooser.shared
     @ObservedObject private var ratings = TrackRatings.shared
@@ -856,6 +858,10 @@ private struct PlayerBody: View {
                             .font(Theme.micro(10))
                             .foregroundColor(accent)
                     }
+                    if route == .lyrics, let document = player.lyrics, !document.lines.isEmpty {
+                        // In the title row, so it is level with "Lyrics" by construction.
+                        LyricsPenButton(open: $lyricsOptionsOpen)
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
@@ -926,7 +932,8 @@ private struct PlayerBody: View {
                 document: document,
                 focusIndex: player.focusLineIndex,
                 tint: player.palette.first ?? Theme.accent,
-                onSeek: { player.seek(to: $0) }
+                onSeek: { player.seek(to: $0) },
+                optionsOpen: $lyricsOptionsOpen
             )
             .padding(.horizontal, 22)
             .bottomContentInset(.fullBleed, breath: 10)

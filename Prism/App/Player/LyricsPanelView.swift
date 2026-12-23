@@ -9,6 +9,28 @@ import SwiftUI
 ///   fill runs across the line over the time until the next one, not word by word.
 ///
 /// Both use the same type size. Follow is driven by the focus index only, with no frame clock.
+/// The pen that opens the lyric options. A plain glyph, no circle and no backing, placed in the
+/// sheet's title row so it sits on the same line as "Lyrics".
+struct LyricsPenButton: View {
+    @Binding var open: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) {
+                open.toggle()
+            }
+        } label: {
+            Image(systemName: "pencil")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 34, height: 34)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressShrinkStyle())
+        .accessibilityLabel(open ? "Close lyric options" : "Lyric options")
+    }
+}
+
 struct LyricsPanelView: View {
     let document: LyricsDocument
     let focusIndex: Int?
@@ -17,7 +39,8 @@ struct LyricsPanelView: View {
     let onSeek: (TimeInterval) -> Void
 
     @State private var browsingUntil: Date?
-    @State private var optionsOpen = false
+    /// Owned by the sheet: the pen sits in the sheet's title row, beside "Lyrics".
+    @Binding var optionsOpen: Bool
 
     /// Time is published by the clock, not by the player, so this view subscribes to the clock
     /// itself. Reading `tick` without observing the object creates no dependency at all.
@@ -86,10 +109,6 @@ struct LyricsPanelView: View {
                 scrollToFocus(proxy, animated: true)
             }
         }
-        .overlay(alignment: .topTrailing) {
-            penButton
-                .padding(.top, penTop)
-        }
         .overlay(alignment: .top) {
             if optionsOpen {
                 LyricsOptionsBar()
@@ -117,33 +136,6 @@ struct LyricsPanelView: View {
         }
     }
 
-    /// Where the pen's top sits so its centre is on the first lyric line's centre. The column
-    /// starts with a 40-point spacer and an 18-point gap (see the VStack above), and a line is
-    /// about 1.2 times its type size tall. The pen is 34 points, so its top is the line's centre
-    /// less half of that.
-    private var penTop: CGFloat {
-        let size = prefs.size.points * CGFloat(dev.lyricScale)
-        let lineHeight = size * 1.2
-        return 40 + 18 + lineHeight / 2 - 17
-    }
-
-    /// The pen at the top of the panel: a plain white glyph, no circle and no translucent
-    /// backing. It opens the options bar, which drops below it without blurring the lines.
-    private var penButton: some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.2)) {
-                optionsOpen.toggle()
-            }
-        } label: {
-            Image(systemName: "pencil")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: 34, height: 34)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PressShrinkStyle())
-        .accessibilityLabel(optionsOpen ? "Close lyric options" : "Lyric options")
-    }
 
     @ViewBuilder
     private func row(line: LyricLine, index: Int) -> some View {
