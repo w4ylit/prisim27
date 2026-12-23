@@ -38,6 +38,9 @@ struct CollectionHeader: Hashable {
     let subtitle: String
     let detail: String
     let artworkURL: URL?
+    /// The artist as the header's strapline states it. Singles often leave the artist out of the
+    /// subtitle line, and the row's own artist is the only other place it is written.
+    var strapline: String = ""
 }
 
 /// The header's two lines, as facts. YouTube Music writes them as runs separated by dots —
@@ -75,11 +78,16 @@ extension CollectionHeader {
 
     /// The artist, which is whatever sits between the kind and the year.
     var artistName: String {
-        guard isAlbum else { return "" }
-        return parts.first {
-            $0.range(of: #"^\d{4}$"#, options: .regularExpression) == nil
-                && !CollectionHeader.albumKinds.contains($0.lowercased())
-        } ?? ""
+        if isAlbum {
+            let fromSubtitle = parts.first {
+                $0.range(of: #"^\d{4}$"#, options: .regularExpression) == nil
+                    && !CollectionHeader.albumKinds.contains($0.lowercased())
+            } ?? ""
+            if !fromSubtitle.isEmpty { return fromSubtitle }
+            return strapline
+        }
+        // A playlist's strapline is its owner, not an artist: only records use it.
+        return ""
     }
 
     var year: String {
@@ -339,7 +347,8 @@ enum YTMusicHome {
             title: title,
             subtitle: text(of: render["subtitle"]) ?? "",
             detail: text(of: render["secondSubtitle"]) ?? "",
-            artworkURL: albumArtwork(in: render)
+            artworkURL: albumArtwork(in: render),
+            strapline: text(of: render["straplineTextOne"]) ?? ""
         )
     }
 

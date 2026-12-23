@@ -361,12 +361,19 @@ enum InnerTube {
 
         // Second column: "Song · Artist · Album · 3:45" as separate runs, with
         // the separators as their own runs. Kind labels are dropped.
-        let details = columns.count > 1 ? columns[1].map(\.text) : []
+        let details = columns.count > 1 ? columns[1] : []
         var duration: TimeInterval = 0
+        var linkedArtists: [String] = []
         var fields: [String] = []
-        for (index, text) in details.enumerated() {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty || trimmed == "•" || trimmed == "·" { continue }
+        // Joiners between names: "A & B", "A, B", "A feat. B". They are not names and not albums.
+        let joiners: Set<String> = ["•", "·", ",", "&", "and", "x", "feat.", "feat", "ft.", "with"]
+        for (index, run) in details.enumerated() {
+            let trimmed = run.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || joiners.contains(trimmed.lowercased()) { continue }
+            if run.isArtist {
+                linkedArtists.append(trimmed)
+                continue
+            }
             if index == 0 && kindLabels.contains(trimmed) { continue }
             if let seconds = seconds(from: trimmed) {
                 duration = seconds
@@ -379,12 +386,38 @@ enum InnerTube {
             if isCount(trimmed) { continue }
             fields.append(trimmed)
         }
+        // Rows that carry their length in a fixed column rather than the details line (album
+        // pages do this) still have one.
+        if duration == 0, let fixed = render["fixedColumns"] as? [Any] {
+            for column in fixed {
+                guard let dict = column as? [String: Any],
+                      let inner = dict["musicResponsiveListItemFixedColumnRenderer"] as? [String: Any],
+                      let text = text(of: inner["text"]),
+                      let seconds = seconds(from: text)
+                else { continue }
+                duration = seconds
+                break
+            }
+        }
+
+        // With linked artists, the artist is every one of them, and the album is the first
+        // plain text. Without links, the old reading holds: the first text is the artist.
+        let artist: String
+        let album: String
+        if !linkedArtists.isEmpty {
+            var seen = Set<String>()
+            artist = linkedArtists.filter { seen.insert($0).inserted }.joined(separator: ", ")
+            album = fields.first ?? ""
+        } else {
+            artist = fields.first ?? ""
+            album = fields.count > 1 ? fields[1] : ""
+        }
 
         return RemoteTrack(
             id: id,
             title: title,
-            artist: fields.first ?? "",
-            album: fields.count > 1 ? fields[1] : "",
+            artist: artist,
+            album: album,
             duration: duration,
             artworkURL: largestThumbnail(in: render),
             albumID: albumBrowseID(in: render)
@@ -549,12 +582,23 @@ enum InnerTube {
                   let text = flex["text"] as? [String: Any],
                   let runs = text["runs"] as? [[String: Any]]
             else { return nil }
-            return runs.map { Run(text: $0["text"] as? String ?? "") }
+            return runs.map { run -> Run in
+                // A run that links to a channel is an artist. Keeping that link is what lets a
+                // row with two artists, or a featured one, show all of them.
+                let endpoint = (run["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any]
+                let browse = endpoint?["browseId"] as? String
+                let config = endpoint?["browseEndpointContextSupportedConfigs"] as? [String: Any]
+                let pageType = (config?["browseEndpointContextMusicConfig"] as? [String: Any])?["pageType"] as? String
+                let isArtist = pageType == "MUSICARTIST" || (browse?.hasPrefix("UC") ?? false)
+                return Run(text: run["text"] as? String ?? "", browseID: browse, isArtist: isArtist)
+            }
         }
     }
 
     struct Run {
         let text: String
+        var browseID: String? = nil
+        var isArtist: Bool = false
     }
 
     private static func videoID(in render: [String: Any]) -> String? {

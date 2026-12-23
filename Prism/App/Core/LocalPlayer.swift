@@ -268,6 +268,23 @@ final class LocalPlayer: ObservableObject {
         if index < queueIndex { queueIndex -= 1 }
     }
 
+    /// Moves a queued song to just after the one playing now. The playing song never moves.
+    func playNextFromQueue(at index: Int) {
+        guard queue.indices.contains(index), index != queueIndex, index != queueIndex + 1 else { return }
+        let track = queue.remove(at: index)
+        if index < queueIndex { queueIndex -= 1 }
+        queue.insert(track, at: min(queue.count, queueIndex + 1))
+    }
+
+    /// Swaps a queued song with its neighbour above or below. Neither the playing song nor
+    /// the one it swaps with is the playing song, so the current position is kept.
+    func moveInQueue(at index: Int, by offset: Int) {
+        let target = index + offset
+        guard queue.indices.contains(index), queue.indices.contains(target),
+              index != queueIndex, target != queueIndex else { return }
+        queue.swapAt(index, target)
+    }
+
     // MARK: - Transport
 
     func togglePlayPause() {

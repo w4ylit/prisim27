@@ -78,7 +78,8 @@ struct RemoteArtist: Hashable {
     /// subscribe key, so it never takes this line.
     var subtitle: String {
         if !listeners.isEmpty { return listeners }
-        return "Artist"
+        // Named, not guessed: the page does not say what it is, so the line says so.
+        return "Monthly audience not listed"
     }
 }
 
@@ -253,10 +254,22 @@ enum YTArtist {
         var listeners = ""
         var subscribers = ""
 
-        if let text = YTMusicHome.text(of: header["subtitle"]), !text.isEmpty {
-            let lower = text.lowercased()
-            let words = ["listener", "oyente", "usuario", "auditeur", "hörende", "ascoltatori", "ouvinte"]
-            if words.contains(where: { lower.contains($0) }) {
+        // The listeners line moves between the subtitle and the second subtitle, and its wording has
+        // changed from "listeners" to "monthly audience". Both lines are read, and either word counts.
+        let words = [
+            "listener", "monthly audience", "audience", "oyente", "audiencia", "usuario",
+            "auditeur", "hörende", "ascoltatori", "ouvinte",
+        ]
+        // A dedicated field for the count, where the answer carries one. It is the most exact source,
+        // so it is tried first; the subtitle lines are the fallback for every other answer.
+        if let dedicated = YTMusicHome.text(of: header["monthlyListenerCount"]), !dedicated.isEmpty {
+            listeners = dedicated.lowercased().contains("listener") || dedicated.lowercased().contains("audience")
+                ? dedicated
+                : dedicated + " monthly listeners"
+        }
+        for key in ["subtitle", "secondSubtitle"] where listeners.isEmpty {
+            if let text = YTMusicHome.text(of: header[key]), !text.isEmpty,
+               words.contains(where: { text.lowercased().contains($0) }) {
                 listeners = text
             }
         }

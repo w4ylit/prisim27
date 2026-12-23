@@ -49,6 +49,10 @@ final class DevOptions: ObservableObject {
     @Published var paletteSource: Int { didSet { save() } }
     /// How strongly the route pill and the mode chips are filled.
     @Published var pillTint: Double { didSet { save() } }
+    /// How much the player's pill is tinted and thickened: the translucency knob.
+    @Published var pillStrength: Double { didSet { save() } }
+    /// Blur on the artwork while the lyrics are open, so the lines can be read.
+    @Published var lyricsArtBlur: Double { didSet { save() } }
     /// How far the lyrics dissolve at the top and bottom of the list, in points.
     @Published var lyricsEdgeFade: Double { didSet { save() } }
 
@@ -81,6 +85,8 @@ final class DevOptions: ObservableObject {
         static let inkForce = "prism.dev.inkForce.v1"
         static let paletteSource = "prism.dev.paletteSource.v2"
         static let pillTint = "prism.dev.pillTint.v1"
+        static let pillStrength = "prism.dev.pillStrength.v1"
+        static let lyricsArtBlur = "prism.dev.lyricsArtBlur.v1"
         static let lyricsEdgeFade = "prism.dev.lyricsEdgeFade.v1"
         static let volumePill = "prism.dev.volumePill.v1"
     }
@@ -103,11 +109,13 @@ final class DevOptions: ObservableObject {
         lyricsFade = d.object(forKey: Keys.lyricsFade) as? Double ?? 0.7
         lyricsPanelTint = d.object(forKey: Keys.lyricsPanel) as? Double ?? 0.16
         inkForce = d.object(forKey: Keys.inkForce) as? Int ?? 1
-        // Dominant: the record's own heaviest colours, dark to light, rather than one
-        // tone pulled down until black can sit on it.
+        // Vibrant + dominant: the vibrant pair for the accent, then the record's heaviest
+        // colours for the backdrop.
         paletteSource = d.object(forKey: Keys.paletteSource) as? Int
-            ?? PaletteSource.dominant.rawValue
+            ?? PaletteSource.combined.rawValue
         pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.08
+        pillStrength = d.object(forKey: Keys.pillStrength) as? Double ?? 0.26
+        lyricsArtBlur = d.object(forKey: Keys.lyricsArtBlur) as? Double ?? 6
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
         volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
     }
@@ -127,6 +135,8 @@ final class DevOptions: ObservableObject {
         defaults.set(inkForce, forKey: Keys.inkForce)
         defaults.set(paletteSource, forKey: Keys.paletteSource)
         defaults.set(pillTint, forKey: Keys.pillTint)
+        defaults.set(pillStrength, forKey: Keys.pillStrength)
+        defaults.set(lyricsArtBlur, forKey: Keys.lyricsArtBlur)
         defaults.set(lyricsEdgeFade, forKey: Keys.lyricsEdgeFade)
         defaults.set(volumePill, forKey: Keys.volumePill)
     }
@@ -136,7 +146,8 @@ final class DevOptions: ObservableObject {
         backdropBlur = 60; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
         inkForce = 1; lyricsEdgeFade = 44
-        paletteSource = PaletteSource.dominant.rawValue; pillTint = 0.08
+        paletteSource = PaletteSource.combined.rawValue; pillTint = 0.08
+        pillStrength = 0.26; lyricsArtBlur = 6
     }
 }
 
@@ -196,6 +207,8 @@ struct DevSection: View {
             .onChange(of: dev.paletteSource) { _ in player.refreshPalette() }
 
             row("Pill tint", value: dev.pillTint, range: 0...0.35, suffix: "") { dev.pillTint = $0 }
+            row("Pill translucency", value: dev.pillStrength, range: 0...1, suffix: "") { dev.pillStrength = $0 }
+            row("Lyrics artwork blur", value: dev.lyricsArtBlur, range: 0...30, suffix: "pt") { dev.lyricsArtBlur = $0 }
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Player ink")

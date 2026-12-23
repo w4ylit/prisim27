@@ -4,6 +4,7 @@ import SwiftUI
 /// foundation will hang its account + quality options.
 struct SettingsScreen: View {
     @AppStorage(ArtworkSource.storageKey) private var artworkSource = ArtworkSource.youTube
+    @AppStorage(ArtworkQuality.storageKey) private var artworkQuality = ArtworkQuality.normal
     @ObservedObject private var lyricsPrefs = LyricsPrefs.shared
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
@@ -295,6 +296,21 @@ struct SettingsScreen: View {
                         }
                         .pickerStyle(SegmentedPickerStyle())
                         .onChange(of: artworkSource) { _ in
+                            StreamCache.shared.artworkSourceChanged()
+                        }
+
+                        Text("Quality. \(artworkQuality.detail). Covers already saved keep their size until they are cleared.")
+                            .font(Theme.micro(9))
+                            .foregroundColor(Theme.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, 6)
+                        Picker("Artwork quality", selection: $artworkQuality) {
+                            ForEach(ArtworkQuality.allCases) { quality in
+                                Text(quality.title).tag(quality)
+                            }
+                        }
+                        .pickerStyle(SegmentedPickerStyle())
+                        .onChange(of: artworkQuality) { _ in
                             StreamCache.shared.artworkSourceChanged()
                         }
                     }

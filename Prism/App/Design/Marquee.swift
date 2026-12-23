@@ -36,12 +36,17 @@ struct Marquee<Content: View>: View {
     /// When the line fits, centre it instead of leaving it at the leading edge. A title in a
     /// bar is centred whether or not it moves.
     var centred: Bool = false
+    /// A title that is cut with "…" until it is pressed, then runs once through and goes back to
+    /// the "…". Used where the line is a title the reader may want to finish, not a bar that
+    /// is always moving.
+    var tapToScroll: Bool = false
     /// The content, already at its natural width — `.fixedSize()` is applied here.
     /// Declared last so a trailing closure reaches it.
     @ViewBuilder var content: () -> Content
 
     @State private var contentWidth: CGFloat = 0
     @State private var start = Date()
+    @State private var playing = false
 
     var body: some View {
         GeometryReader { geo in
@@ -51,7 +56,16 @@ struct Marquee<Content: View>: View {
             // The alignment applies to the fitting line only. Centring the whole stack
             // also centred the scrolling copy, which pushed both ends out of view.
             ZStack(alignment: .leading) {
-                if contentWidth <= available + 0.5 {
+                if tapToScroll && !playing && contentWidth > available + 0.5 {
+                    // Idle: the title is cut with "…". The measuring copy is hidden, so the
+                    // width is known without drawing it.
+                    line.hidden()
+                    content()
+                        .multilineTextAlignment(centred ? .center : .leading)
+                        .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture { playOnce(travel: travel) }
+                } else if contentWidth <= available + 0.5 {
                     line
                         .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
                 } else {
@@ -79,7 +93,22 @@ struct Marquee<Content: View>: View {
             .clipped()
             .onPreferenceChange(MarqueeWidthKey.self) { contentWidth = $0 }
         }
-        .onChange(of: resetID) { _ in start = Date() }
+        .onChange(of: resetID) { _ in
+            start = Date()
+            playing = false
+        }
+    }
+
+    /// One full pass of the line, then back to the cut title. The stop is timed from the same
+    /// numbers the scroll uses, so the line is at rest at its start when it returns.
+    private func playOnce(travel: CGFloat) {
+        start = Date()
+        playing = true
+        let moving = Double(travel) / speed
+        let cycle = pause + moving + max(0, rest)
+        DispatchQueue.main.asyncAfter(deadline: .now() + cycle) {
+            playing = false
+        }
     }
 
     /// One copy of the content, measured. Nothing is duplicated for measurement: the copy that

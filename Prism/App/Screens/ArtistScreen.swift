@@ -193,12 +193,12 @@ struct ArtistScreen: View {
             // translucent style: only the size changed.
             RoundIconButton(
                 systemImage: "shuffle",
-                size: 58,
+                size: 50,
                 accessibility: "Mix"
             ) { mix() }
             BigPlayKey(isPlaying: playingThisArtist, tint: keyTint) { play(from: 0) }
         }
-        .frame(height: 58)
+        .frame(height: 50)
     }
 
     /// The reference's subscribe key: a white capsule with the count inside, translucent once it
@@ -230,8 +230,11 @@ struct ArtistScreen: View {
                 }
             }
             .foregroundColor(subscribed ? Theme.textPrimary : Theme.background)
-            .padding(.horizontal, 15)
-            .frame(height: 40)
+            // Wide enough for the name and the count together, and taller than before so it reads
+            // as the page's main key beside the two round ones.
+            .padding(.horizontal, 18)
+            .frame(minWidth: 168, minHeight: 46)
+            .fixedSize(horizontal: true, vertical: false)
             .background(
                 Capsule()
                     .fill(subscribed ? Color.white.opacity(0.12) : Color.white)
@@ -674,9 +677,9 @@ struct BigPlayKey: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "play.fill")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 19, weight: .bold))
                 .foregroundColor(Theme.background)
-                .frame(width: 58, height: 58)
+                .frame(width: 50, height: 50)
                 .background(Circle().fill(isPlaying ? tint : Color.white))
                 .animation(.easeInOut(duration: 0.25), value: isPlaying)
         }

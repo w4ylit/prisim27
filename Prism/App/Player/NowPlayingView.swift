@@ -133,6 +133,9 @@ private struct PlayerBody: View {
                 background
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
+                    // With the lyrics open the artwork behind the lines softens, so they can be read.
+                    .blur(radius: route == .lyrics ? CGFloat(DevOptions.shared.lyricsArtBlur) : 0)
+                    .animation(.easeInOut(duration: 0.35), value: route == .lyrics)
                 if let track = player.current {
                     // Nothing here is given a fixed height except the grab band,
                     // and the cover is an aspect-ratio image inside a maximum.
@@ -359,6 +362,24 @@ private struct PlayerBody: View {
                     // the one thing that has to survive.
                     .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
                     .blendMode(.plusLighter)
+                    // With the cover backdrop on, the motion stays off the sleeve: it is only
+                    // visible on the blurred part below it. Drawn over the cover it read as noise.
+                    .mask(
+                        app.playerBackdropCover || app.playerFullscreenArt
+                            ? AnyView(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0),
+                                        .init(color: .clear, location: 0.55),
+                                        .init(color: .black, location: 0.9),
+                                        .init(color: .black, location: 1),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            : AnyView(Color.black)
+                    )
             }
         }
         .ignoresSafeArea()
@@ -531,7 +552,7 @@ private struct PlayerBody: View {
             GlassSurface(
                 radius: 22,
                 tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
-                strength: Glass.enabled ? 0.26 : 0.94
+                strength: Glass.enabled ? DevOptions.shared.pillStrength : 0.94
             )
         )
     }
@@ -980,6 +1001,28 @@ private struct PlayerBody: View {
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .onTapGesture { player.jump(to: index) }
+        // Reorder: long-press a row to put it next, or nudge it up or down. The playing song is
+        // not offered these, since it is the one anchoring the list.
+        .contextMenu {
+            if !isCurrent {
+                Button { player.playNextFromQueue(at: index) } label: {
+                    Label("Play next", systemImage: "text.insert")
+                }
+                if index > player.queueIndex + 1 {
+                    Button { player.moveInQueue(at: index, by: -1) } label: {
+                        Label("Move up", systemImage: "arrow.up")
+                    }
+                }
+                if index < player.queue.count - 1, index + 1 != player.queueIndex {
+                    Button { player.moveInQueue(at: index, by: 1) } label: {
+                        Label("Move down", systemImage: "arrow.down")
+                    }
+                }
+                Button(role: .destructive) { player.removeFromQueue(at: index) } label: {
+                    Label("Remove", systemImage: "trash")
+                }
+            }
+        }
     }
 
     // MARK: - Grab
