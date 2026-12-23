@@ -23,6 +23,9 @@ struct Track: Identifiable, Hashable, Codable {
     /// applied as a preamp when the setting is on.
     var replayGainTrack: Double? = nil
     var replayGainAlbum: Double? = nil
+    /// The album's YouTube Music page, for a streamed song. Opening the album from the player
+    /// goes to this page rather than searching for the album by name.
+    var albumID: String? = nil
 
     var id: String { url.path }
 

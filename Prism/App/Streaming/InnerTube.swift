@@ -8,6 +8,10 @@ struct RemoteTrack: Identifiable, Hashable {
     let album: String
     let duration: TimeInterval
     let artworkURL: URL?
+    /// The album this song's row links to, as YouTube Music gives it (`MPREb…`). Opening the
+    /// album from the link is what finds the right record: a search by name can return another
+    /// release by the same artist, which is how a single opened a different single.
+    var albumID: String? = nil
 }
 
 /// What a catalogue search row is. Songs play; the rest open a page. Before this existed
@@ -382,8 +386,29 @@ enum InnerTube {
             artist: fields.first ?? "",
             album: fields.count > 1 ? fields[1] : "",
             duration: duration,
-            artworkURL: largestThumbnail(in: render)
+            artworkURL: largestThumbnail(in: render),
+            albumID: albumBrowseID(in: render)
         )
+    }
+
+    /// The album a song row links to: the browse ID on the link in its details line. Only a
+    /// release's own page (`MPRE…`) counts, so an artist or a playlist link is never taken for one.
+    private static func albumBrowseID(in render: [String: Any]) -> String? {
+        guard let raw = render["flexColumns"] as? [Any], raw.count > 1,
+              let column = raw[1] as? [String: Any],
+              let flex = column["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any],
+              let text = flex["text"] as? [String: Any],
+              let runs = text["runs"] as? [[String: Any]]
+        else { return nil }
+        for run in runs {
+            guard let endpoint = run["navigationEndpoint"] as? [String: Any],
+                  let browse = endpoint["browseEndpoint"] as? [String: Any],
+                  let id = browse["browseId"] as? String,
+                  id.hasPrefix("MPRE")
+            else { continue }
+            return id
+        }
+        return nil
     }
 
 
@@ -575,8 +600,18 @@ enum InnerTube {
     /// suffix asks for the size the screen actually needs.
     static func upgradedThumbnail(_ url: String) -> String {
         guard url.contains("googleusercontent") || url.contains("ggpht") else { return url }
-        guard let range = url.range(of: "=w[0-9]+-h[0-9]+.*", options: .regularExpression) else { return url }
-        return url.replacingCharacters(in: range, with: "=w1200-h1200-l99-k-nd")
+        if let range = url.range(of: "=w[0-9]+-h[0-9]+.*", options: .regularExpression) {
+            return url.replacingCharacters(in: range, with: "=w1200-h1200-l99-k-nd")
+        }
+        // `=sN` sizes (with flags such as `-c-k`) are the same kind of URL. Only the number changes
+        // and the flags the URL already carries stay, so nothing it asked for is dropped. `=s0`
+        // already means the original, and a size at or above 1200 is left as it is.
+        if let range = url.range(of: "=s[0-9]+", options: .regularExpression),
+           let size = Int(url[range].dropFirst(2)),
+           size > 0, size < 1200 {
+            return url.replacingCharacters(in: range, with: "=s1200")
+        }
+        return url
     }
 
     /// The row's largest picture.

@@ -410,6 +410,16 @@ private struct PlayerBody: View {
     }
 
     private func openAlbum(_ track: Track) {
+        // A streamed song knows its album's page. Going there is exact; a name search is only for
+        // a song that came without a link.
+        if let albumID = track.albumID {
+            app.openFromPlayer(PageRequest(
+                title: track.album,
+                browseID: albumID,
+                artworkData: track.artworkData
+            ))
+            return
+        }
         // The album belongs to the first artist on the line; a collaboration is not a query.
         let artist = ArtistCredits.primary(in: track.artistKey)
         app.openFromPlayer(PageRequest(

@@ -339,8 +339,17 @@ enum YTMusicHome {
             title: title,
             subtitle: text(of: render["subtitle"]) ?? "",
             detail: text(of: render["secondSubtitle"]) ?? "",
-            artworkURL: thumbnail(in: render)
+            artworkURL: albumArtwork(in: render)
         )
+    }
+
+    /// The picture a collection header shows: its own `thumbnail`, and nothing else. Searching the
+    /// whole header took the widest picture in it, and an album's header carries the artist's
+    /// avatar beside the artist's name, so the artist's face became the album's cover. No fallback
+    /// to the rest of the header: a page without its own picture shows none.
+    static func albumArtwork(in render: [String: Any]) -> URL? {
+        guard let own = render["thumbnail"] else { return nil }
+        return thumbnail(in: ["thumbnail": own])
     }
 
     static func text(of node: Any?) -> String? {
