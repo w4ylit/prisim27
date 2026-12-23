@@ -39,10 +39,12 @@ struct LyricsPanelView: View {
     let onSeek: (TimeInterval) -> Void
 
     @State private var browsingUntil: Date?
-    /// Apple style: where each line sat on screen before a focus change, waiting for the list to
-    /// move so the difference can be measured.
-    @State private var flipFrom: [Int: CGFloat]?
-    @State private var lyricPositions = LyricPositions()
+    /// Apple style: a focus change is measured in two steps. Before the list moves, every line's
+    /// position is read (`measuring` turns the readers on, for that moment only); the list then
+    /// jumps, and the lines are read again.
+    @State private var flipPhase: FlipPhase = .idle
+    @State private var measuring = false
+    @State private var flipBefore: [Int: CGFloat] = [:]
     /// Apple style: each line's current displacement, which springs back to rest after its delay.
     @State private var flips: [Int: CGFloat] = [:]
     static let scrollSpace = "lyricsScroll"
@@ -99,12 +101,23 @@ struct LyricsPanelView: View {
             }
             .coordinateSpace(name: Self.scrollSpace)
             .onPreferenceChange(LyricRowYKey.self) { positions in
-                // Kept without publishing: a dictionary in @State would redraw the panel on every
-                // frame of a scroll.
-                let before = flipFrom
-                lyricPositions.values = positions
-                if let before {
-                    flipFrom = nil
+                // Readers are only on during a measurement, so this is quiet the rest of the time.
+                guard !positions.isEmpty else { return }
+                switch flipPhase {
+                case .idle:
+                    break
+                case .measuringBefore:
+                    flipBefore = positions
+                    flipPhase = .measuringAfter
+                    // After this layout pass, so the list moves on the next turn of the loop.
+                    DispatchQueue.main.async {
+                        guard let index = liveFocus else { return }
+                        proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
+                    }
+                case .measuringAfter:
+                    let before = flipBefore
+                    flipPhase = .idle
+                    measuring = false
                     applyFlip(before: before, after: positions)
                 }
             }
@@ -123,7 +136,7 @@ struct LyricsPanelView: View {
             .onChange(of: liveFocus) { _ in
                 guard !isBrowsing else { return }
                 if prefs.style == .apple {
-                    flipScroll(proxy)
+                    beginFlip()
                 } else {
                     scrollToFocus(proxy, animated: true)
                 }
@@ -199,12 +212,14 @@ struct LyricsPanelView: View {
         let opacity: Double = active ? 1 : (distance == 1 ? 0.55 : (distance == 2 ? 0.38 : 0.24))
         let adLib = Self.isAdLib(line.text)
 
-        return LyricSweep(
-            text: line.text,
-            progress: active ? sweepProgress(for: index) : 0,
-            base: ink.secondary,
-            fill: ink.primary
-        )
+        return Group {
+            if active {
+                // Only the sung line redraws on the clock; the rest are plain text.
+                ActiveLyricText(lines: document.lines, index: index, base: ink.secondary, fill: ink.primary)
+            } else {
+                Text(line.text).foregroundColor(ink.secondary)
+            }
+        }
             // The same face and weight as the plain style, so switching styles changes the motion
             // and not the type. It was .medium, which read as thin next to the plain lines.
             .font(.system(
@@ -228,14 +243,7 @@ struct LyricsPanelView: View {
             .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
             // Reported in the list's own space, before the displacement below, so the measurement
             // is where the line sits and not where it is being pushed to.
-            .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: LyricRowYKey.self,
-                        value: [index: proxy.frame(in: .named(Self.scrollSpace)).minY]
-                    )
-                }
-            )
+            .background(positionReader(index))
             .offset(y: flips[index] ?? 0)
             .animation(waveAnimation(distance), value: flips[index] ?? 0)
     }
@@ -250,21 +258,6 @@ struct LyricsPanelView: View {
     /// How far the line has been sung, from 0 to 1. A main line runs until the next main line
     /// starts (an ad-lib in the middle does not cut it short). The span is kept between one and
     /// eight seconds, so a line never sweeps in a blink or hangs for a whole verse.
-    private func sweepProgress(for index: Int) -> CGFloat {
-        let lines = document.lines
-        let line = lines[index]
-        let adLib = Self.isAdLib(line.text)
-        var end = line.time + 4
-        for next in lines[(index + 1)...] where next.isTimed {
-            if adLib || !Self.isAdLib(next.text) {
-                end = next.time
-                break
-            }
-        }
-        let span = min(max(end - line.time, 1), 8)
-        let elapsed = player.currentTime - line.time
-        return CGFloat(min(max(elapsed / span, 0), 1))
-    }
 
     /// The rim dissolve, and the only thing at the rim: the text goes, the artwork behind it does
     /// not. The height comes from the workbench, because this is a screen you tune by looking.
@@ -290,12 +283,54 @@ struct LyricsPanelView: View {
     /// Apple style: the list jumps to the new line at once, and every line is shown where it was.
     /// The difference is then taken back out and springs to rest, one line after another, each
     /// after its own delay. The lines follow one path, staggered, rather than gliding as a block.
-    private func flipScroll(_ proxy: ScrollViewProxy) {
-        guard let index = liveFocus else { return }
-        flipFrom = lyricPositions.values
-        proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
-        // If the list did not move, no position change arrives: drop the pending measurement.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { flipFrom = nil }
+    private func beginFlip() {
+        // Readers off and on again, so a second change while the first is measured still gets a
+        // fresh "before" reading.
+        measuring = false
+        flipPhase = .measuringBefore
+        DispatchQueue.main.async { measuring = true }
+        // If the list did not move, no second reading arrives: give up on the measurement.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            if flipPhase != .idle {
+                flipPhase = .idle
+                measuring = false
+            }
+        }
+    }
+
+    private enum FlipPhase { case idle, measuringBefore, measuringAfter }
+
+    /// The reader each line carries, while a focus change is being measured. Off otherwise, so a
+    /// scroll does not measure every line on every frame.
+    @ViewBuilder
+    private func positionReader(_ index: Int) -> some View {
+        if measuring {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: LyricRowYKey.self,
+                    value: [index: proxy.frame(in: .named(Self.scrollSpace)).minY]
+                )
+            }
+        } else {
+            Color.clear
+        }
+    }
+
+    /// How far the current line has been sung, from 0 to 1. Static, so the line that is sung can
+    /// work it out itself on each clock tick, without the whole list doing so.
+    static func sweepProgress(lines: [LyricLine], index: Int, now: TimeInterval) -> CGFloat {
+        let line = lines[index]
+        let adLib = isAdLib(line.text)
+        var end = line.time + 4
+        for next in lines[(index + 1)...] where next.isTimed {
+            if adLib || !isAdLib(next.text) {
+                end = next.time
+                break
+            }
+        }
+        let span = min(max(end - line.time, 1), 8)
+        let elapsed = now - line.time
+        return CGFloat(min(max(elapsed / span, 0), 1))
     }
 
     private func applyFlip(before: [Int: CGFloat], after: [Int: CGFloat]) {
@@ -334,9 +369,24 @@ struct LyricsPanelView: View {
     }
 }
 
-/// Each line's position on screen, kept outside SwiftUI's state so updating it costs nothing.
-final class LyricPositions {
-    var values: [Int: CGFloat] = [:]
+/// The sung line: the only one that redraws on the clock. It works out its own progress.
+private struct ActiveLyricText: View {
+    let lines: [LyricLine]
+    let index: Int
+    let base: Color
+    let fill: Color
+
+    @ObservedObject private var clock = PlaybackClock.shared
+    @EnvironmentObject private var player: LocalPlayer
+
+    var body: some View {
+        LyricSweep(
+            text: lines[index].text,
+            progress: LyricsPanelView.sweepProgress(lines: lines, index: index, now: player.currentTime),
+            base: base,
+            fill: fill
+        )
+    }
 }
 
 /// Reports every line's position in the lyric list's scroll space.
