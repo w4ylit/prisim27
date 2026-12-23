@@ -54,8 +54,8 @@ struct CollectionScreen: View {
     @State private var hero: UIImage?
     @State private var accent: Color = Theme.accent
     @State private var isLoading = false
-    /// The credits sheet for an album with more than one artist.
-    @State private var showingArtists = false
+    /// Whether the artists of an album with more than one are listed under the pill.
+    @State private var creditsOpen = false
     @State private var error: String?
     /// The album key's two halves: the work while it happens, and the fact once it is done.
     @State private var savingAlbum = false
@@ -152,62 +152,115 @@ struct CollectionScreen: View {
             .filter { !$0.isEmpty }
             .joined(separator: " · ")
         let artists = ArtistCredits.names(in: header?.artistName ?? "")
-        return HStack(spacing: 5) {
+        return VStack(spacing: 10) {
             if artists.count > 1 {
-                // More than one artist: the names are one tap away, as circles with their photos.
-                Button {
-                    showingArtists = true
-                } label: {
-                    Text("Multiple artists")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(.white)
+                // More than one artist: a pill that opens in place, listing them with their photos.
+                creditsPill(artists)
+                if !tail.isEmpty {
+                    Text(tail)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(.white.opacity(0.62))
                         .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-                .sheet(isPresented: $showingArtists) {
-                    CreditedArtistsSheet(names: artists)
+                        .minimumScaleFactor(0.6)
                 }
             } else {
-                ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
-                    if index > 0 {
-                        Text(", ")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.5))
+                HStack(spacing: 5) {
+                    ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
+                        if index > 0 {
+                            Text(", ")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.white.opacity(0.5))
+                        }
+                        NavigationLink(
+                            destination: LookupScreen(
+                                request: PageRequest(title: name, lookup: .artist(name))
+                            )
+                        ) {
+                            Text(name)
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    NavigationLink(
-                        destination: LookupScreen(
-                            request: PageRequest(title: name, lookup: .artist(name))
-                        )
-                    ) {
-                        Text(name)
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(.white)
+
+                    if !artists.isEmpty, !tail.isEmpty {
+                        Text("·")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.45))
+                    }
+
+                    if !tail.isEmpty {
+                        Text(tail)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(.white.opacity(0.62))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
-                    .buttonStyle(.plain)
                 }
-
-            }
-
-            if !artists.isEmpty, !tail.isEmpty {
-                Text("·")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.45))
-            }
-
-            if !tail.isEmpty {
-                Text(tail)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white.opacity(0.62))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
             }
         }
         // One centred line that shrinks to fit the page, rather than cutting a long artist name
         // or the year and song count off the end.
         .frame(maxWidth: .infinity)
         .multilineTextAlignment(.center)
+    }
+
+    /// The translucent pill for an album with several artists: "Multiple artists" in bold with an
+    /// arrow. Pressed, it opens in place, and each artist is a row with a circle and an arrow.
+    /// No dividers between the rows.
+    private func creditsPill(_ artists: [String]) -> some View {
+        VStack(spacing: 12) {
+            Button {
+                withAnimation(.easeOut(duration: 0.2)) { creditsOpen.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Text("Multiple artists")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white.opacity(0.75))
+                        .rotationEffect(.degrees(creditsOpen ? 180 : 0))
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(
+                    Capsule()
+                        .fill(.ultraThinMaterial)
+                        .overlay(Capsule().fill(Color.white.opacity(0.10)))
+                )
+                .overlay(Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            if creditsOpen {
+                VStack(spacing: 12) {
+                    ForEach(artists, id: \.self) { name in
+                        NavigationLink(
+                            destination: LookupScreen(request: PageRequest(title: name, lookup: .artist(name)))
+                        ) {
+                            HStack(spacing: 12) {
+                                CreditedArtistAvatar(name: name, size: 36)
+                                Text(name)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
+                                Spacer(minLength: 6)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(.white.opacity(0.6))
+                            }
+                            .frame(width: 240)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
     }
 
     /// The reference's action row, centred: the record's key on the left, play in the middle at
