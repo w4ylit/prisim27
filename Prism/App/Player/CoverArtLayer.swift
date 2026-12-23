@@ -54,11 +54,16 @@ struct CoverArtLayer: View {
                     .aspectRatio(contentMode: .fill)
                     .frame(width: side, height: side)
                     .clipped()
-                    .mask(fadeEnd == nil ? nil : sharpFade)
+                    .mask(fadeEnd == nil ? solidMask : sharpFade)
             }
             .frame(width: width, height: height, alignment: .top)
             .clipped()
         }
+    }
+
+    /// The cover backdrop's sharp cover is not faded: an all-black mask leaves it as it is.
+    private var solidMask: LinearGradient {
+        LinearGradient(colors: [.black], startPoint: .top, endPoint: .bottom)
     }
 
     /// The sharp cover: solid over its top part, clear at its bottom edge, so it dissolves into the
