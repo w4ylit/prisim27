@@ -32,10 +32,13 @@ struct CoverArtLayer: View {
             let room = max(0, pillTop - originY - gapToPill)
             let side = growToPill ? max(width, min(room, height)) : width * zoom
             let start = min(1, side / height)
+            // Full screen: the sharp cover fades out over its lower part, and the blur begins
+            // inside that fade, so the artwork turns into the blur rather than stopping at an edge.
+            let bandStart = fadeEnd == nil ? start : start * 0.55
 
             ZStack(alignment: .top) {
                 if blurs.count == 4 {
-                    let spans = bandSpans(start: start)
+                    let spans = bandSpans(start: bandStart)
                     band(blurs[0], width: width, height: height)
                         .mask(fade(spans[0].0, spans[0].1))
                     band(blurs[1], width: width, height: height)
@@ -51,10 +54,25 @@ struct CoverArtLayer: View {
                     .aspectRatio(contentMode: .fill)
                     .frame(width: side, height: side)
                     .clipped()
+                    .mask(fadeEnd == nil ? nil : sharpFade)
             }
             .frame(width: width, height: height, alignment: .top)
             .clipped()
         }
+    }
+
+    /// The sharp cover: solid over its top part, clear at its bottom edge, so it dissolves into the
+    /// blur below rather than ending on a line. Full screen only.
+    private var sharpFade: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: 0.55),
+                .init(color: .clear, location: 1),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     /// Where the three lower bands start and end. The cover backdrop keeps the original offsets; full
