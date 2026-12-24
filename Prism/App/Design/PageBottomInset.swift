@@ -52,6 +52,11 @@ private struct BottomInsetReader<Content: View>: View {
     let breath: CGFloat
     let content: Content
 
+    /// The home-indicator height, read again once layout has run. The first read happens while
+    /// the sheet is being built, before the window has settled its insets, so the first open
+    /// used the wrong padding until the page was closed and opened again.
+    @State private var screenBottom: CGFloat = 0
+
     private var height: CGFloat {
         switch edge {
         case .underChrome:
@@ -59,7 +64,7 @@ private struct BottomInsetReader<Content: View>: View {
             // it needs is the breath.
             return chrome > 0 ? chrome + breath : breath
         case .fullBleed:
-            return ScreenMetrics.bottomInset + breath
+            return screenBottom + breath
         }
     }
 
@@ -69,6 +74,12 @@ private struct BottomInsetReader<Content: View>: View {
                 .frame(height: height)
                 // Keeps the workbench's "inset" readout honest with the new number.
                 .background(Measure(key: "inset", out: \.measuredInset))
+        }
+        .onAppear {
+            screenBottom = ScreenMetrics.bottomInset
+            DispatchQueue.main.async {
+                screenBottom = ScreenMetrics.bottomInset
+            }
         }
     }
 }

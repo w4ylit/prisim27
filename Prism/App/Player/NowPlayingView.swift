@@ -1012,6 +1012,7 @@ private struct PlayerBody: View {
     }
 
     private var queuePage: some View {
+        GeometryReader { geo in
         ScrollViewReader { proxy in
             // Vertical only. A free ScrollView also moved sideways when the now-playing row was
             // centred, leaving the list pushed right with a gap on the left.
@@ -1022,12 +1023,12 @@ private struct PlayerBody: View {
                             .id(index)
                     }
                 }
-                .padding(.horizontal, 16)
                 .padding(.top, 6)
-                // The list is exactly the width of the sheet. Left to its ideal width, a long
-                // title made the column wider than the screen, and the scroll view centred the
-                // overflow: the list sat left with a gap on the right.
-                .frame(maxWidth: .infinity)
+                // The list is exactly the width of the sheet, set from the sheet's own geometry.
+                // A title's ideal width used to set the column instead, so a long title pushed
+                // the list sideways, and the scroll view centred the overflow.
+                .frame(width: max(0, geo.size.width - 32))
+                .padding(.horizontal, 16)
             }
             .frame(maxWidth: .infinity)
             .clipped()
@@ -1040,6 +1041,7 @@ private struct PlayerBody: View {
                     proxy.scrollTo(now, anchor: .center)
                 }
             }
+        }
         }
         .bottomContentInset(.fullBleed, breath: 20)
     }
