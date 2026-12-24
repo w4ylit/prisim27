@@ -268,15 +268,16 @@ struct DevSection: View {
             Toggle("Classic cover backdrop (backup)", isOn: $dev.classicCoverBackdrop)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("YouTube audio client order")
+                Text("YouTube audio mode")
                     .font(Theme.body(12))
                     .foregroundColor(Theme.textPrimary)
-                Picker("YouTube audio client order", selection: $dev.audioClientOrder) {
+                Picker("YouTube audio mode", selection: $dev.audioClientOrder) {
                     Text("Default").tag("default")
-                    Text("Phone first").tag("phone")
-                    Text("Web first").tag("web")
+                    Text("Refreshed versions").tag("versions")
+                    Text("PO token (web clients)").tag("potoken")
+                    Text("Metrolist script (all clients)").tag("metrolist")
                 }
-                .pickerStyle(SegmentedPickerStyle())
+                .pickerStyle(.menu)
             }
 
             VStack(alignment: .leading, spacing: 6) {

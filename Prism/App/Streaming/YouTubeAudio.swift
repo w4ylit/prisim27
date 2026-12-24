@@ -111,19 +111,39 @@ enum YouTubeAudio {
         ),
     ]
 
-    /// The clients in the order the workbench asks for, so a different one can be tried without a
-    /// new build. "default" is the list above.
+    /// The current client versions, from the same library Metrolist uses. The default list above
+    /// is the old one; the modes after "default" ask with these.
+    private static let refreshedVersions: [(name: String, old: String, new: String)] = [
+        ("WEB_REMIX", "1.20240101.00.00", "1.20260707.12.00"),
+        ("MWEB", "2.20240101.01.00", "2.20260708.05.00"),
+        ("IOS", "19.45.4", "21.26.4"),
+        ("ANDROID", "19.44.38", "21.26.364"),
+        ("ANDROID_VR", "1.60.19", "1.65.10"),
+    ]
+
+    /// The clients in the order and version the Dev Settings mode asks for, so a different one can
+    /// be tried without a new build. "default" is the list above, unchanged.
     private static var ordering: [Client] {
-        let names: [String]
-        switch DevOptions.shared.audioClientOrder {
-        case "phone":
-            names = ["IOS", "ANDROID_VR", "ANDROID", "WEB_REMIX", "MWEB", "TVHTML5_SIMPLY_EMBEDDED_PLAYER"]
-        case "web":
-            names = ["WEB_REMIX", "MWEB", "TVHTML5_SIMPLY_EMBEDDED_PLAYER", "IOS", "ANDROID_VR", "ANDROID"]
-        default:
-            return clients
+        guard DevOptions.shared.audioClientOrder != "default" else { return clients }
+        return clients.map { client in
+            guard let entry = refreshedVersions.first(where: { $0.name == client.name }) else { return client }
+            return Client(
+                name: client.name,
+                version: entry.new,
+                userAgent: client.userAgent.replacingOccurrences(of: entry.old, with: entry.new),
+                extra: client.extra,
+                host: client.host
+            )
         }
-        return names.compactMap { name in clients.first { $0.name == name } }
+    }
+
+    /// The clients whose player request carries a PO token, for the Dev Settings mode.
+    private static var tokenClients: Set<String> {
+        switch DevOptions.shared.audioClientOrder {
+        case "potoken": return ["WEB_REMIX", "MWEB"]
+        case "metrolist": return Set(clients.map(\.name))
+        default: return []
+        }
     }
 
     /// The audio for a video.
@@ -180,12 +200,24 @@ enum YouTubeAudio {
         if let visitor = VisitorData.current { clientFields["visitorData"] = visitor }
         for (key, value) in client.extra { clientFields[key] = value }
 
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "context": ["client": clientFields],
             "videoId": videoID,
             "contentCheckOk": true,
             "racyCheckOk": true,
         ]
+        // A PO token, for the modes that send one. A token that cannot be minted leaves the
+        // request as it was, and the refusal that follows says what YouTube made of it.
+        var poToken: String?
+        if tokenClients.contains(client.name) {
+            do {
+                let token = try await PoToken.token(for: videoID)
+                poToken = token
+                body["serviceIntegrityDimensions"] = ["poToken": token]
+            } catch {
+                Trace.mark("po token skipped for \(client.name): \(error.localizedDescription.prefix(60))")
+            }
+        }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -201,7 +233,15 @@ enum YouTubeAudio {
             throw YouTubeAudioError.unplayable(reason)
         }
         if let format = bestAudio(in: json, client: client.name, userAgent: client.userAgent) {
-            return format
+            guard let poToken else { return format }
+            return Format(
+                url: PoToken.withToken(format.url, poToken),
+                itag: format.itag,
+                mimeType: format.mimeType,
+                bitrateKbps: format.bitrateKbps,
+                client: format.client,
+                userAgent: format.userAgent
+            )
         }
         // No plain MP4 offer, but an HLS playlist: its audio is taken out of the segments.
         if let manifest = hlsManifest(in: json) {
