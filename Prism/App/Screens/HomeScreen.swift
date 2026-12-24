@@ -59,7 +59,11 @@ struct HomeScreen: View {
                     }
                     .padding(.top, 4)
 
-                    if !speedDialGroups.isEmpty {
+                    // YouTube Music's Speed Dial when the feed has one, as Metrolist shows it; the
+                    // album Speed Dial stays as the fallback until the feed arrives.
+                    if !feed.speedDial.isEmpty {
+                        youTubeSpeedDial
+                    } else if !speedDialGroups.isEmpty {
                         speedDial
                     }
 
@@ -69,6 +73,10 @@ struct HomeScreen: View {
 
                     if network.isOnline {
                         onlineHalf
+                    }
+
+                    if !feed.moods.isEmpty {
+                        moodsRow
                     }
 
                     if let pinned {
@@ -316,6 +324,114 @@ struct HomeScreen: View {
                 }
             }
             .padding(.vertical, 2)
+        }
+    }
+
+    // MARK: - Speed Dial and moods (YouTube Music's own, as Metrolist draws them)
+
+    private static let tileWidth: CGFloat = 136
+    private static let tileHeight: CGFloat = 52
+
+    /// Six tiles to a page: two columns, three rows, paged sideways. A page is 280 points, so
+    /// the next one shows at the edge on the smallest iPhone and says there is more.
+    private var youTubeSpeedDial: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Speed dial")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 16) {
+                    ForEach(speedDialPages.indices, id: \.self) { pageIndex in
+                        let page = speedDialPages[pageIndex]
+                        VStack(spacing: 8) {
+                            ForEach(0..<3, id: \.self) { row in
+                                HStack(spacing: 8) {
+                                    ForEach(0..<2, id: \.self) { column in
+                                        let index = row * 2 + column
+                                        if index < page.count {
+                                            speedDialTile(page[index])
+                                        } else {
+                                            Color.clear.frame(width: Self.tileWidth, height: Self.tileHeight)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private var speedDialPages: [[HomeItem]] {
+        let items = feed.speedDial
+        return stride(from: 0, to: items.count, by: 6).map { start in
+            Array(items[start..<min(start + 6, items.count)])
+        }
+    }
+
+    @ViewBuilder
+    private func speedDialTile(_ item: HomeItem) -> some View {
+        if let browseID = item.browseID, item.videoID == nil {
+            NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) {
+                speedDialLabel(item)
+            }
+            .buttonStyle(RowPressStyle())
+        } else {
+            Button {
+                play(item)
+            } label: {
+                speedDialLabel(item)
+            }
+            .buttonStyle(RowPressStyle())
+        }
+    }
+
+    private func speedDialLabel(_ item: HomeItem) -> some View {
+        HStack(spacing: 8) {
+            RemoteArtwork(url: item.artworkURL, size: Self.tileHeight, radius: 6)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(item.subtitle)
+                    .font(Theme.micro(10))
+                    .foregroundColor(Theme.textTertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.trailing, 6)
+        .frame(width: Self.tileWidth, height: Self.tileHeight, alignment: .leading)
+        .background(Theme.panel)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(Rectangle())
+    }
+
+    /// Moods and genres as capsules. Each opens YouTube Music's page for that mood.
+    private var moodsRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Moods & genres")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(feed.moods) { mood in
+                        if let browseID = mood.browseID {
+                            NavigationLink(destination: RemoteDestination(title: mood.title, browseID: browseID)) {
+                                Text(mood.title)
+                                    .font(Theme.detail(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(Capsule(style: .continuous).fill(Theme.panel))
+                                    .overlay(Capsule(style: .continuous).strokeBorder(Theme.edge, lineWidth: 1))
+                            }
+                            .buttonStyle(RowPressStyle())
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
         }
     }
 
