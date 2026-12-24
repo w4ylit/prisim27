@@ -69,10 +69,21 @@ enum SourceMatcher {
 
     /// Every candidate both queries can offer, scored, best first.
     static func ranked(for track: RemoteTrack) async -> [Match] {
+        // The queries are independent, so they are asked together rather than one after another.
+        // The answers are merged in the order the queries are listed, so the ranking is the one
+        // a sequential ask would have given.
+        let terms = queries(for: track)
+        let answers = await withTaskGroup(of: (Int, [SaavnSong]?).self) { group -> [[SaavnSong]?] in
+            for (index, term) in terms.enumerated() {
+                group.addTask { (index, try? await JioSaavn.search(term, limit: 25)) }
+            }
+            var results = [[SaavnSong]?](repeating: nil, count: terms.count)
+            for await (index, found) in group { results[index] = found }
+            return results
+        }
         var candidates: [SaavnSong] = []
         var seen = Set<String>()
-        for query in queries(for: track) {
-            guard let found = try? await JioSaavn.search(query, limit: 25) else { continue }
+        for case let found? in answers {
             for song in found where seen.insert(song.id).inserted {
                 candidates.append(song)
             }

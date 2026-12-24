@@ -133,6 +133,8 @@ final class StreamCache: ObservableObject {
     /// there is a popup allowed: a prefetch or a queue fill happening in the background must
     /// never put a question on the screen.
     func track(for remote: RemoteTrack, choosing: Bool = false) async -> Track? {
+        let started = Date()
+        defer { Trace.mark("track \(Int(Date().timeIntervalSince(started) * 1000)) ms \(remote.title.prefix(18))") }
         if choosing {
             let options = await SourceMatcher.choices(for: remote)
             if options.count > 1,

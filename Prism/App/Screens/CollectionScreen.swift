@@ -407,7 +407,9 @@ struct CollectionScreen: View {
         error = nil
         Task {
             do {
+                let started = Date()
                 let found = try await YTMusicHome.collection(browseID: browseID)
+                Trace.mark("collection page \(Int(Date().timeIntervalSince(started) * 1000)) ms")
                 header = found.header
                 tracks = found.tracks
                 HomeFeed.shared.remember(found, for: browseID)

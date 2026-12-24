@@ -532,7 +532,9 @@ struct ArtistScreen: View {
         error = nil
         Task {
             do {
+                let started = Date()
                 let found = try await YTArtist.page(browseID: browseID)
+                Trace.mark("artist page \(Int(Date().timeIntervalSince(started) * 1000)) ms")
                 page = found
                 HomeFeed.shared.remember(found, for: browseID)
                 await loadHero(found.artworkURL)
