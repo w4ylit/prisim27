@@ -565,41 +565,29 @@ struct SettingsScreen: View {
 private struct SettingsSubpage<Content: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
-    @Environment(\.presentationMode) private var presentation
+
+    /// The scroll space this page's sticky bar reads: one per page.
+    private var space: String { "settings.\(title)" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Button {
-                    presentation.wrappedValue.dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Theme.textPrimary)
-                        .frame(width: 34, height: 34)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressShrinkStyle())
-                .accessibilityLabel("Back")
-
+        // The same parts as an artist or album page: the detail bar with its own way back, a
+        // scroll tracker inside the content, and the name set large at the top of the page. The bar
+        // does not repeat the name while it is off (`StickyTitles`), so the name is not drawn twice.
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: Theme.sectionGap) {
                 Text(title)
-                    .font(Theme.display(28))
+                    .font(Theme.display(30))
                     .foregroundColor(Theme.textPrimary)
-                Spacer(minLength: 0)
+                content()
             }
-            .padding(.top, 4)
-
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: Theme.sectionGap) {
-                    content()
-                }
-                .padding(.bottom, 8)
-            }
-            .bottomContentInset()
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 60)
+            .padding(.bottom, 8)
+            .background(StickyScrollTracker(space: space))
         }
-        .padding(.horizontal, Theme.gutter)
-        .padding(.top, 4)
+        .bottomContentInset()
         .background(Theme.background.ignoresSafeArea())
+        .prismStickyHeader(title: title, space: space)
         .navigationBarHidden(true)
         .keepsSwipeBack()
     }
