@@ -106,6 +106,16 @@ final class LocalPlayer: ObservableObject {
     private let defaults = UserDefaults.standard
 
     private var audioFile: AVAudioFile?
+    /// The streamed song's player (Streaming and Mixed). Fast start: no EQ on this path yet.
+    let network = StreamingPlayback()
+    /// Mixed: the saved copy of a streamed song is started once it has played for a while.
+    private var mixedCacheStarted = false
+    /// A streamed song that will not play is handed back here, to be saved and played instead.
+    var streamFallback: ((Track, @escaping (Track?) -> Void) -> Void)?
+    /// Mixed: starts saving a streamed song in the background.
+    var cacheWhileStreaming: ((Track) -> Void)?
+    /// Mixed: removes a streamed song's saved copy once it has ended.
+    var discardCache: ((Track) -> Void)?
     /// The one format the node → EQ → mixer chain is connected with, chosen from
     /// the first file that plays and then **never changed**. Anything that does
     /// not match is converted into it (see `StreamConverter`), because
@@ -334,6 +344,14 @@ final class LocalPlayer: ObservableObject {
     }
 
     func resume() {
+        if network.isLoaded {
+            activateSession()
+            network.play()
+            isPlaying = true
+            startClock()
+            updateNowPlaying()
+            return
+        }
         if fallback.isLoaded {
             activateSession()
             fallback.play()
@@ -364,6 +382,7 @@ final class LocalPlayer: ObservableObject {
 
     func pause() {
         fallback.pause()
+        network.pause()
         if fadeOnPause, audioFile != nil, !fallback.isLoaded, node.isPlaying {
             rampVolume(to: 0, seconds: 0.07) { [weak self] in
                 self?.node.pause()
@@ -413,6 +432,12 @@ final class LocalPlayer: ObservableObject {
         guard current != nil else { return }
         let clamped = min(max(0, time), max(0, duration - 0.15))
         let wasPlaying = isPlaying
+        if network.isLoaded {
+            network.seek(to: clamped)
+            currentTime = clamped
+            updateNowPlaying()
+            return
+        }
         if fallback.isLoaded {
             fallback.currentTime = clamped
             currentTime = clamped
@@ -425,6 +450,7 @@ final class LocalPlayer: ObservableObject {
 
     func stop() {
         fallback.stop()
+        network.stop()
         streamer?.cancel()
         streamer = nil
         node.stop()
@@ -499,6 +525,7 @@ final class LocalPlayer: ObservableObject {
             streamer = nil
             node.stop()
             fallback.stop()
+            network.stop()
             audioFile = nil
             stopClock()
             current = track
@@ -560,8 +587,14 @@ final class LocalPlayer: ObservableObject {
         streamer = nil
         node.stop()
         fallback.stop()
+        network.stop()
         audioFile = nil
         lastError = nil
+
+        if track.streamKey != nil {
+            startStream(track: track, at: time, autoplay: autoplay)
+            return
+        }
 
         guard let file = try? AVAudioFile(forReading: OpusMP4.playableURL(for: track.url)) else {
             // Opus in an MP4 is the one container the system cannot open at all.
@@ -692,6 +725,70 @@ final class LocalPlayer: ObservableObject {
             isPlaying = false
             stopClock()
             lastError = "\(reason) / \(error.localizedDescription)"
+        }
+    }
+
+    // MARK: - Streaming
+
+    /// Plays the song from its network address. The file engine is stopped while a song streams;
+    /// it starts again for the next file song.
+    private func startStream(track: Track, at time: TimeInterval, autoplay: Bool) {
+        Trace.mark("stream \(track.title.prefix(20))")
+        isPreparing = false
+        engine.stop()
+        node.stop()
+        audioFile = nil
+        mixedCacheStarted = false
+        network.onFinish = { [weak self] in self?.streamFinished() }
+        network.onFailure = { [weak self] message in self?.streamFailed(message) }
+        network.load(url: track.url, headers: track.streamHeaders ?? [:], at: time, autoplay: autoplay)
+        duration = track.duration
+        currentTime = time
+        isPlaying = autoplay
+        lastError = nil
+        if autoplay { startClock() } else { stopClock() }
+        updateNowPlaying()
+    }
+
+    private func streamFinished() {
+        if DevOptions.shared.songSource == .mixed, queue.indices.contains(queueIndex) {
+            discardCache?(queue[queueIndex])
+        }
+        network.stop()
+        advance(by: 1, userInitiated: false)
+    }
+
+    /// The stream would not play. The song is saved in the background and played from the saved
+    /// copy, from the same place, so the listener hears a short pause rather than a skip.
+    private func streamFailed(_ message: String) {
+        Trace.mark("stream failed: \(message.prefix(40))")
+        network.stop()
+        guard queue.indices.contains(queueIndex), let saveAndPlay = streamFallback else {
+            isPlaying = false
+            stopClock()
+            lastError = message
+            return
+        }
+        let index = queueIndex
+        let requested = queue[index]
+        let resumeAt = currentTime
+        isPreparing = true
+        isPlaying = false
+        stopClock()
+        saveAndPlay(requested) { [weak self] saved in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isPreparing = false
+                guard let saved else {
+                    self.lastError = "Could not play \(requested.title)."
+                    return
+                }
+                if self.queue.indices.contains(index), self.queue[index].id == requested.id {
+                    self.queue[index] = saved
+                    self.queueIndex = index
+                    self.loadCurrent(from: resumeAt, autoplay: true)
+                }
+            }
         }
     }
 
@@ -936,6 +1033,16 @@ final class LocalPlayer: ObservableObject {
             if fallback.isLoaded {
                 // AVAudioPlayer owns the position; the wall clock would drift.
                 next = min(duration, fallback.currentTime)
+            } else if network.isLoaded {
+                // The stream owns the position, as AVAudioPlayer does for the fallback.
+                next = network.currentTime
+                if network.duration > 0 { duration = network.duration }
+                // Mixed: after 20 seconds of streaming, start saving the song in the background.
+                if DevOptions.shared.songSource == .mixed, !mixedCacheStarted, next >= 20,
+                   queue.indices.contains(queueIndex) {
+                    mixedCacheStarted = true
+                    cacheWhileStreaming?(queue[queueIndex])
+                }
             } else {
                 // Wall-clock advance: playback is real-time, and this survives
                 // the node's sample counter spanning several segments.

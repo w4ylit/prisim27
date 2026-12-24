@@ -135,9 +135,14 @@ final class StreamCache: ObservableObject {
     /// `choosing` is true for the one resolution a person started — the row they pressed. Only
     /// there is a popup allowed: a prefetch or a queue fill happening in the background must
     /// never put a question on the screen.
-    func track(for remote: RemoteTrack, choosing: Bool = false) async -> Track? {
+    func track(for remote: RemoteTrack, choosing: Bool = false, forceDownload: Bool = false) async -> Track? {
         let started = Date()
         defer { Trace.mark("track \(Int(Date().timeIntervalSince(started) * 1000)) ms \(remote.title.prefix(18))") }
+        // Streaming and Mixed: the song plays from its network address and nothing is saved first.
+        // A song with no address falls through to the download below.
+        if !forceDownload, DevOptions.shared.songSource != .download, let streamed = await streamTrack(for: remote) {
+            return streamed
+        }
         if choosing {
             let options = await SourceMatcher.choices(for: remote)
             if options.count > 1,
@@ -156,6 +161,46 @@ final class StreamCache: ObservableObject {
         // Not there, or there but unplayable. YouTube Music is the last resort.
         Trace.mark("yt fallback: \(remote.title.prefix(22))")
         return await youTubeTrack(for: remote)
+    }
+
+    /// The song's audio as a network address, for the streaming player. Only YouTube Music is
+    /// streamed for now. nil when there is no address, and the caller downloads instead.
+    func streamTrack(for remote: RemoteTrack) async -> Track? {
+        guard let format = try? await YouTubeAudio.audioURL(videoID: remote.id) else {
+            Trace.mark("stream: no address for \(remote.title.prefix(18))")
+            return nil
+        }
+        let cover = await ArtworkSource.current.coverURL(for: remote)
+        let artwork = await artworkData(url: cover, key: remote.id)
+        var track = Track(
+            url: format.url,
+            title: remote.title,
+            artist: remote.artist,
+            album: remote.album,
+            duration: remote.duration,
+            sampleRate: 44_100,
+            bitDepth: 0,
+            bitrateKbps: bitrateFor(remote.id, format.bitrateKbps),
+            format: "M4A",
+            artworkData: artwork,
+            sizeBytes: 0,
+            albumID: remote.albumID,
+            videoID: remote.id,
+            youTubeArtwork: remote.artworkURL
+        )
+        track.streamHeaders = ["User-Agent": format.userAgent]
+        track.streamKey = "stream:\(remote.id)"
+        lastError = nil
+        return track
+    }
+
+    /// Removes a song's saved copy from the cache. The library's downloads are kept elsewhere and
+    /// are not touched. Mixed mode calls this once a streamed song has ended.
+    func discardCachedAudio(for remote: RemoteTrack) {
+        let base = folder.appendingPathComponent("yt-\(remote.id)")
+        for ext in ["m4a", "aac"] {
+            try? FileManager.default.removeItem(at: base.appendingPathExtension(ext))
+        }
     }
 
     /// Asks every saved add-on for its manifest again and replaces the copy kept here, so a changed

@@ -8,8 +8,9 @@ import SwiftUI
 /// revealed by long-pressing the version number, and every value is persisted so a
 /// tuning session survives a rebuild.
 /// Where a song's audio comes from when it plays. Download saves the whole song first, which is
-/// what the app does today. Streaming and Mixed are the planned faster paths: they are stored
-/// here so they can be tried, but they are not active yet, so they still download.
+/// what the app does today. Streaming plays from the network at once. Mixed streams and saves
+/// the song in the background. Streaming covers YouTube Music songs; a song that cannot stream
+/// is downloaded as before.
 enum SongSource: String, CaseIterable, Identifiable {
     case download
     case streaming
@@ -28,7 +29,8 @@ enum SongSource: String, CaseIterable, Identifiable {
     var note: String {
         switch self {
         case .download: return "Each song is saved to the phone before it plays. This is what the app does now."
-        case .streaming, .mixed: return "Not active yet. Songs are still saved to the phone before they play."
+        case .streaming: return "Songs start from YouTube Music without waiting for the whole file. Streamed songs have no EQ yet."
+        case .mixed: return "Songs stream, and are saved in the background after 20 seconds. The saved copy is removed when the song ends."
         }
     }
 }

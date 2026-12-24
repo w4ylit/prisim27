@@ -63,6 +63,29 @@ final class RemoteAutoplay: ObservableObject {
                 RemoteAutoplay.shared.resolve(placeholder, completion: completion)
             }
         }
+        // A stream that will not play is saved and played from the saved copy.
+        player.streamFallback = { [weak self] track, completion in
+            Task { @MainActor in
+                guard let self, let remote = self.origin[track.id] ?? self.named[track.id] else {
+                    completion(nil)
+                    return
+                }
+                completion(await StreamCache.shared.track(for: remote, forceDownload: true))
+            }
+        }
+        // Mixed: save a streamed song in the background, and remove the copy once it has ended.
+        player.cacheWhileStreaming = { [weak self] track in
+            Task { @MainActor in
+                guard let self, let remote = self.origin[track.id] ?? self.named[track.id] else { return }
+                _ = await StreamCache.shared.track(for: remote, forceDownload: true)
+            }
+        }
+        player.discardCache = { [weak self] track in
+            Task { @MainActor in
+                guard let self, let remote = self.origin[track.id] ?? self.named[track.id] else { return }
+                StreamCache.shared.discardCachedAudio(for: remote)
+            }
+        }
     }
 
     /// Plays a collection: the tapped row first, the rest as names the engine

@@ -33,7 +33,13 @@ struct Track: Identifiable, Hashable, Codable {
     var youTubeArtwork: URL? = nil
     var jioSaavnArtwork: URL? = nil
 
-    var id: String { url.path }
+    /// Headers for a streamed song's audio requests: the User-Agent its address was minted under.
+    var streamHeaders: [String: String]? = nil
+    /// Identifies a streamed song. Its address is shared by every stream on its host, so the id
+    /// cannot come from the path.
+    var streamKey: String? = nil
+
+    var id: String { streamKey ?? url.path }
 
     /// Decoded artwork, cached by track. `artwork` used to decode the JPEG on
     /// every access, and the player redraws five times a second — that alone

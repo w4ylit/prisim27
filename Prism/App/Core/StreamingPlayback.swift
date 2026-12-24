@@ -15,6 +15,9 @@ final class StreamingPlayback {
     private(set) var duration: TimeInterval = 0
     private(set) var isPlaying = false
 
+    /// True while a stream is loaded, so the caller knows which engine owns playback.
+    var isLoaded: Bool { item != nil }
+
     /// Called when the song reaches its end.
     var onFinish: (() -> Void)?
     /// Called when the stream cannot be played. The message says why.
