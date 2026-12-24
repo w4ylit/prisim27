@@ -228,6 +228,11 @@ final class StreamCache: ObservableObject {
                 // The same User-Agent the address was minted under: see `YouTubeAudio.Format`.
                 var download = URLRequest(url: format.url)
                 download.setValue(format.userAgent, forHTTPHeaderField: "User-Agent")
+                // The names of the address's parameters, never their values: enough to tell
+                // whether a refused address carried a PO token (`pot`) or a throttle key (`n`).
+                let names = (URLComponents(url: format.url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
+                    .map(\.name).sorted().joined(separator: ",")
+                Trace.mark("yt.audio \(format.client) download params \(names.prefix(200))")
                 let (temporary, response) = try await URLSession.shared.download(for: download)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 200
                 guard status == 200 else { throw YouTubeAudioError.http(status) }
