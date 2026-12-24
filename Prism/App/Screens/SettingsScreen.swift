@@ -52,7 +52,7 @@ struct SettingsScreen: View {
                     SectionLabel(text: "Extra music sources")
                     AddonSettingsPanel()
 
-                    SectionLabel(text: "Troubleshooting")
+                    SectionLabel(text: "Diagnostics")
                     troubleshootingCard
 
                     if dev.workbenchOpen {
@@ -200,7 +200,7 @@ struct SettingsScreen: View {
                 }
             }
             divider
-            settingRow("Even out loudness", "Stops quiet songs from sounding much quieter than loud ones.") {
+            settingRow("ReplayGain", "Stops quiet songs from sounding much quieter than loud ones.") {
                 Toggle("", isOn: Binding(get: { player.replayGainEnabled }, set: { player.replayGainEnabled = $0 }))
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
@@ -212,7 +212,7 @@ struct SettingsScreen: View {
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }
             divider
-            settingRow("Original sound", "Plays the file as it was recorded, with no changes added.", value: player.bitPerfectMode ? "On" : "Off") {
+            settingRow("Bit-perfect", "Plays the file as it was recorded, with no changes added.", value: player.bitPerfectMode ? "On" : "Off") {
                 Toggle("", isOn: Binding(get: { player.bitPerfectMode }, set: { player.bitPerfectMode = $0 }))
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))

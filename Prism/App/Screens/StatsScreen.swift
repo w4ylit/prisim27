@@ -421,25 +421,14 @@ struct DriftingBackground: View {
     }
 }
 
-/// The Analytics sheet the top-right circle opens. Settings is one tap away from here, so
-/// nothing about the account, the look or the sources is lost.
+/// The analytics page, opened straight from the chart circle on Home and Library.
 struct AnalyticsSheet: View {
     @Environment(\.presentationMode) private var presentation
-    @State private var showingSettings = false
 
     var body: some View {
         NavigationView {
             StatsScreen()
                 .toolbar {
-                    ToolbarItem(placement: .navigationBarLeading) {
-                        Button {
-                            showingSettings = true
-                        } label: {
-                            Image(systemName: "gearshape.fill")
-                                .foregroundColor(Theme.textSecondary)
-                        }
-                        .accessibilityLabel("Settings")
-                    }
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button("Done") { presentation.wrappedValue.dismiss() }
                             .font(Theme.detail(13))
@@ -448,8 +437,5 @@ struct AnalyticsSheet: View {
                 }
         }
         .navigationViewStyle(.stack)
-        .sheet(isPresented: $showingSettings) {
-            SettingsSheet()
-        }
     }
 }

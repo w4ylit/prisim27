@@ -108,12 +108,13 @@ struct SearchScreen: View {
                         .accessibilityLabel("Clear search")
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .panel(radius: 12, fill: Theme.panel)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .panel(radius: 14, fill: Theme.panel)
 
                 if !trimmed.isEmpty {
                     scopePills
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
                 ScrollView(showsIndicators: false) {
@@ -127,7 +128,7 @@ struct SearchScreen: View {
                         } else if showsNothingAtAll {
                             EmptyNote(
                                 icon: "music.note",
-                                title: "No Results",
+                                title: "No results",
                                 message: "Nothing matches \u{201C}\(trimmed)\u{201D}."
                             )
                         } else {
@@ -173,9 +174,11 @@ struct SearchScreen: View {
                         }
                     }
                     .reportsScrollDepth(.search)
+                    .animation(.easeOut(duration: 0.22), value: streaming.results.count)
                 }
                 .bottomContentInset()
             }
+            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: trimmed.isEmpty)
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 4)
             .background(Theme.background.ignoresSafeArea())
@@ -219,9 +222,10 @@ struct SearchScreen: View {
                         .foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Catalogue from YouTube Music · audio matched and downloaded on first play")
-                    .font(Theme.mono(9))
+                Text("From YouTube Music. A song is matched and saved the first time you play it.")
+                    .font(Theme.micro(11))
                     .foregroundColor(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
             } else if streaming.state == .loading {
                 HStack(spacing: 8) {
@@ -383,17 +387,25 @@ struct SearchScreen: View {
             HStack(spacing: 6) {
                 ForEach(Scope.allCases) { entry in
                     let selected = entry == scope
-                    Button(action: { scope = entry }) {
-                        Text(entry.title.uppercased())
-                            .font(Theme.micro(10))
-                            .tracking(1.1)
-                            .foregroundColor(selected ? Theme.background : Theme.textSecondary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(selected ? Theme.textPrimary : Theme.panel)
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { scope = entry }
+                    } label: {
+                        Text(entry.title)
+                            .font(Theme.detail(13))
+                            .foregroundColor(selected ? Color.white : Theme.textSecondary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(selected ? Theme.accent : Theme.panel)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(selected ? Color.clear : Theme.edge, lineWidth: 1)
+                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RowPressStyle())
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
         }
