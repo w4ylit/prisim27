@@ -146,15 +146,14 @@ final class StreamCache: ObservableObject {
                 return track
             }
         }
-        // JioSaavn first: it is faster, gives a better bitrate, and is where most
+        // The listener's add-ons come first, in the order they were added.
+        if let track = await addonTrack(for: remote) { return track }
+        // Then JioSaavn: it is faster, gives a better bitrate, and is where most
         // of the catalogue lives.
         if let song = await SourceMatcher.bestMatch(for: remote) {
             if let track = await track(for: song, remoteArtwork: remote.artworkURL) { return track }
         }
-        // Not there, or there but unplayable — regional releases, new singles,
-        // covers, uploads. The listener's own add-ons are asked next, then the
-        // catalogue that named the track.
-        if let track = await addonTrack(for: remote) { return track }
+        // Not there, or there but unplayable. YouTube Music is the last resort.
         Trace.mark("yt fallback: \(remote.title.prefix(22))")
         return await youTubeTrack(for: remote)
     }
@@ -164,6 +163,7 @@ final class StreamCache: ObservableObject {
     /// is written to the log and the next add-on is asked.
     private func addonTrack(for remote: RemoteTrack) async -> Track? {
         let addons = await MainActor.run { AddonStore.shared.addons }
+        if addons.isEmpty { Trace.mark("addons: none saved") }
         for addon in addons {
             let host = AddonClient.redact(addon.base)
             do {
