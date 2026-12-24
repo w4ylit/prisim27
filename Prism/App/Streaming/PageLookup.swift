@@ -66,10 +66,18 @@ enum PageLookup {
     /// title is checked before it is trusted. Returns nil when it does not match.
     static func verifiedAlbum(_ browseID: String, album: String) async -> String? {
         guard browseID.hasPrefix("MPRE") else { return nil }
-        guard let page = try? await YTMusicHome.collection(browseID: browseID),
-              let header = page.header,
-              sameTitle(header.title, album)
-        else { return nil }
+        guard let page = try? await YTMusicHome.collection(browseID: browseID) else {
+            Trace.mark("verify \(browseID) failed: page did not load")
+            return nil
+        }
+        guard let header = page.header else {
+            Trace.mark("verify \(browseID) failed: page has no header")
+            return nil
+        }
+        guard sameTitle(header.title, album) else {
+            Trace.mark("verify \(browseID) failed: title '\(header.title)' is not '\(album)'")
+            return nil
+        }
         return browseID
     }
 

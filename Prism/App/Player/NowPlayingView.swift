@@ -507,6 +507,7 @@ private struct PlayerBody: View {
             if let videoID = track.videoID, let asked = await InnerTube.albumID(forVideo: videoID) {
                 candidates.append(asked)
             }
+            Trace.mark("album tap \(track.album) candidates \(candidates.count) \(candidates.joined(separator: ","))")
             for candidate in candidates {
                 if let verified = await PageLookup.verifiedAlbum(candidate, album: track.album) {
                     await MainActor.run {
@@ -519,6 +520,7 @@ private struct PlayerBody: View {
                     return
                 }
             }
+            Trace.mark("album tap \(track.album) no page verified, searching by name")
             await MainActor.run { openAlbumByName(track) }
         }
     }
