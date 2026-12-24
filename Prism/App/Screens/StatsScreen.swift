@@ -13,6 +13,9 @@ struct StatsScreen: View {
     @ObservedObject private var log = PlayLog.shared
 
     private var summary: PlayLog.Summary { log.summary() }
+    /// The account's YouTube Music history, read when the phone has no play log of its own.
+    @State private var history: [HistorySection] = []
+    @State private var historyLoaded = false
     private var month: (title: String, summary: PlayLog.Summary) {
         let formatter = DateFormatter()
         formatter.locale = Locale.current
@@ -26,7 +29,12 @@ struct StatsScreen: View {
                 headline
 
                 if log.events.isEmpty {
-                    emptyState
+                    if history.isEmpty {
+                        emptyState
+                            .task { await loadHistory() }
+                    } else {
+                        historyBody
+                    }
                 } else {
                     hero
                     HStack(alignment: .top, spacing: 12) {
@@ -252,6 +260,57 @@ struct StatsScreen: View {
 
     /// The top five, each with its rank and a bar sized against the first place.
     @ViewBuilder
+    /// Reads the YouTube Music history once, for the page to rank.
+    private func loadHistory() async {
+        guard !historyLoaded, YouTubeAuth.isSignedIn || YouTubeSession.shared.isSignedIn else { return }
+        historyLoaded = true
+        do {
+            history = try await HistoryReader.fetch()
+        } catch {
+            Trace.mark("analytics: history failed: \(error.localizedDescription.prefix(60))")
+        }
+    }
+
+    /// Plays per artist and per song, counted from the YouTube Music history.
+    private var historyTallies: (artists: [PlayLog.Tally], songs: [PlayLog.Tally]) {
+        var artists: [String: (plays: Int, seconds: Double)] = [:]
+        var songs: [String: (title: String, plays: Int, seconds: Double)] = [:]
+        for track in history.flatMap(\.tracks) {
+            var artist = artists[track.artist] ?? (0, 0)
+            artist.plays += 1
+            artist.seconds += track.duration
+            artists[track.artist] = artist
+            var song = songs[track.id] ?? ("\(track.title) · \(track.artist)", 0, 0)
+            song.plays += 1
+            song.seconds += track.duration
+            songs[track.id] = song
+        }
+        func sorted(_ list: [PlayLog.Tally]) -> [PlayLog.Tally] {
+            list.filter { !$0.name.isEmpty }
+                .sorted { $0.plays != $1.plays ? $0.plays > $1.plays : $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+        let artistList = artists.map { PlayLog.Tally(name: $0.key, plays: $0.value.plays, seconds: $0.value.seconds) }
+        let songList = songs.values.map { PlayLog.Tally(name: $0.title, plays: $0.plays, seconds: $0.seconds) }
+        return (sorted(artistList), sorted(songList))
+    }
+
+    /// The page when the phone has no play log: the account's YouTube Music history, ranked.
+    private var historyBody: some View {
+        let tallies = historyTallies
+        return VStack(alignment: .leading, spacing: 16) {
+            card {
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionTitle("From YouTube Music history")
+                    Text("\(history.flatMap(\.tracks).count) plays across \(history.count) periods.")
+                        .font(Theme.detail(13))
+                        .foregroundColor(Theme.textSecondary)
+                }
+            }
+            topList("Top artists", tallies.artists)
+            topList("Top songs", tallies.songs)
+        }
+    }
+
     private func topList(_ title: String, _ tallies: [PlayLog.Tally]) -> some View {
         if !tallies.isEmpty {
             let top = Array(tallies.prefix(5))

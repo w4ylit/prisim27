@@ -73,12 +73,6 @@ struct HomeScreen: View {
                         fourRowPager(title: "Quick picks", tracks: dailyPicks)
                     }
 
-                    // Today's mixes from the account's history: a stretch of past listening each,
-                    // most played first. Made once a day, so they change when the day does.
-                    ForEach(history.mixes, id: \.title) { mix in
-                        songColumns(title: mix.title + " · " + mix.subtitle, items: mix.songs.map(\.homeItem))
-                    }
-
                     if network.isOnline {
                         onlineHalf
                     }
@@ -493,7 +487,7 @@ struct HomeScreen: View {
             .padding(.vertical, 6)
         }
 
-        ForEach(feed.shelves) { shelf in
+        ForEach(Array(feed.shelves.enumerated()), id: \.element.id) { index, shelf in
             // A Group gives the conditional one view, so the transition and animation below attach to it.
             Group {
                 if !shelf.items.isEmpty, shelf.items.allSatisfy({ $0.videoID != nil }) {
@@ -508,7 +502,117 @@ struct HomeScreen: View {
             // Shelves ease in as the feed arrives, instead of appearing all at once.
             .transition(.opacity.combined(with: .offset(y: 14)))
             .animation(.spring(response: 0.5, dampingFraction: 0.86), value: feed.shelves.count)
+
+            // The day's history mixes sit among the shelves, spread through them, one after another.
+            ForEach(mixes(after: index, of: feed.shelves.count), id: \.title) { mix in
+                historyMixShelf(mix)
+            }
         }
+
+        // With no shelves from YouTube Music, the mixes still show, one after another.
+        if feed.shelves.isEmpty {
+            ForEach(history.mixes, id: \.title) { mix in
+                historyMixShelf(mix)
+            }
+        }
+    }
+
+    /// The mixes that come after a shelf: spread evenly through the feed, so the first sits a third
+    /// of the way down the shelves, the next two-thirds, and so on.
+    private func mixes(after index: Int, of count: Int) -> [StoredMix] {
+        let total = history.mixes.count
+        guard total > 0, count > 0 else { return [] }
+        return history.mixes.enumerated().compactMap { position, mix in
+            let slot = (position + 1) * count / (total + 1) - 1
+            return max(0, slot) == index ? mix : nil
+        }
+    }
+
+    /// A day's mix, drawn as the artist page's Top songs shelf is: the title, a Play all pill, then
+    /// columns of four rows with 56-point sleeves.
+    private func historyMixShelf(_ mix: StoredMix) -> some View {
+        let count = mix.songs.count
+        let columns: [[Int]] = stride(from: 0, to: count, by: 4).map { start in
+            Array(start..<min(start + 4, count))
+        }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(mix.title)
+                        .font(Theme.title(22))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(2)
+                    Text(mix.subtitle)
+                        .font(Theme.micro(10))
+                        .foregroundColor(Theme.textTertiary)
+                }
+                Spacer(minLength: 8)
+                Button {
+                    playMix(mix, from: 0)
+                } label: {
+                    Text("Play all")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .padding(.horizontal, 14)
+                        .frame(height: 32)
+                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                }
+                .buttonStyle(PressShrinkStyle())
+            }
+
+            GeometryReader { geo in
+                SnapColumnRail(
+                    width: geo.size.width,
+                    height: CGFloat(4 * 56 + 3 * 12),
+                    columnCount: columns.count,
+                    peek: 28
+                ) { column in
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(columns[column], id: \.self) { position in
+                            historySongRow(mix, position)
+                        }
+                    }
+                }
+            }
+            .frame(height: CGFloat(4 * 56 + 3 * 12))
+        }
+    }
+
+    /// One song of a mix, in the Top songs row: the sleeve, then the title and the artist.
+    private func historySongRow(_ mix: StoredMix, _ index: Int) -> some View {
+        let item = mix.songs[index].homeItem
+        return Button {
+            playMix(mix, from: index)
+        } label: {
+            HStack(spacing: 12) {
+                RemoteArtwork(url: item.artworkURL, size: 56, radius: 4)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text(item.subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundColor(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(height: 56)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .homeItemMenu(item)
+    }
+
+    /// Plays a mix from one of its songs, and queues the rest of it after.
+    private func playMix(_ mix: StoredMix, from index: Int) {
+        let remotes = mix.songs.compactMap { $0.homeItem.remote }
+        guard remotes.indices.contains(index) else { return }
+        player.prepare(StreamCache.shared.placeholder(for: remotes[index]))
+        app.showPlayer = true
+        Task { await RemoteAutoplay.shared.play(remotes, startingAt: index, player: player) }
     }
 
     /// A shelf of songs as Quick picks draws them, under the shelf's own title.

@@ -43,13 +43,38 @@ enum LyricParser {
                 rest = rest[rest.index(after: close)...]
             }
             guard !times.isEmpty else { continue }
-            let text = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = stripWordTimes(rest.trimmingCharacters(in: .whitespacesAndNewlines))
             guard !text.isEmpty else { continue }
             for time in times {
                 out.append(LyricLine(time: time, text: text))
             }
         }
         return out.sorted { $0.time < $1.time }
+    }
+
+    /// Removes word-timing tags (`<mm:ss.xx>`) from a line of enhanced LRC. The line keeps its own
+    /// time and its words; the per-word tags are dropped, so they never show up as text.
+    static func stripWordTimes(_ text: String) -> String {
+        var out = ""
+        var inTag = false
+        var tag = ""
+        for character in text {
+            if inTag {
+                if character == ">" {
+                    inTag = false
+                    if timestamp(tag) == nil { out += "<" + tag + ">" }
+                } else {
+                    tag.append(character)
+                }
+            } else if character == "<" {
+                inTag = true
+                tag = ""
+            } else {
+                out.append(character)
+            }
+        }
+        if inTag { out += "<" + tag }
+        return out.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
     /// Converts plain (untimed) lyrics into lines that are never highlighted

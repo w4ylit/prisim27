@@ -168,15 +168,12 @@ final class TTMLLines: NSObject, XMLParserDelegate {
         }
     }
 
+    /// Word-synced lines are taken as plain lines: the line's start and its whole text. The word
+    /// timings are not used, so the panel never gets a line it cannot lay out line by line.
     private func emitLine(at start: TimeInterval) {
-        if !lineWords.isEmpty {
-            let text = lineWords.map(\.text).joined(separator: " ")
-            lines.append(LyricLine(time: start, text: text, isTimed: true, words: lineWords))
-        } else {
-            let text = plainText.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-            guard !text.isEmpty else { return }
-            lines.append(LyricLine(time: start, text: text))
-        }
+        let text = plainText.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        guard !text.isEmpty else { return }
+        lines.append(LyricLine(time: start, text: text))
     }
 
     private func localName(_ name: String) -> String {

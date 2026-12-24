@@ -328,7 +328,7 @@ enum PlayerTimestamp {
         // The current player is named by the iframe loader, or by the music site's home page when
         // the loader does not name it. Each step says what it found, so a failure is visible.
         var hash: String?
-        for source in ["https://www.youtube.com/iframe_api", "https://music.youtube.com/"] {
+        for source in ["https://www.youtube.com/iframe_api", "https://music.youtube.com/", "https://www.youtube.com/watch?v=jNQXAC9IVRw"] {
             guard let body = await tryText(source) else { continue }
             if let found = firstMatch(#"/s/player/([a-zA-Z0-9_-]{8})/"#, in: body) {
                 hash = found
@@ -366,6 +366,9 @@ enum PlayerTimestamp {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        // Outside the EU-consent gate: without this cookie a visitor from Europe gets the consent page,
+        // which names no player, and the timestamp is never found.
+        request.setValue("SOCS=CAI", forHTTPHeaderField: "Cookie")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return String(decoding: data, as: UTF8.self)

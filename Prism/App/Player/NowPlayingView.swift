@@ -627,12 +627,13 @@ private struct PlayerBody: View {
                 strength: Glass.enabled ? DevOptions.shared.pillStrength : 0.94
             )
         )
-        // The now-playing line: just above the pill's top edge, painted in the accent up to where the
-        // song has got to. It sits outside the pill and over its edge, as BitChord's sits over its scrubber.
+        // The current lyric line, just above the pill: painted in the accent up to where the line has
+        // been sung, grey after it. It sits in the gap above the pill, as BitChord's sits on its scrubber.
         .overlay(alignment: .top) {
-            NowPlayingLine(accent: accent)
+            NowPlayingLyricLine(accent: accent)
                 .padding(.horizontal, 14)
-                .offset(y: -9)
+                .frame(height: 14)
+                .offset(y: -18)
         }
     }
 
@@ -1333,24 +1334,41 @@ private struct QueueMoreRow: View {
     }
 }
 
-// MARK: - Now-playing line
+// MARK: - Now-playing lyric line
 
-/// A thin line painted in the accent up to the point the song has reached, and grey after it.
-private struct NowPlayingLine: View {
+/// The lyric line being sung, drawn above the player pill. The part of it that has been sung is
+/// painted in the accent; the rest stays grey. Shows nothing for untimed or missing lyrics.
+private struct NowPlayingLyricLine: View {
     @EnvironmentObject private var player: LocalPlayer
     @ObservedObject private var clock = PlaybackClock.shared
     var accent: Color
 
     var body: some View {
-        GeometryReader { geo in
+        if let lyrics = player.lyrics, lyrics.isSynced,
+           let index = player.focusLineIndex, lyrics.lines.indices.contains(index) {
+            let line = lyrics.lines[index]
+            let end = lyrics.lines.indices.contains(index + 1) ? lyrics.lines[index + 1].time : player.duration
+            let span = max(0.5, end - line.time)
+            let fraction = min(1, max(0, (player.currentTime - line.time) / span))
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.22))
-                Capsule()
-                    .fill(accent)
-                    .frame(width: max(0, geo.size.width * player.progress))
+                Text(line.text)
+                    .foregroundColor(Color.white.opacity(0.35))
+                Text(line.text)
+                    .foregroundColor(accent)
+                    .mask(
+                        GeometryReader { geo in
+                            HStack(spacing: 0) {
+                                Rectangle().frame(width: geo.size.width * fraction)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    )
             }
+            .font(Theme.body(12))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Color.clear
         }
-        .frame(height: 3)
-        .allowsHitTesting(false)
     }
 }
