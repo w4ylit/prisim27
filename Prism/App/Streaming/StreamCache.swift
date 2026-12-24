@@ -237,7 +237,7 @@ final class StreamCache: ObservableObject {
             artist: remote.artist,
             album: remote.album,
             duration: remote.duration,
-            sampleRate: stream.sampleRate ?? 44_100,
+            sampleRate: Double(stream.sampleRate ?? 44_100),
             bitDepth: stream.bitDepth ?? 0,
             bitrateKbps: bitrateFor(remote.id, nil),
             format: format,
