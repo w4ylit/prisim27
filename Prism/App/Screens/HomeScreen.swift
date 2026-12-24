@@ -137,6 +137,7 @@ struct HomeScreen: View {
                 .background(StickyScrollTracker(space: "home"))
             }
             .bottomContentInset()
+            .background(PendingPageLink(tab: .home))
             .background(Theme.background.ignoresSafeArea())
             // Pull down to ask YouTube Music again and re-read the account. It belongs on the
             // scroll view itself: on the navigation view around it, the pull did nothing.

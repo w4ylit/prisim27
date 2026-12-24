@@ -84,6 +84,7 @@ struct SettingsScreen: View {
                 .background(StickyScrollTracker(space: "settings"))
             }
             .bottomContentInset()
+            .background(PendingPageLink(tab: .settings))
             .background(Theme.background.ignoresSafeArea())
             .prismStickyTabHeader(title: ShellTab.settings.title, space: "settings")
             .navigationBarHidden(true)

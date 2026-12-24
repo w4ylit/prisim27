@@ -49,10 +49,14 @@ final class AppState: ObservableObject {
     /// it closes, Search is selected, and Search pushes the page exactly as if it had been
     /// tapped there. Search clears it when the page is popped.
     @Published var pendingPage: PageRequest?
+    /// The tab the pending page was opened on. Only that tab pushes it, so switching tabs does not
+    /// pop a page that is still open.
+    var pendingTab: ShellTab?
 
     func openFromPlayer(_ request: PageRequest) {
+        // The page opens on the tab the listener is on: the player just closes over it.
         showPlayer = false
-        selectedTab = .search
+        pendingTab = selectedTab
         pendingPage = request
     }
     /// The little circle at the top of every screen opens this: the quick looks, and the way

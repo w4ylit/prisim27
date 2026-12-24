@@ -115,6 +115,7 @@ struct LibraryScreen: View {
                 .background(StickyScrollTracker(space: "library"))
             }
             .bottomContentInset()
+            .background(PendingPageLink(tab: .library))
             .background(Theme.background.ignoresSafeArea())
             .prismStickyTabHeader(title: ShellTab.library.title, space: "library")
             .navigationBarHidden(true)
