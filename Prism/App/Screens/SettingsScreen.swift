@@ -8,7 +8,6 @@ import SwiftUI
 struct SettingsScreen: View {
     @AppStorage(ArtworkSource.storageKey) private var artworkSource = ArtworkSource.youTube
     @AppStorage(ArtworkQuality.storageKey) private var artworkQuality = ArtworkQuality.highest
-    @ObservedObject private var lyricsPrefs = LyricsPrefs.shared
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
@@ -38,7 +37,27 @@ struct SettingsScreen: View {
                     playbackCard
 
                     SectionLabel(text: "Lyrics")
-                    lyricsCard
+                    NavigationLink(destination: LyricsScreen()) {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Lyrics")
+                                    .font(Theme.title(15))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text("Where lyrics come from, how they look, and how big they are.")
+                                    .font(Theme.body(12))
+                                    .foregroundColor(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Theme.textTertiary)
+                        }
+                        .padding(Theme.cardPadding)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .panel(radius: Theme.corner)
+                    }
+                    .buttonStyle(RowPressStyle())
 
                     SectionLabel(text: "Your music")
                     yourMusicCard
@@ -238,43 +257,6 @@ struct SettingsScreen: View {
                 Toggle("", isOn: Binding(get: { player.bitPerfectMode }, set: { player.bitPerfectMode = $0 }))
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-            }
-        }
-        .padding(.vertical, 4)
-        .panel(radius: Theme.corner)
-    }
-
-    // MARK: - Lyrics
-
-    private var lyricsCard: some View {
-        VStack(spacing: 0) {
-            settingRow("Show lyrics from the internet", "Finds lyrics for songs that have none saved on this phone.") {
-                Toggle("", isOn: Binding(get: { player.onlineLyricsEnabled }, set: { player.onlineLyricsEnabled = $0 }))
-                    .labelsHidden()
-                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-            }
-            divider
-            settingRow("Lyrics provider", "The website lyrics are taken from.", value: lyricsPrefs.provider.title) {
-                Menu {
-                    ForEach(OnlineLyricsProvider.allCases) { choice in
-                        Button(choice.title) {
-                            lyricsPrefs.provider = choice
-                            player.reloadLyrics()
-                        }
-                    }
-                } label: {
-                    changeLabel
-                }
-            }
-            divider
-            settingRow("Lyrics style", "How the lyrics are laid out on the player.", value: lyricsPrefs.style.title) {
-                Menu {
-                    ForEach(LyricsStyle.allCases) { style in
-                        Button(style.title) { lyricsPrefs.style = style }
-                    }
-                } label: {
-                    changeLabel
-                }
             }
         }
         .padding(.vertical, 4)
