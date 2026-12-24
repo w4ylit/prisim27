@@ -90,6 +90,10 @@ struct RootShell: View {
             // A new track started: fold it into Home's numbers and history.
             if let track = player.current {
                 app.recordPlay(track)
+                // Signed in, the play goes to the account's YouTube Music history.
+                PlayHistory.shared.trackStarted(videoID: PlayHistory.videoID(for: track)) {
+                    (position: player.currentTime, playing: player.isPlaying)
+                }
                 // If this track came from YouTube Music's queue, resolve the one
                 // after it now, while this one plays.
                 RemoteAutoplay.shared.trackStarted(track, player: player)
