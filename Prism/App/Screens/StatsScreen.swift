@@ -327,6 +327,7 @@ struct StatsScreen: View {
         .task(id: network.isOnline) { await loadHistory() }
     }
 
+    @ViewBuilder
     private func topList(_ title: String, _ tallies: [PlayLog.Tally]) -> some View {
         if !tallies.isEmpty {
             let top = Array(tallies.prefix(5))
