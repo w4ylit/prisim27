@@ -17,8 +17,6 @@ final class HomeFeed: ObservableObject {
     @Published private(set) var shelves: [HomeShelf] = []
     /// Speed Dial: the recommendations drawn from the shelves, as Metrolist builds them.
     @Published private(set) var speedDial: [HomeItem] = []
-    /// Moods & genres, the chips YouTube Music puts under its feed.
-    @Published private(set) var moods: [HomeItem] = []
     @Published private(set) var isLoading = false
     @Published private(set) var error: String?
 
@@ -113,11 +111,6 @@ final class HomeFeed: ObservableObject {
                 self.shelves = ordered
                 self.speedDial = HomeShelfOrder.speedDial(from: ordered)
                 self.fetchedAt = Date()
-                // The moods are a second, smaller request. If it fails the moods from the last
-                // answer stay, and the feed is not held back for them.
-                if let moods = try? await YTMusicHome.moods(), !moods.isEmpty {
-                    self.moods = moods
-                }
                 Trace.mark("home \(shelves.count) shelves")
                 // What the account changes is visible here: the sign-in mode the request carried,
                 // and the first shelf titles it returned.

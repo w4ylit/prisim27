@@ -18,6 +18,7 @@ struct HomeScreen: View {
     @State private var mostPlayed: [Track] = []
     @State private var speedDialGroups: [TrackGroup] = []
     @State private var artistGroups: [TrackGroup] = []
+    @ObservedObject private var ratings = TrackRatings.shared
 
     private var pinned: TrackGroup? {
         guard let key = app.pinnedAlbumKey else { return nil }
@@ -75,8 +76,10 @@ struct HomeScreen: View {
                         onlineHalf
                     }
 
-                    if !feed.moods.isEmpty {
-                        moodsRow
+                    // Where the mood chips were: the songs this phone's listener liked, as columns.
+                    let liked = library.tracks.filter { ratings.isLiked($0) }
+                    if !liked.isEmpty {
+                        fourRowPager(title: "Liked songs", tracks: liked)
                     }
 
                     if let pinned {
@@ -433,33 +436,6 @@ struct HomeScreen: View {
         .contentShape(Rectangle())
     }
 
-    /// Moods and genres as capsules. Each opens YouTube Music's page for that mood.
-    private var moodsRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Moods & genres")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(feed.moods) { mood in
-                        if let browseID = mood.browseID {
-                            NavigationLink(destination: RemoteDestination(title: mood.title, browseID: browseID)) {
-                                Text(mood.title)
-                                    .font(Theme.detail(13))
-                                    .foregroundColor(Theme.textPrimary)
-                                    .lineLimit(1)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 9)
-                                    .background(Capsule(style: .continuous).fill(Theme.panel))
-                                    .overlay(Capsule(style: .continuous).strokeBorder(Theme.edge, lineWidth: 1))
-                            }
-                            .buttonStyle(RowPressStyle())
-                        }
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        }
-    }
-
     // MARK: - The online half (YouTube Music's feed)
 
     /// The feed's own shelves, with the local library kept underneath rather than replaced.
@@ -510,14 +486,69 @@ struct HomeScreen: View {
         }
 
         ForEach(feed.shelves) { shelf in
-            VStack(alignment: .leading, spacing: 8) {
-                shelfHeader(shelf)
-                shelfRow(shelf)
+            if !shelf.items.isEmpty, shelf.items.allSatisfy({ $0.videoID != nil }) {
+                shelfColumns(shelf)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    shelfHeader(shelf)
+                    shelfRow(shelf)
+                }
             }
             // Shelves ease in as the feed arrives, instead of appearing all at once.
             .transition(.opacity.combined(with: .offset(y: 14)))
             .animation(.spring(response: 0.5, dampingFraction: 0.86), value: feed.shelves.count)
         }
+    }
+
+    /// A shelf of songs as Quick picks draws them: four rows to a column, columns paged sideways.
+    private func shelfColumns(_ shelf: HomeShelf) -> some View {
+        let songs = shelf.items
+        let columns = stride(from: 0, to: min(songs.count, 20), by: 4).map { start in
+            Array(songs[start..<min(start + 4, songs.count, 20)])
+        }
+        return VStack(alignment: .leading, spacing: 8) {
+            shelfHeader(shelf)
+            GeometryReader { geo in
+                SnapColumnRail(
+                    width: geo.size.width,
+                    height: CGFloat(4 * 40 + 3 * 10),
+                    columnCount: columns.count,
+                    spacing: 14,
+                    peek: 20
+                ) { index in
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(columns[index]) { item in
+                            shelfSongRow(item)
+                        }
+                    }
+                }
+            }
+            .frame(height: CGFloat(4 * 40 + 3 * 10))
+        }
+    }
+
+    private func shelfSongRow(_ item: HomeItem) -> some View {
+        Button {
+            play(item)
+        } label: {
+            HStack(spacing: 10) {
+                RemoteArtwork(url: item.artworkURL, size: 40, radius: 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(Theme.body(13))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text(item.subtitle)
+                        .font(Theme.micro(10))
+                        .foregroundColor(Theme.textTertiary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .homeItemMenu(item)
     }
 
     private func shelfRow(_ shelf: HomeShelf) -> some View {
