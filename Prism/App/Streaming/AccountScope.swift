@@ -20,15 +20,21 @@ enum AccountScope {
         var onBehalfOfUser: String? { signedIn ? dataSyncId : nil }
     }
 
-    private static var cached: (scope: Scope, at: Date)?
+    /// Kept for an hour, but only for the sign-in it was read for. The scope was read once while
+    /// signed out and kept, so a sign-in afterwards still used the signed-out answer.
+    private static var cached: (scope: Scope, key: String, at: Date)?
     private static let lifetime: TimeInterval = 3600
 
     /// The scope for the current web sign-in, read from the music site and kept for an hour.
     /// Nil when there is no web sign-in (the device sign-in does not use cookies).
     @MainActor
     static func load() async -> Scope? {
-        guard YouTubeSession.shared.isSignedIn else { return nil }
-        if let cached, Date().timeIntervalSince(cached.at) < lifetime { return cached.scope }
+        guard YouTubeSession.shared.isSignedIn, let key = YouTubeSession.shared.savedCookieHeader else {
+            return nil
+        }
+        if let cached, cached.key == key, Date().timeIntervalSince(cached.at) < lifetime {
+            return cached.scope
+        }
 
         var request = URLRequest(url: URL(string: "https://music.youtube.com/")!)
         request.timeoutInterval = 15
@@ -43,7 +49,7 @@ enum AccountScope {
         }
         let html = String(decoding: reply.0, as: UTF8.self)
         let scope = parse(html)
-        cached = (scope, Date())
+        if scope.signedIn { cached = (scope, key, Date()) } else { cached = nil }
         Trace.mark("scope: signed in \(scope.signedIn), account \(scope.dataSyncId != nil ? "yes" : "no"), page \(scope.pageId != nil ? "yes" : "no"), index \(scope.authUser)")
         return scope
     }

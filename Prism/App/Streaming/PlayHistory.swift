@@ -51,6 +51,9 @@ final class PlayHistory {
     private static let reportInterval = 30
 
     private var play: Play?
+    /// The video the current play is for. A second start for the same video (a placeholder that
+    /// resolves to the real track) must not register a second entry or split the watch time.
+    private var activeVideoID: String?
     /// Bumped each time a new track starts, so an older open that finishes late is dropped.
     private var generation = 0
     private var clock: (() -> (position: TimeInterval, playing: Bool))?
@@ -64,7 +67,12 @@ final class PlayHistory {
 
     /// Called when a track becomes the current one. `clock` reads the player's position and state.
     func trackStarted(videoID: String?, clock: @escaping () -> (position: TimeInterval, playing: Bool)) {
+        if let videoID, videoID == activeVideoID {
+            self.clock = clock
+            return
+        }
         endPlay()
+        activeVideoID = videoID
         generation += 1
         self.clock = clock
         // Signed in means either the web sign-in or the device sign-in. Checking only the device
