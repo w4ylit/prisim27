@@ -182,8 +182,12 @@ final class RemoteAutoplay: ObservableObject {
         }
 
         do {
-            let list = try await InnerTube.nextUp(videoID: remote.id, limit: 20)
-            Trace.mark("upnext \(list.count) for \(remote.title.prefix(18))")
+            let answer = try await InnerTube.nextUpResponse(videoID: remote.id, limit: 20)
+            let list = answer.tracks
+            Trace.mark("upnext \(list.count) for \(remote.title.prefix(18)) \(YouTubeAuth.isSignedIn ? "account" : "signed out")")
+            // The radio is the account's own, so its like states are the account's: they replace
+            // whatever this phone guessed, except a rating whose push is still on its way.
+            TrackRatings.adopt(YouTubeLikes.votes(in: answer.json))
             StreamCache.shared.prefetchArtwork(for: list)
             var added = 0
             for candidate in list where !seen.contains(candidate.id) {

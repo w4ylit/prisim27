@@ -545,7 +545,14 @@ enum InnerTube {
     /// follows is the track the listener would have got there, not a similar
     /// title picked by us.
     static func nextUp(videoID: String, limit: Int = 25) async throws -> [RemoteTrack] {
-        guard !videoID.isEmpty else { return [] }
+        try await nextUpResponse(videoID: videoID, limit: limit).tracks
+    }
+
+    /// The radio's up-next tracks, and the whole answer. The answer carries the account's like
+    /// state for each row (`likeButtonRenderer`), which the caller reads, so the queue shows what
+    /// the account says rather than what this phone last remembered.
+    static func nextUpResponse(videoID: String, limit: Int = 25) async throws -> (tracks: [RemoteTrack], json: [String: Any]) {
+        guard !videoID.isEmpty else { return ([], [:]) }
 
         var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/next?key=\(apiKey)")!)
         request.httpMethod = "POST"
@@ -582,7 +589,7 @@ enum InnerTube {
             throw InnerTubeError.malformed
         }
         let items = parsePanelRenders(in: json).filter { $0.id != videoID }
-        return Array(items.prefix(limit))
+        return (Array(items.prefix(limit)), json)
     }
 
     /// Walks for `playlistPanelVideoRenderer`, for the same reason the search
