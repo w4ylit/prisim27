@@ -12,6 +12,9 @@ struct RemoteTrack: Identifiable, Hashable {
     /// album from the link is what finds the right record: a search by name can return another
     /// release by the same artist, which is how a single opened a different single.
     var albumID: String? = nil
+    /// The artist's channel page (`UC…`) for the first artist on the row. Opening an artist from the
+    /// player goes straight to this page, as Metrolist does, instead of searching for the name.
+    var artistID: String? = nil
     /// YouTube Music marks explicit songs with a badge on the row. The listener sees it; the
     /// matcher never reads it.
     var isExplicit: Bool = false
@@ -424,6 +427,7 @@ enum InnerTube {
             duration: duration,
             artworkURL: largestThumbnail(in: render),
             albumID: albumBrowseID(in: render),
+            artistID: artistBrowseID(in: render),
             isExplicit: hasExplicitBadge(render)
         )
     }
@@ -444,6 +448,25 @@ enum InnerTube {
 
     /// The album a song row links to: the browse ID on the link in its details line. Only a
     /// release's own page (`MPRE…`) counts, so an artist or a playlist link is never taken for one.
+    /// The first artist link on the row's details line: the channel id of the first artist.
+    private static func artistBrowseID(in render: [String: Any]) -> String? {
+        guard let raw = render["flexColumns"] as? [Any], raw.count > 1,
+              let column = raw[1] as? [String: Any],
+              let flex = column["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any],
+              let text = flex["text"] as? [String: Any],
+              let runs = text["runs"] as? [[String: Any]]
+        else { return nil }
+        for run in runs {
+            guard let endpoint = run["navigationEndpoint"] as? [String: Any],
+                  let browse = endpoint["browseEndpoint"] as? [String: Any],
+                  let id = browse["browseId"] as? String,
+                  id.hasPrefix("UC")
+            else { continue }
+            return id
+        }
+        return nil
+    }
+
     private static func albumBrowseID(in render: [String: Any]) -> String? {
         guard let raw = render["flexColumns"] as? [Any], raw.count > 1,
               let column = raw[1] as? [String: Any],

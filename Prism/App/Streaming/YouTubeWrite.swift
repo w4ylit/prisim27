@@ -164,7 +164,20 @@ enum YouTubeLikes {
         }
 
         visit(root, row: nil)
+        Trace.mark("likes: \(found.count) states, \(countKey("likeButtonRenderer", in: root)) like buttons, \(countKey("toggleButtonRenderer", in: root)) toggles")
         return found
+    }
+
+    /// How many times a key appears in an answer: a count for the log, so a page that carries like
+    /// buttons this code does not read can be seen.
+    private static func countKey(_ key: String, in node: Any) -> Int {
+        if let dictionary = node as? [String: Any] {
+            return dictionary.reduce(dictionary[key] == nil ? 0 : 1) { $0 + countKey(key, in: $1.value) }
+        }
+        if let array = node as? [Any] {
+            return array.reduce(0) { $0 + countKey(key, in: $1) }
+        }
+        return 0
     }
 
     private static func parseStatus(_ value: Any?) -> LikeStatus? {

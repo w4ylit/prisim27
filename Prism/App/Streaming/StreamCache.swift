@@ -57,6 +57,7 @@ final class StreamCache: ObservableObject {
             artworkData: nil,
             sizeBytes: 0,
             albumID: remote.albumID,
+            artistID: remote.artistID,
             videoID: remote.id
         )
     }
@@ -278,6 +279,7 @@ final class StreamCache: ObservableObject {
                     artworkData: artwork,
                     sizeBytes: 0,
                     albumID: remote.albumID,
+                    artistID: remote.artistID,
                     videoID: remote.id,
                     youTubeArtwork: remote.artworkURL
                 )
@@ -369,6 +371,7 @@ final class StreamCache: ObservableObject {
             artworkData: artwork,
             sizeBytes: 0,
             albumID: remote.albumID,
+            artistID: remote.artistID,
             videoID: remote.id,
             youTubeArtwork: remote.artworkURL
         )
@@ -520,6 +523,7 @@ final class StreamCache: ObservableObject {
             artworkData: artwork,
             sizeBytes: size,
             albumID: remote.albumID,
+            artistID: remote.artistID,
             videoID: remote.id,
             youTubeArtwork: remote.artworkURL
         )
@@ -561,6 +565,7 @@ final class StreamCache: ObservableObject {
                 artworkData: artwork,
                 sizeBytes: size,
                 albumID: remote.albumID,
+                artistID: remote.artistID,
                 videoID: remote.id,
                 youTubeArtwork: remote.artworkURL
             )

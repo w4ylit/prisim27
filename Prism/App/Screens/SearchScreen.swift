@@ -68,7 +68,9 @@ struct SearchScreen: View {
     private var pendingLink: some View {
         NavigationLink(isActive: pendingPush) {
             if let request = app.pendingPage {
+                // Keyed by the request, so a new page is built fresh and not the one left behind.
                 PageDestination(request: request)
+                    .id(request.id)
             }
         } label: {
             EmptyView()

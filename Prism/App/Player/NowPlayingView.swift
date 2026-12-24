@@ -489,7 +489,19 @@ private struct PlayerBody: View {
     ///
     /// A collaboration is one string in the metadata — "A, B" — and it used to be one link, so
     /// pressing B opened A. Each name is its own button now, and each one asks for its own page.
-    private func openArtist(named name: String) {
+    private func openArtist(named name: String, id: String? = nil) {
+        // The channel the song's row links to, when it is the name that was pressed. Otherwise
+        // the name is asked for, as before.
+        if let id {
+            Trace.mark("artist tap \(name) -> \(id)")
+            app.openFromPlayer(PageRequest(
+                title: name,
+                group: library.artists.first { $0.id == name },
+                browseID: id
+            ))
+            return
+        }
+        Trace.mark("artist tap \(name) -> search")
         app.openFromPlayer(PageRequest(
             title: name,
             group: library.artists.first { $0.id == name },
@@ -592,7 +604,8 @@ private struct PlayerBody: View {
                                     .foregroundColor(ink.tertiary)
                             }
                             pageLink(name, size: creditSize, tone: ink.secondary) {
-                                openArtist(named: name)
+                                let primary = name == ArtistCredits.primary(in: track.artistKey)
+                                openArtist(named: name, id: primary ? track.artistID : nil)
                             }
                         }
                         if !track.album.isEmpty {
