@@ -227,7 +227,7 @@ struct SettingsScreen: View {
                         }
                         Button {
                             do {
-                                logFile = try Trace.exportFile(count: 20)
+                                logFile = try Trace.exportFile(count: 300)
                                 logError = nil
                                 showLogShare = true
                             } catch {

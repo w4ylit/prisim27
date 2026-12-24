@@ -12,7 +12,7 @@ import os
 enum Trace {
     private static let lock = NSLock()
     private static var events: [(Date, String)] = []
-    private static let limit = 40
+    private static let limit = 400
 
     static func mark(_ event: String) {
         lock.lock()
