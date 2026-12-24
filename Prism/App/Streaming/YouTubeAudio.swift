@@ -200,10 +200,31 @@ enum YouTubeAudio {
             let reason = (json["playabilityStatus"] as? [String: Any])?["reason"] as? String ?? status
             throw YouTubeAudioError.unplayable(reason)
         }
-        guard let format = bestAudio(in: json, client: client.name, userAgent: client.userAgent) else {
-            throw YouTubeAudioError.unplayable("no m4a audio offer")
+        if let format = bestAudio(in: json, client: client.name, userAgent: client.userAgent) {
+            return format
         }
-        return format
+        // No plain MP4 offer, but an HLS playlist: its audio is taken out of the segments.
+        if let manifest = hlsManifest(in: json) {
+            return Format(
+                url: manifest,
+                itag: 0,
+                mimeType: hlsMimeType,
+                bitrateKbps: 0,
+                client: client.name,
+                userAgent: client.userAgent
+            )
+        }
+        throw YouTubeAudioError.unplayable("no m4a audio offer")
+    }
+
+    static let hlsMimeType = "application/x-mpegURL"
+
+    /// The HLS playlist the answer names, when it names one.
+    static func hlsManifest(in json: [String: Any]) -> URL? {
+        guard let streaming = json["streamingData"] as? [String: Any],
+              let text = streaming["hlsManifestUrl"] as? String
+        else { return nil }
+        return URL(string: text)
     }
 
     // MARK: - Parsing (pure, and tested)

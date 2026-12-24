@@ -159,9 +159,15 @@ final class StreamCache: ObservableObject {
         defer { busyIDs.remove(remote.id) }
 
         do {
-            let url = folder.appendingPathComponent("yt-\(remote.id).m4a")
-            if !FileManager.default.fileExists(atPath: url.path) {
-                try await fetchAudio(remote: remote, to: url)
+            // The audio is an MP4 when the plain offer worked, or ADTS AAC when it came from HLS.
+            let base = folder.appendingPathComponent("yt-\(remote.id)")
+            let mp4 = base.appendingPathExtension("m4a")
+            let aac = base.appendingPathExtension("aac")
+            let url: URL
+            if let existing = [mp4, aac].first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+                url = existing
+            } else {
+                url = try await fetchAudio(remote: remote, mp4: mp4, aac: aac)
             }
 
             let cover = await ArtworkSource.current.coverURL(for: remote)
@@ -200,7 +206,7 @@ final class StreamCache: ObservableObject {
     /// app calls the answer to that a "fresh" address; here it is one more ask, starting from
     /// the client *after* the one that just failed, so the second attempt is a different
     /// question rather than the same one with a new timestamp.
-    private func fetchAudio(remote: RemoteTrack, to url: URL) async throws {
+    private func fetchAudio(remote: RemoteTrack, mp4 url: URL, aac: URL) async throws -> URL {
         var after: String?
         var lastError: Error = YouTubeAudioError.unplayable("no client answered")
 
@@ -215,6 +221,10 @@ final class StreamCache: ObservableObject {
             }
 
             do {
+                if format.mimeType == YouTubeAudio.hlsMimeType {
+                    try await HLSAudio.download(manifest: format.url, userAgent: format.userAgent, to: aac)
+                    return aac
+                }
                 // The same User-Agent the address was minted under: see `YouTubeAudio.Format`.
                 var download = URLRequest(url: format.url)
                 download.setValue(format.userAgent, forHTTPHeaderField: "User-Agent")
@@ -224,12 +234,13 @@ final class StreamCache: ObservableObject {
                 try? FileManager.default.removeItem(at: url)
                 try FileManager.default.moveItem(at: temporary, to: url)
                 bitrateFor(remote.id, format.bitrateKbps)
-                return
+                return url
             } catch {
                 lastError = error
                 after = format.client
                 Trace.mark("yt.audio \(format.client) refused the download: \(error.localizedDescription.prefix(30))")
                 try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(at: aac)
                 if attempt == 1 { break }
             }
         }
