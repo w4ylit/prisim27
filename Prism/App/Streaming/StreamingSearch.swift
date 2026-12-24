@@ -82,6 +82,7 @@ final class StreamingSearch: ObservableObject {
                 }
                 let card = await cardTask?.value ?? nil
                 guard !Task.isCancelled else { return }
+                Trace.mark("search \(items.count) rows for \(trimmed.prefix(16)): \(items.prefix(3).map { String($0.title.prefix(14)) }.joined(separator: ", "))")
                 self?.results = items
                 self?.top = card
                 self?.state = .loaded

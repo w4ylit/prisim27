@@ -55,6 +55,20 @@ struct HomeScreen: View {
                                 .foregroundColor(Theme.textTertiary)
                         }
                         Spacer(minLength: 0)
+                        // Manual refresh: asks YouTube Music again, and re-reads the account.
+                        Button {
+                            Task { await feed.refreshNow() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundColor(Theme.textSecondary)
+                                .frame(width: 34, height: 34)
+                                .rotationEffect(.degrees(feed.isLoading ? 360 : 0))
+                                .animation(feed.isLoading ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default, value: feed.isLoading)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(feed.isLoading)
+                        .accessibilityLabel("Refresh home")
                         SettingsGear(size: 34)
                     }
                     .padding(.top, 4)

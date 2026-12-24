@@ -32,6 +32,16 @@ final class HomeFeed: ObservableObject {
     /// Swaps the copy out for a fresh one, whether or not it is stale.
     func refresh() { reload() }
 
+    /// The manual refresh: forgets the account scope too, so a sign-in change is picked up, then
+    /// waits for the load to finish.
+    func refreshNow() async {
+        AccountScope.forget()
+        reload()
+        while isLoading {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+        }
+    }
+
     // MARK: - Collections
 
     /// Album, playlist and artist pages, kept per browse id for the session. Opening the

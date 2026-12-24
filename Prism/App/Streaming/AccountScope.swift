@@ -54,6 +54,12 @@ enum AccountScope {
         return scope
     }
 
+    /// Drops the remembered scope, so the next request reads it again.
+    @MainActor
+    static func forget() {
+        cached = nil
+    }
+
     /// The fields the page carries. Pure, so it can be tested on a saved page.
     static func parse(_ html: String) -> Scope {
         let signedIn = firstMatch(#""LOGGED_IN"\s*:\s*(true|false)"#, in: html) == "true"

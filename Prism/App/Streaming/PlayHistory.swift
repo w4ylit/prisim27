@@ -115,7 +115,9 @@ final class PlayHistory {
         let status = await Self.sendStats(tracking.playback, cpn: cpn, extras: [])
         guard current == generation else { return }
         play = Play(videoID: videoID, cpn: cpn, tracking: tracking)
-        Trace.mark("history: \(videoID) registered (HTTP \(status))")
+        // Whether the entry was made as the signed-in account, or as the default identity.
+        let asAccount = await AccountScope.load()?.onBehalfOfUser != nil
+        Trace.mark("history: \(videoID) registered (HTTP \(status), as account: \(asAccount))")
     }
 
     // MARK: - Watching a play
