@@ -16,7 +16,7 @@ struct HomeItem: Identifiable, Hashable {
         return RemoteTrack(
             id: videoID,
             title: title,
-            artist: subtitle,
+            artist: SubtitleCredit.names(in: subtitle),
             album: "",
             duration: 0,
             artworkURL: artworkURL
@@ -275,12 +275,17 @@ enum YTMusicHome {
 
         // The subtitle is a list of runs with separators; the first real run is
         // the artist or the shelf that made the card.
+        // The names in the subtitle, not its first run: a single's first run is "Single" or "Song",
+        // and that word searched as the artist. The first run is kept only when no name is there.
         var subtitle = ""
         if let runs = (render["subtitle"] as? [String: Any])?["runs"] as? [[String: Any]] {
-            subtitle = runs
-                .compactMap { $0["text"] as? String }
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .first { !$0.isEmpty && $0 != "•" && $0 != "·" } ?? ""
+            let texts = runs.compactMap { $0["text"] as? String }
+            subtitle = SubtitleCredit.names(in: texts.joined(separator: " • "))
+            if subtitle.isEmpty {
+                subtitle = texts
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .first { !$0.isEmpty && $0 != "•" && $0 != "·" } ?? ""
+            }
         }
 
         // The card's own endpoint, not the one inside its subtitle: a playlist card carries

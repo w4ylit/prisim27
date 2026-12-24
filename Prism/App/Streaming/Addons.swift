@@ -298,6 +298,19 @@ final class AddonStore: ObservableObject {
         save()
     }
 
+    /// Puts the add-ons in the order given. Addresses not in the list keep their place at the end.
+    func reorder(_ bases: [String]) {
+        let rank = Dictionary(uniqueKeysWithValues: bases.enumerated().map { ($0.element, $0.offset) })
+        addons = addons.enumerated()
+            .sorted { lhs, rhs in
+                let left = rank[lhs.element.base] ?? Int.max
+                let right = rank[rhs.element.base] ?? Int.max
+                return left != right ? left < right : lhs.offset < rhs.offset
+            }
+            .map { $0.element }
+        save()
+    }
+
     private func save() {
         guard let data = try? JSONEncoder().encode(addons) else { return }
         let match: [String: Any] = [

@@ -43,7 +43,7 @@ final class StreamCache: ObservableObject {
         Track(
             url: URL(string: "prism-pending://track/\(remote.id)") ?? URL(fileURLWithPath: "/prism-pending"),
             title: remote.title,
-            artist: remote.artist,
+            artist: SubtitleCredit.names(in: remote.artist),
             album: remote.album,
             duration: remote.duration,
             sampleRate: 44_100,
@@ -180,6 +180,8 @@ final class StreamCache: ObservableObject {
         let addons = await MainActor.run { AddonStore.shared.addons }
         if addons.isEmpty { Trace.mark("addons: none saved") }
         for addon in addons {
+            // Switched off on the Providers page: not asked at all.
+            guard ProviderPrefs.shared.isAddonOn(addon.base) else { continue }
             let host = AddonClient.redact(addon.base)
             do {
                 let manifest: AddonClient.Manifest
@@ -189,13 +191,15 @@ final class StreamCache: ObservableObject {
                     manifest = try await AddonClient.manifest(addon.base)
                     addonManifests[addon.base] = manifest
                 }
-                let query = [remote.title, remote.artist].filter { !$0.isEmpty }.joined(separator: " ")
+                // The names only: a "Song" or a year in the artist made the add-on search miss.
+                let artist = SubtitleCredit.names(in: remote.artist)
+                let query = [remote.title, artist].filter { !$0.isEmpty }.joined(separator: " ")
                 let searchStarted = Date()
                 let rows = try await AddonClient.search(
                     addon.base,
                     query: query,
                     title: remote.title,
-                    artist: remote.artist,
+                    artist: artist,
                     defaults: manifest.defaults
                 )
                 Trace.mark("addon \(host) \(rows.count) rows in \(Int(Date().timeIntervalSince(searchStarted) * 1000)) ms for \(remote.title.prefix(18))")

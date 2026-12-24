@@ -45,8 +45,9 @@ enum SourceMatcher {
         "unplugged", "reprise", "lofi", "lo-fi",
     ]
 
-    /// The single answer this app would give without asking.
+    /// The single answer this app would give without asking. Nothing while JioSaavn is switched off.
     static func bestMatch(for track: RemoteTrack) async -> SaavnSong? {
+        guard ProviderPrefs.shared.jioSaavnOn else { return nil }
         guard let best = await ranked(for: track).first, best.score >= minimumScore else {
             Trace.mark(String(format: "match refused %.2f for %@", 0, String(track.title.prefix(20))))
             return nil
@@ -59,6 +60,7 @@ enum SourceMatcher {
     /// all, and empty when one answer is clearly ahead — a question with an obvious answer is
     /// an interruption, not a choice.
     static func choices(for track: RemoteTrack) async -> [Match] {
+        guard ProviderPrefs.shared.jioSaavnOn else { return [] }
         let ranked = await ranked(for: track)
         guard let best = ranked.first, best.score >= minimumScore else { return [] }
         let close = ranked.filter { $0.score >= minimumScore && best.score - $0.score <= ambiguity }
@@ -134,20 +136,10 @@ enum SourceMatcher {
         return list
     }
 
-    /// Words YouTube Music puts in a subtitle to say what kind of thing a row is. They are not
-    /// names, and a query that carries them asks for a song nobody called that.
-    private static let kindWords: Set<String> = [
-        "song", "video", "album", "single", "ep", "playlist", "artist", "mixtape",
-    ]
-
-    /// A name with its kind segments removed: "Video · Artist" becomes "Artist". Only whole
-    /// dot-separated segments are dropped, so a title or an artist that contains the word is
-    /// left alone.
+    /// The names in a credit, with the kind, year, length and count parts removed. Shared with the
+    /// add-on search, so both ask for the artist and not for "Song" or "2021".
     static func searchable(_ text: String) -> String {
-        text.components(separatedBy: "·")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !kindWords.contains($0.lowercased()) }
-            .joined(separator: " · ")
+        SubtitleCredit.names(in: text)
     }
 
     /// 0…1, or nil when the candidate is a different recording. The gates are the point:

@@ -50,6 +50,28 @@ struct SettingsScreen: View {
                     artworkCard
 
                     SectionLabel(text: "Extra music sources")
+                    NavigationLink(destination: ProvidersScreen()) {
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Providers")
+                                    .font(Theme.title(15))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text("Turn each source on or off, and set the order they are tried in.")
+                                    .font(Theme.body(12))
+                                    .foregroundColor(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(Theme.textTertiary)
+                        }
+                        .padding(Theme.cardPadding)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .panel(radius: Theme.corner)
+                    }
+                    .buttonStyle(RowPressStyle())
+
                     AddonSettingsPanel()
 
                     SectionLabel(text: "Diagnostics")
