@@ -404,19 +404,25 @@ struct LyricsPanelView: View {
         }
     }
 
-    /// When the focus line's jump has landed: the time a spring with this bounce takes to settle
-    /// (within about 2% of rest), about 4 / (damping × ω). Used to paint the line only once it is
-    /// still. Approximate, because SwiftUI's completion callback needs iOS 17.
-    private var jumpLanding: Double {
-        let damping = dev.lyricsWaveBounce
-        let omega = 2 * Double.pi / 0.5
-        return damping < 1 ? 4 / (damping * omega) : 0.5
-    }
+    /// Metrolist's scroll length: at most 450 ms, the same for the list and for every line in it.
+    static let motionDuration: Double = 0.45
 
-    /// The spring for one line, `distance` lines away from the focus. Its delay is the wave.
+    /// Metrolist's easing for every move (`LyPlusScrollEasing`), so the list and its lines travel
+    /// on one curve. A spring here overshot and settled about twice as long as the scroll, which is
+    /// what made the lines look as if they were wobbling after the list had stopped.
+    private static let motionCurve = (0.41, 0.0, 0.12, 0.99)
+
+    /// When the focus line's jump has landed: the duration of its move. The line is painted only
+    /// once it is still, so the highlight does not appear before the line has arrived.
+    private var jumpLanding: Double { Self.motionDuration }
+
+    /// The move for one line, `distance` lines away from the focus. Its delay is the stagger: a
+    /// line further away starts a little later, as Metrolist's stagger does, capped at 12 steps.
     private func waveAnimation(_ distance: Int) -> Animation {
-        .spring(response: 0.5, dampingFraction: dev.lyricsWaveBounce)
-            .delay(Double(distance) * dev.lyricsWaveDelay / 1000)
+        let (x1, y1, x2, y2) = Self.motionCurve
+        let steps = min(distance, 12)
+        return .timingCurve(x1, y1, x2, y2, duration: Self.motionDuration)
+            .delay(Double(steps) * dev.lyricsWaveDelay / 1000)
     }
 
     private func scrollToFocus(_ proxy: ScrollViewProxy, animated: Bool) {

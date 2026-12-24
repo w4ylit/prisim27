@@ -153,7 +153,8 @@ final class DevOptions: ObservableObject {
         audioClientOrder = d.object(forKey: Keys.audioClientOrder) as? String ?? "default"
         lyricsEdgeFade = d.object(forKey: Keys.lyricsEdgeFade) as? Double ?? 44
         volumePill = d.object(forKey: Keys.volumePill) as? Bool ?? false
-        lyricsWaveDelay = d.object(forKey: Keys.waveDelay) as? Double ?? 60
+        // Metrolist's stagger: about a tenth of the 450 ms scroll per line (45 ms).
+        lyricsWaveDelay = d.object(forKey: Keys.waveDelay) as? Double ?? 45
         lyricsWaveBounce = d.object(forKey: Keys.waveBounce) as? Double ?? 0.86
         lyricsWaveJump = d.object(forKey: Keys.waveJump) as? Double ?? 1
     }
@@ -195,7 +196,7 @@ final class DevOptions: ObservableObject {
         inkForce = 1; lyricsEdgeFade = 44
         paletteSource = PaletteSource.combined.rawValue; pillTint = 0.16
         pillStrength = 0.0; lyricsArtBlur = 6
-        lyricsWaveDelay = 60; lyricsWaveBounce = 0.86; lyricsWaveJump = 1
+        lyricsWaveDelay = 45; lyricsWaveBounce = 0.86; lyricsWaveJump = 1
     }
 }
 
@@ -236,7 +237,6 @@ struct DevSection: View {
             row("Lyrics edge fade", value: dev.lyricsEdgeFade, range: 0...120, suffix: "pt") { dev.lyricsEdgeFade = $0 }
 
             row("Apple wave delay per line", value: dev.lyricsWaveDelay, range: 0...250, suffix: "ms") { dev.lyricsWaveDelay = $0 }
-            row("Apple wave bounce (damping)", value: dev.lyricsWaveBounce, range: 0.4...1.0, suffix: "") { dev.lyricsWaveBounce = $0 }
             row("Apple wave jump", value: dev.lyricsWaveJump, range: 0...2, suffix: "×") { dev.lyricsWaveJump = $0 }
 
             VStack(alignment: .leading, spacing: 6) {
