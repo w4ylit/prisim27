@@ -28,6 +28,10 @@ final class StreamingPlayback {
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var statusObservation: NSKeyValueObservation?
+    private var startWatch: Task<Void, Never>?
+    private var started = false
+    /// How long a stream may take to become ready before it counts as refused.
+    private static let startLimit: UInt64 = 12_000_000_000
 
     /// Starts a stream. `headers` are sent with every request for the audio: YouTube needs the
     /// User-Agent the address was minted under, and nothing else is needed by the other sources.
@@ -43,6 +47,13 @@ final class StreamingPlayback {
         item = newItem
         player = newPlayer
         currentTime = max(0, time)
+        started = false
+        startWatch = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.startLimit)
+            guard !Task.isCancelled, let self, !self.started, self.item != nil else { return }
+            self.isPlaying = false
+            self.onFailure?("The stream did not start.")
+        }
 
         statusObservation = newItem.observe(\.status, options: [.new]) { [weak self] observed, _ in
             let status = observed.status
@@ -53,6 +64,7 @@ final class StreamingPlayback {
                     self.isPlaying = false
                     self.onFailure?(message)
                 } else if status == .readyToPlay {
+                    self.started = true
                     let seconds = observed.duration.seconds
                     if seconds.isFinite, seconds > 0 { self.duration = seconds }
                 }
@@ -107,6 +119,8 @@ final class StreamingPlayback {
 
     /// Ends the stream and releases the network request.
     func stop() {
+        startWatch?.cancel()
+        startWatch = nil
         if let timeObserver, let player {
             player.removeTimeObserver(timeObserver)
         }

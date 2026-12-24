@@ -163,13 +163,126 @@ final class StreamCache: ObservableObject {
         return await youTubeTrack(for: remote)
     }
 
-    /// The song's audio as a network address, for the streaming player. Only YouTube Music is
-    /// streamed for now. nil when there is no address, and the caller downloads instead.
+    /// The song's audio as a network address, for the streaming player. The sources are tried in
+    /// the order the download path uses: the add-ons, then JioSaavn, then YouTube Music. The first
+    /// address that answers is used. nil when none does, and the caller downloads instead.
     func streamTrack(for remote: RemoteTrack) async -> Track? {
-        guard let format = try? await YouTubeAudio.audioURL(videoID: remote.id) else {
-            Trace.mark("stream: no address for \(remote.title.prefix(18))")
-            return nil
+        if let track = await addonStreamTrack(for: remote) { return track }
+        if let track = await saavnStreamTrack(for: remote) { return track }
+        return await youTubeStreamTrack(for: remote)
+    }
+
+    /// An add-on's address, for the streamed song. DASH is not played, as in the download path.
+    private func addonStreamTrack(for remote: RemoteTrack) async -> Track? {
+        let addons = await MainActor.run { AddonStore.shared.addons }
+        for addon in addons {
+            guard ProviderPrefs.shared.isAddonOn(addon.base) else { continue }
+            do {
+                let manifest: AddonClient.Manifest
+                if let known = addonManifests[addon.base] {
+                    manifest = known
+                } else {
+                    manifest = try await AddonClient.manifest(addon.base)
+                    addonManifests[addon.base] = manifest
+                }
+                let artist = SubtitleCredit.names(in: remote.artist)
+                let query = [remote.title, artist].filter { !$0.isEmpty }.joined(separator: " ")
+                let rows = try await AddonClient.search(addon.base, query: query, title: remote.title, artist: artist, defaults: manifest.defaults)
+                guard let row = AddonClient.bestRow(rows, for: remote) else { continue }
+                let stream = try await AddonClient.stream(addon.base, id: row.id, defaults: manifest.defaults)
+                if case .dash? = stream.transport { continue }
+                guard await addressAnswers(stream.url, userAgent: AddonClient.userAgent) else { continue }
+                let cover = await ArtworkSource.current.coverURL(for: remote)
+                let artwork = await artworkData(url: cover, key: remote.id)
+                var track = Track(
+                    url: stream.url,
+                    title: remote.title,
+                    artist: remote.artist,
+                    album: remote.album,
+                    duration: remote.duration,
+                    sampleRate: Double(stream.sampleRate ?? 44_100),
+                    bitDepth: stream.bitDepth ?? 0,
+                    bitrateKbps: 0,
+                    format: stream.format.uppercased(),
+                    artworkData: artwork,
+                    sizeBytes: 0,
+                    albumID: remote.albumID,
+                    videoID: remote.id,
+                    youTubeArtwork: remote.artworkURL
+                )
+                track.streamHeaders = ["User-Agent": AddonClient.userAgent]
+                track.streamKey = "stream:addon:\(addon.base)|\(row.id)"
+                return track
+            } catch {
+                Trace.mark("stream addon refused: \(error.localizedDescription.prefix(50))")
+            }
         }
+        return nil
+    }
+
+    /// JioSaavn's address, for the streamed song. The match is the one the download path uses.
+    private func saavnStreamTrack(for remote: RemoteTrack) async -> Track? {
+        guard let song = await SourceMatcher.bestMatch(for: remote) else { return nil }
+        guard let stream = try? await JioSaavn.streamURL(for: song) else { return nil }
+        guard await addressAnswers(stream.url, userAgent: nil) else { return nil }
+        let cover = ArtworkSource.current == .youTube
+            ? (remote.artworkURL ?? song.artworkURL)
+            : (song.artworkURL ?? remote.artworkURL)
+        let artwork = await artworkData(url: cover, key: song.id)
+        var track = Track(
+            url: stream.url,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            duration: song.duration,
+            sampleRate: 44_100,
+            bitDepth: 0,
+            bitrateKbps: bitrateFor(song.id, stream.kbps),
+            format: "AAC",
+            artworkData: artwork,
+            sizeBytes: 0,
+            youTubeArtwork: remote.artworkURL,
+            jioSaavnArtwork: song.artworkURL
+        )
+        track.streamKey = "stream:saavn:\(song.id)"
+        return track
+    }
+
+    /// YouTube Music's address. The client that minted it is asked again, once, if its address is
+    /// refused, as the download path does: a refused address is not played by the streaming
+    /// player either.
+    private func youTubeStreamTrack(for remote: RemoteTrack) async -> Track? {
+        var after: String?
+        for _ in 0..<2 {
+            guard let format = try? await YouTubeAudio.audioURL(videoID: remote.id, after: after) else {
+                Trace.mark("stream: no address for \(remote.title.prefix(18))")
+                return nil
+            }
+            // An HLS manifest is not checked here: the player reads it, and a bad one fails there.
+            let usable = format.mimeType == YouTubeAudio.hlsMimeType
+                ? true
+                : await addressAnswers(format.url, userAgent: format.userAgent)
+            if usable {
+                return await youTubeTrack(from: format, for: remote)
+            }
+            Trace.mark("stream: \(format.client) address refused for \(remote.title.prefix(18))")
+            after = format.client
+        }
+        return nil
+    }
+
+    /// Asks for the first bytes of an address, the way the player will. Only a 200 or a 206 counts.
+    private func addressAnswers(_ url: URL, userAgent: String?) async -> Bool {
+        var request = URLRequest(url: url)
+        request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        if let userAgent { request.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
+        request.timeoutInterval = 10
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else { return false }
+        return http.statusCode == 200 || http.statusCode == 206
+    }
+
+    private func youTubeTrack(from format: YouTubeAudio.Format, for remote: RemoteTrack) async -> Track {
         let cover = await ArtworkSource.current.coverURL(for: remote)
         let artwork = await artworkData(url: cover, key: remote.id)
         var track = Track(
