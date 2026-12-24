@@ -262,14 +262,25 @@ enum AddonClient {
 final class AddonStore: ObservableObject {
     static let shared = AddonStore()
 
-    private static let key = "prism.addons.v1"
+    /// The Keychain, not UserDefaults: a new build is installed over a fresh app container, and
+    /// that wipes UserDefaults, so every test build asked for the add-on addresses again. Keychain
+    /// items survive a reinstall with the same signing.
+    private static let service = "prism.addons"
+    private static let account = "list"
+    /// The old UserDefaults key, read once so an existing list is moved across.
+    private static let legacyKey = "prism.addons.v1"
 
     @Published private(set) var addons: [AddonClient.Saved]
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.key),
+        if let data = Self.readKeychain(),
            let saved = try? JSONDecoder().decode([AddonClient.Saved].self, from: data) {
             addons = saved
+        } else if let data = UserDefaults.standard.data(forKey: Self.legacyKey),
+                  let saved = try? JSONDecoder().decode([AddonClient.Saved].self, from: data) {
+            addons = saved
+            save()
+            UserDefaults.standard.removeObject(forKey: Self.legacyKey)
         } else {
             addons = []
         }
@@ -287,9 +298,30 @@ final class AddonStore: ObservableObject {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(addons) {
-            UserDefaults.standard.set(data, forKey: Self.key)
-        }
+        guard let data = try? JSONEncoder().encode(addons) else { return }
+        let match: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.service,
+            kSecAttrAccount as String: Self.account,
+        ]
+        SecItemDelete(match as CFDictionary)
+        var add = match
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    private static func readKeychain() -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess else { return nil }
+        return item as? Data
     }
 }
 
