@@ -4,9 +4,12 @@ import SwiftUI
 ///
 /// - Plain: the panel as it has always been. The line being sung is at full strength and
 ///   everything else is stepped back.
-/// - Apple Music: the sung part of the current line is filled in, ad-libs step in under the
-///   line they answer, and distant lines soften. The sources only give a time per line, so the
-///   fill runs across the line over the time until the next one, not word by word.
+/// - Apple Music: the motion (the wave, the bounce, ad-libs stepping in under their line, and
+///   distant lines softening and blurring). Only word-synced lyrics are painted word by word; a
+///   line-synced line is lit as a whole when it is sung.
+///
+/// Plain refuses word timings: it shows the same lines at their line times, so a word-synced
+/// source still reads as line-synced.
 ///
 /// Both use the same type size. Follow is driven by the focus index only, with no frame clock.
 /// The pen that opens the lyric options. A plain glyph, no circle and no backing, placed in the
@@ -77,6 +80,17 @@ struct LyricsPanelView: View {
         return index ?? fallback
     }
 
+    /// The lines as the chosen style shows them. Plain drops word timings, so it always reads the
+    /// line times; Apple keeps them for the word-by-word painting.
+    private var shownLines: [LyricLine] {
+        guard prefs.style == .plain else { return document.lines }
+        return document.lines.map { line in
+            var copy = line
+            copy.words = []
+            return copy
+        }
+    }
+
     private var isBrowsing: Bool {
         guard let until = browsingUntil else { return false }
         return until > Date()
@@ -89,7 +103,7 @@ struct LyricsPanelView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
                     Color.clear.frame(height: 40)
-                    ForEach(Array(document.lines.enumerated()), id: \.element.id) { index, line in
+                    ForEach(Array(shownLines.enumerated()), id: \.element.id) { index, line in
                         row(line: line, index: index)
                             .id(index)
                     }
@@ -235,14 +249,19 @@ struct LyricsPanelView: View {
     private func appleRow(line: LyricLine, index: Int) -> some View {
         let active = index == (painted ?? liveFocus)
         let distance = abs(index - (liveFocus ?? 0))
-        // Metrolist: unlit lines sit at 35% and the sung line is full. Distance only changes the size.
-        let opacity: Double = active ? 1 : 0.35
+        // The sung line is full. Lines further away fade and blur, as in Apple Music.
+        let opacity: Double = active ? 1 : Self.appleOpacity(distance)
         let adLib = Self.isAdLib(line.text)
 
         return Group {
             if active {
                 // Only the sung line redraws on the clock; the rest are plain text.
-                ActiveLyricText(lines: document.lines, index: index, base: ink.secondary, fill: ink.primary)
+                if line.words.isEmpty {
+                    // Line-synced: nothing to paint word by word, so the sung line is simply lit.
+                    Text(line.text).foregroundColor(ink.primary)
+                } else {
+                    ActiveLyricText(lines: shownLines, index: index, base: ink.secondary, fill: ink.primary)
+                }
             } else {
                 Text(line.text).foregroundColor(ink.secondary)
             }
@@ -254,6 +273,7 @@ struct LyricsPanelView: View {
                 weight: (active && dev.boldCurrent) ? .bold : .semibold
             ))
             .opacity(adLib ? opacity * 0.8 : opacity)
+            .blur(radius: active ? 0 : Self.appleBlur(distance))
             .scaleEffect(active ? 1 : Self.metroScale(distance), anchor: .leading)
             // This line's own spring, delayed by its distance from the focus: the wave.
             .animation(waveAnimation(distance), value: distance * 2 + (active ? 1 : 0))
@@ -272,6 +292,24 @@ struct LyricsPanelView: View {
             .background(positionReader(index))
             .offset(y: flips[index] ?? 0)
             .animation(waveAnimation(distance), value: flips[index] ?? 0)
+    }
+
+    /// Apple style: how far a line away from the sung one is dimmed and blurred. Nearby lines
+    /// stay readable; the far ones melt into the background.
+    static func appleOpacity(_ distance: Int) -> Double {
+        switch distance {
+        case 0, 1: return 0.55
+        case 2: return 0.4
+        default: return 0.3
+        }
+    }
+
+    static func appleBlur(_ distance: Int) -> CGFloat {
+        switch distance {
+        case 0, 1: return 0.8
+        case 2: return 1.4
+        default: return 2.0
+        }
     }
 
     /// Ad-libs are the lines the singer sings over the lyric, written in brackets.
