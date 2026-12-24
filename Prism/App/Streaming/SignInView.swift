@@ -85,10 +85,52 @@ private struct WebPanel: UIViewRepresentable {
         view.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15"
         view.isOpaque = false
         view.backgroundColor = .clear
-        if let url = URL(string: "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com") {
-            view.load(URLRequest(url: url))
+        let url = URL(string: "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://music.youtube.com")
+        // A reinstall empties the web view's cookies, but the Keychain still holds the sign-in. Those
+        // cookies go back into the web view first, so the page opens already signed in and only needs
+        // a tap. The page loads once they are all there.
+        let cookies = Self.savedCookies()
+        guard !cookies.isEmpty else {
+            if let url { view.load(URLRequest(url: url)) }
+            return view
+        }
+        let jar = configuration.websiteDataStore.httpCookieStore
+        var pending = cookies.count
+        for cookie in cookies {
+            jar.setCookie(cookie) {
+                pending -= 1
+                if pending == 0, let url {
+                    Trace.mark("signin: seeded \(cookies.count) saved cookies")
+                    view.load(URLRequest(url: url))
+                }
+            }
         }
         return view
+    }
+
+    /// The saved sign-in as web cookies, for the Google and YouTube domains. Session cookies are
+    /// given a long life, because the Keychain copy is the one that outlives the app.
+    static func savedCookies() -> [HTTPCookie] {
+        guard let header = YouTubeSession.shared.savedCookieHeader else { return [] }
+        let expires = Date().addingTimeInterval(60 * 60 * 24 * 365)
+        var cookies: [HTTPCookie] = []
+        for pair in header.components(separatedBy: ";") {
+            let parts = pair.trimmingCharacters(in: .whitespaces).split(separator: "=", maxSplits: 1)
+            guard parts.count == 2 else { continue }
+            for domain in [".google.com", ".youtube.com"] {
+                if let cookie = HTTPCookie(properties: [
+                    .domain: domain,
+                    .path: "/",
+                    .name: String(parts[0]),
+                    .value: String(parts[1]),
+                    .secure: "TRUE",
+                    .expires: expires,
+                ]) {
+                    cookies.append(cookie)
+                }
+            }
+        }
+        return cookies
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {

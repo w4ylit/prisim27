@@ -42,6 +42,10 @@ final class YouTubeSession: ObservableObject {
         YouTubeSessionHeaders.set(sapisid: stored?.sapisid, cookies: stored?.cookies)
     }
 
+    /// The sign-in cookies as one header. Kept in the Keychain, so it survives a reinstall; the sign-in
+    /// page is seeded with it so a reinstalled app opens already signed in.
+    var savedCookieHeader: String? { stored?.cookies }
+
     /// Called by the sign-in web view once the cookies are there.
     func adopt(cookieHeader: String, label: String?) {
         guard let sapisid = Self.sapisid(from: cookieHeader) else {
