@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import UIKit
 
@@ -20,6 +21,8 @@ final class StreamCache: ObservableObject {
     static let shared = StreamCache()
 
     private let folder: URL
+    /// Add-on manifests already read, so a track does not cost a manifest request each time.
+    private var addonManifests: [String: AddonClient.Manifest] = [:]
     private var artworkMemory: [String: Data] = [:]
 
     private init() {
@@ -149,9 +152,98 @@ final class StreamCache: ObservableObject {
             if let track = await track(for: song, remoteArtwork: remote.artworkURL) { return track }
         }
         // Not there, or there but unplayable — regional releases, new singles,
-        // covers, uploads. The catalogue that named the track can serve it too.
+        // covers, uploads. The listener's own add-ons are asked next, then the
+        // catalogue that named the track.
+        if let track = await addonTrack(for: remote) { return track }
         Trace.mark("yt fallback: \(remote.title.prefix(22))")
         return await youTubeTrack(for: remote)
+    }
+
+    /// The listener's add-ons, asked in the order they were added. Each one is searched for the
+    /// track, and the best row is judged with the same score the JioSaavn match uses. A failure
+    /// is written to the log and the next add-on is asked.
+    private func addonTrack(for remote: RemoteTrack) async -> Track? {
+        let addons = await MainActor.run { AddonStore.shared.addons }
+        for addon in addons {
+            let host = AddonClient.redact(addon.base)
+            do {
+                let manifest: AddonClient.Manifest
+                if let known = addonManifests[addon.base] {
+                    manifest = known
+                } else {
+                    manifest = try await AddonClient.manifest(addon.base)
+                    addonManifests[addon.base] = manifest
+                }
+                let query = [remote.title, remote.artist].filter { !$0.isEmpty }.joined(separator: " ")
+                let rows = try await AddonClient.search(
+                    addon.base,
+                    query: query,
+                    title: remote.title,
+                    artist: remote.artist,
+                    defaults: manifest.defaults
+                )
+                Trace.mark("addon \(host) \(rows.count) rows for \(remote.title.prefix(18))")
+                guard let row = AddonClient.bestRow(rows, for: remote) else { continue }
+                let stream = try await AddonClient.stream(addon.base, id: row.id, defaults: manifest.defaults)
+                return try await addonAudio(stream, key: "\(addon.base)|\(row.id)", remote: remote)
+            } catch {
+                Trace.mark("addon \(host) refused: \(error.localizedDescription.prefix(50))")
+            }
+        }
+        return nil
+    }
+
+    /// The add-on's audio, downloaded once into the cache and played from there. A DASH address is
+    /// refused: this app plays audio files and HLS, not adaptive DASH.
+    private func addonAudio(_ stream: AddonClient.Stream, key: String, remote: RemoteTrack) async throws -> Track {
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        let file: URL
+        let format: String
+        if case .dash? = stream.transport {
+            throw AddonClient.Failure.unsupported("DASH audio")
+        } else if case .hls? = stream.transport {
+            file = folder.appendingPathComponent("addon-\(digest).aac")
+            format = "AAC"
+            if !FileManager.default.fileExists(atPath: file.path) {
+                try await HLSAudio.download(manifest: stream.url, userAgent: AddonClient.userAgent, to: file)
+            }
+        } else {
+            let known = ["flac", "mp3", "m4a", "aac", "mp4", "wav"]
+            let guess = [stream.format.lowercased(), stream.url.pathExtension.lowercased()]
+                .first { known.contains($0) }
+            guard let ext = guess else {
+                throw AddonClient.Failure.unsupported("the audio format \(stream.format.isEmpty ? "unknown" : stream.format)")
+            }
+            file = folder.appendingPathComponent("addon-\(digest).\(ext)")
+            format = ext.uppercased()
+            if !FileManager.default.fileExists(atPath: file.path) {
+                var request = URLRequest(url: stream.url)
+                request.setValue(AddonClient.userAgent, forHTTPHeaderField: "User-Agent")
+                let (temporary, response) = try await URLSession.shared.download(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                guard status == 200 else { throw AddonClient.Failure.http(status) }
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: temporary, to: file)
+            }
+        }
+
+        let artwork = await artworkData(url: remote.artworkURL, key: remote.id)
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+        lastError = nil
+        Trace.mark("addon audio \(format) for \(remote.title.prefix(18))")
+        return Track(
+            url: file,
+            title: remote.title,
+            artist: remote.artist,
+            album: remote.album,
+            duration: remote.duration,
+            sampleRate: stream.sampleRate ?? 44_100,
+            bitDepth: stream.bitDepth ?? 0,
+            bitrateKbps: bitrateFor(remote.id, nil),
+            format: format,
+            artworkData: artwork,
+            sizeBytes: size
+        )
     }
 
     /// The last resort, and a real one: YouTube Music's own audio.

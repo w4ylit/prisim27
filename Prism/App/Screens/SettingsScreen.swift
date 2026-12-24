@@ -207,6 +207,9 @@ struct SettingsScreen: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .panel(radius: Theme.corner)
 
+                    SectionLabel(text: "Add-ons")
+                    AddonSettingsPanel()
+
                     SectionLabel(text: "Diagnostics")
                     VStack(alignment: .leading, spacing: 5) {
                         if let stall = Trace.lastStall {
