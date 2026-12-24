@@ -88,6 +88,7 @@ struct SettingsScreen: View {
             .background(Theme.background.ignoresSafeArea())
             .prismStickyTabHeader(title: ShellTab.settings.title, space: "settings")
             .navigationBarHidden(true)
+            .keepsSwipeBack()
         }
         .navigationViewStyle(.stack)
         .sheet(isPresented: $showTokenSignIn) {
@@ -600,5 +601,6 @@ private struct SettingsSubpage<Content: View>: View {
         .padding(.top, 4)
         .background(Theme.background.ignoresSafeArea())
         .navigationBarHidden(true)
+        .keepsSwipeBack()
     }
 }

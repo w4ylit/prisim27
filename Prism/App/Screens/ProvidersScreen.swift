@@ -108,6 +108,7 @@ struct ProvidersScreen: View {
         .padding(.top, 4)
         .background(Theme.background.ignoresSafeArea())
         .navigationBarHidden(true)
+        .keepsSwipeBack()
         .alert(isPresented: $confirmingJioSaavn) {
             Alert(
                 title: Text("Turn on JioSaavn?"),

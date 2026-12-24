@@ -162,6 +162,7 @@ struct SearchScreen: View {
             .padding(.top, 4)
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)
+            .keepsSwipeBack()
             .onChange(of: query) { _ in refreshSearch() }
             // Changing the scope is a different search, not a different filter over the
             // songs list: it is sent to YouTube Music, and the list is asked for again.

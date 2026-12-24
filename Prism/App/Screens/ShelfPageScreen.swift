@@ -81,6 +81,7 @@ struct ShelfPageScreen: View {
         .padding(.top, 4)
         .background(Theme.background.ignoresSafeArea())
         .navigationBarHidden(true)
+        .keepsSwipeBack()
         .task { await load() }
     }
 

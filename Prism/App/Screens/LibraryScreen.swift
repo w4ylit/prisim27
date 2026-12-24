@@ -119,6 +119,7 @@ struct LibraryScreen: View {
             .background(Theme.background.ignoresSafeArea())
             .prismStickyTabHeader(title: ShellTab.library.title, space: "library")
             .navigationBarHidden(true)
+            .keepsSwipeBack()
         }
         .navigationViewStyle(.stack)
         .sheet(isPresented: $showImporter) {

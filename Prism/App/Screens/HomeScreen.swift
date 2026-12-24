@@ -144,6 +144,7 @@ struct HomeScreen: View {
             .refreshable { await feed.refreshNow() }
             .prismStickyTabHeader(title: ShellTab.home.title, space: "home")
             .navigationBarHidden(true)
+            .keepsSwipeBack()
         }
         .navigationViewStyle(.stack)
         // Without this the feed is never asked for, and Home shows only its

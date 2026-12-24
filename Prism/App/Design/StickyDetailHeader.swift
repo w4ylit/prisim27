@@ -176,7 +176,9 @@ struct StickyHeaderModifier: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: StickyScrollOffset.name(for: space))) { note in
                 guard let offset = note.userInfo?["offset"] as? Double else { return }
                 // Detail pages can be turned off with `StickyTitles`; tab bars always show.
-                let enabled = showsBack ? StickyTitles.enabled : true
+                // Tabs follow the same switch as detail pages now. Their name was drawn as a stiff line
+                // above the screen's own large title, so it stays off until the design is settled.
+                let enabled = StickyTitles.enabled
                 let next = enabled
                     ? min(1, max(0, (CGFloat(-offset) - fadeStart) / max(fadeEnd - fadeStart, 1)))
                     : 0
