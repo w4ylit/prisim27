@@ -74,6 +74,31 @@ final class YouTubeSession: ObservableObject {
         Trace.mark("signin: adopted \(label.map { String($0.prefix(24)) } ?? "account")")
     }
 
+    /// What asking the music site about a fresh sign-in found.
+    enum SignInCheck: Equatable {
+        /// The site says this is a signed-in account.
+        case accepted
+        /// The site answered, and it is not signed in. The sign-in has been removed.
+        case rejected
+        /// The site could not be asked. The sign-in is kept, and the check can run again.
+        case unreachable
+    }
+
+    /// Asks YouTube Music whether the sign-in just adopted is live. The app used to say "signed in"
+    /// from the cookies alone, so a refused sign-in stayed on screen until a later request noticed.
+    func checkAdopted() async -> SignInCheck {
+        guard isSignedIn else { return .rejected }
+        AccountScope.forget()
+        guard let scope = await AccountScope.load(), scope.answered else { return .unreachable }
+        if scope.signedIn {
+            Trace.mark("signin: music site accepted")
+            return .accepted
+        }
+        Trace.mark("signin: music site refused, removed")
+        signOut()
+        return .rejected
+    }
+
     func signOut() {
         stored = nil
         verified = nil

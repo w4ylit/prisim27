@@ -12,6 +12,8 @@ import Foundation
 enum AccountScope {
     struct Scope {
         let signedIn: Bool
+        /// False when the page carried no sign-in state at all, so "signed out" is not known.
+        var answered: Bool = true
         let dataSyncId: String?
         let pageId: String?
         let authUser: String
@@ -67,8 +69,10 @@ enum AccountScope {
         let pageId = firstMatch(#""DELEGATED_SESSION_ID"\s*:\s*"([^"]+)""#, in: html)
         let dataSync = normalise(firstMatch(#""DATASYNC_ID"\s*:\s*"([^"]+)""#, in: html))
         let index = firstMatch(#""SESSION_INDEX"\s*:\s*"?(\d+)"#, in: html) ?? "0"
+        let answered = firstMatch(#""LOGGED_IN"\s*:\s*(true|false)"#, in: html) != nil
         return Scope(
             signedIn: signedIn,
+            answered: answered,
             dataSyncId: signedIn ? dataSync : nil,
             pageId: signedIn ? pageId : nil,
             authUser: index

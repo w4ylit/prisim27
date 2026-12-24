@@ -8,6 +8,7 @@ struct TokenSignInView: View {
     @ObservedObject private var session = YouTubeSession.shared
     @State private var text = ""
     @State private var message: String?
+    @State private var checking = false
 
     var body: some View {
         NavigationView {
@@ -40,7 +41,7 @@ struct TokenSignInView: View {
                     Button("Sign in") { submit() }
                         .font(Theme.detail(14))
                         .foregroundColor(Theme.accent)
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(checking || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
                 if let message {
@@ -67,6 +68,7 @@ struct TokenSignInView: View {
     }
 
     private func submit() {
+        guard !checking else { return }
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // Copied from the developer tools, the line often starts with "cookie:". That label is not
         // part of the value.
@@ -78,12 +80,25 @@ struct TokenSignInView: View {
             return
         }
         session.adopt(cookieHeader: value, label: nil)
-        if session.isSignedIn {
-            Trace.mark("signin: token accepted")
-            text = ""
-            presentation.wrappedValue.dismiss()
-        } else {
-            message = "YouTube Music did not accept that. Copy a fresh cookie value while signed in."
+        guard session.isSignedIn else {
+            message = "No sign-in cookie was found in that text."
+            return
+        }
+        checking = true
+        message = "Checking with YouTube Music…"
+        Task { @MainActor in
+            let result = await session.checkAdopted()
+            checking = false
+            switch result {
+            case .accepted:
+                text = ""
+                message = nil
+                presentation.wrappedValue.dismiss()
+            case .rejected:
+                message = "YouTube Music says this is not a signed-in session. Copy a fresh cookie value from a request made while you are signed in to music.youtube.com."
+            case .unreachable:
+                message = "Could not reach YouTube Music to check the sign-in. It is kept; try again when you have a connection."
+            }
         }
     }
 }

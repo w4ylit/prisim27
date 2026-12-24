@@ -11,6 +11,7 @@ struct SignInView: View {
     @Environment(\.presentationMode) private var presentation
     @ObservedObject private var session = YouTubeSession.shared
     @State private var status = "Sign in with your Google account"
+    @State private var checking = false
 
     var body: some View {
         NavigationView {
@@ -27,10 +28,24 @@ struct SignInView: View {
                 .padding(.vertical, 6)
 
                 WebPanel(onCookies: { header, label in
+                    // The page reports cookies after every load, so one check runs at a time.
+                    guard !checking else { return }
                     session.adopt(cookieHeader: header, label: label)
-                    if session.isSignedIn {
-                        status = "Signed in"
-                        presentation.wrappedValue.dismiss()
+                    guard session.isSignedIn else { return }
+                    checking = true
+                    status = "Checking with YouTube Music…"
+                    Task { @MainActor in
+                        let result = await session.checkAdopted()
+                        checking = false
+                        switch result {
+                        case .accepted:
+                            status = "Signed in"
+                            presentation.wrappedValue.dismiss()
+                        case .rejected:
+                            status = "YouTube Music did not sign this account in. Try again."
+                        case .unreachable:
+                            status = "Could not reach YouTube Music to check. Try again."
+                        }
                     }
                 })
             }
