@@ -494,12 +494,15 @@ struct HomeScreen: View {
         }
 
         ForEach(feed.shelves) { shelf in
-            if !shelf.items.isEmpty, shelf.items.allSatisfy({ $0.videoID != nil }) {
-                shelfColumns(shelf)
-            } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    shelfHeader(shelf)
-                    shelfRow(shelf)
+            // A Group gives the conditional one view, so the transition and animation below attach to it.
+            Group {
+                if !shelf.items.isEmpty, shelf.items.allSatisfy({ $0.videoID != nil }) {
+                    shelfColumns(shelf)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        shelfHeader(shelf)
+                        shelfRow(shelf)
+                    }
                 }
             }
             // Shelves ease in as the feed arrives, instead of appearing all at once.
