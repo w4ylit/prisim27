@@ -77,7 +77,7 @@ final class RemoteAutoplay: ObservableObject {
         player.cacheWhileStreaming = { [weak self] track in
             Task { @MainActor in
                 guard let self, let remote = self.origin[track.id] ?? self.named[track.id] else { return }
-                _ = await StreamCache.shared.track(for: remote, forceDownload: true)
+                await StreamCache.shared.saveStreamedCopy(for: remote)
             }
         }
         player.discardCache = { [weak self] track in

@@ -8,7 +8,7 @@ import Foundation
 /// The EQ is to be added here later. A streamed song that fails is reported through `onFailure`,
 /// so the caller can fall back to downloading it.
 ///
-/// Not wired into `LocalPlayer` yet. Until it is, nothing in the app uses it.
+/// `LocalPlayer` runs it beside the file engine for streamed songs.
 final class StreamingPlayback {
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0

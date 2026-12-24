@@ -5,7 +5,7 @@ import UIKit
 /// One file on the device, with everything the UI needs to render it like a
 /// hi-fi player should: real codec, resolution and bitrate, not a guess.
 struct Track: Identifiable, Hashable, Codable {
-    let url: URL
+    var url: URL
     let title: String
     let artist: String
     let album: String

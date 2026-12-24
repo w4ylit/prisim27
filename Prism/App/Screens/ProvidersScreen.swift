@@ -29,7 +29,7 @@ struct ProvidersScreen: View {
                 .buttonStyle(PressShrinkStyle())
                 .accessibilityLabel("Back")
 
-                Text("Providers")
+                Text("Sources")
                     .font(Theme.display(28))
                     .foregroundColor(Theme.textPrimary)
                 Spacer(minLength: 0)
@@ -67,6 +67,7 @@ struct ProvidersScreen: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     addonsCard
+                    AddonSettingsPanel(showsList: false)
 
                     SectionLabel(text: "JioSaavn")
                     card {
@@ -123,7 +124,7 @@ struct ProvidersScreen: View {
     private var addonsCard: some View {
         if store.addons.isEmpty {
             card {
-                Text("No add-ons yet. Add one under Extra music sources.")
+                Text("No add-ons yet. Add one below.")
                     .font(Theme.body(12))
                     .foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)

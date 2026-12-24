@@ -12,6 +12,10 @@ import UIKit
 @MainActor
 final class StreamCache: ObservableObject {
     @Published private(set) var busyIDs: Set<String> = []
+    /// Mixed: the address each streamed song plays from, and the copy saved from that address.
+    /// Keeping them means a save never resolves the song a second time while it plays.
+    private var streamedTracks: [String: Track] = [:]
+    private var savedStreams: [String: URL] = [:]
     /// Bumped whenever a cover arrives for a row that was drawn without one. The queue and
     /// the player's cover are built from placeholders, and a placeholder has no artwork
     /// until this fetches it.
@@ -136,8 +140,24 @@ final class StreamCache: ObservableObject {
     /// there is a popup allowed: a prefetch or a queue fill happening in the background must
     /// never put a question on the screen.
     func track(for remote: RemoteTrack, choosing: Bool = false, forceDownload: Bool = false) async -> Track? {
+        guard var track = await resolveTrack(for: remote, choosing: choosing, forceDownload: forceDownload) else { return nil }
+        // Every song carries the YouTube Music id it was picked by, whichever source it came from.
+        // Likes and dislikes are sent to the account by that id, so a JioSaavn or add-on song needs it too.
+        if track.videoID == nil { track.videoID = remote.id }
+        return track
+    }
+
+    private func resolveTrack(for remote: RemoteTrack, choosing: Bool, forceDownload: Bool) async -> Track? {
         let started = Date()
         defer { Trace.mark("track \(Int(Date().timeIntervalSince(started) * 1000)) ms \(remote.title.prefix(18))") }
+        // A song saved in Mixed plays from its file, with the EQ and ReplayGain that a file has.
+        if !forceDownload, let saved = savedStreams[remote.id], FileManager.default.fileExists(atPath: saved.path),
+           var copy = streamedTracks[remote.id] {
+            copy.url = saved
+            copy.streamHeaders = nil
+            copy.streamKey = nil
+            return copy
+        }
         // Streaming and Mixed: the song plays from its network address and nothing is saved first.
         // A song with no address falls through to the download below.
         if !forceDownload, DevOptions.shared.songSource != .download, let streamed = await streamTrack(for: remote) {
@@ -167,9 +187,48 @@ final class StreamCache: ObservableObject {
     /// the order the download path uses: the add-ons, then JioSaavn, then YouTube Music. The first
     /// address that answers is used. nil when none does, and the caller downloads instead.
     func streamTrack(for remote: RemoteTrack) async -> Track? {
-        if let track = await addonStreamTrack(for: remote) { return track }
-        if let track = await saavnStreamTrack(for: remote) { return track }
-        return await youTubeStreamTrack(for: remote)
+        let found: Track?
+        if let track = await addonStreamTrack(for: remote) {
+            found = track
+        } else if let track = await saavnStreamTrack(for: remote) {
+            found = track
+        } else {
+            found = await youTubeStreamTrack(for: remote)
+        }
+        if let found { streamedTracks[remote.id] = found }
+        return found
+    }
+
+    /// Mixed: saves a streamed song in the background, from the address it already plays from. The
+    /// song is not searched for or resolved again, so this is one download, off the main thread.
+    /// A source that streams in segments (HLS) has no single file to save, so it is skipped.
+    func saveStreamedCopy(for remote: RemoteTrack) async {
+        guard let streamed = streamedTracks[remote.id], savedStreams[remote.id] == nil else { return }
+        let address = streamed.url
+        guard !address.absoluteString.lowercased().contains(".m3u8") else { return }
+        let ext = streamed.format.lowercased()
+        guard ["m4a", "mp3", "flac", "aac", "mp4", "wav"].contains(ext) else { return }
+
+        var request = URLRequest(url: address)
+        request.setValue(AddonClient.userAgent, forHTTPHeaderField: "User-Agent")
+        for (name, value) in streamed.streamHeaders ?? [:] {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        do {
+            let (temporary, response) = try await URLSession.shared.download(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            guard status == 200 else {
+                Trace.mark("stream save refused \(status) for \(remote.title.prefix(18))")
+                return
+            }
+            let file = folder.appendingPathComponent("stream-\(remote.id).\(ext)")
+            try? FileManager.default.removeItem(at: file)
+            try FileManager.default.moveItem(at: temporary, to: file)
+            savedStreams[remote.id] = file
+            Trace.mark("stream saved \(remote.title.prefix(18))")
+        } catch {
+            Trace.mark("stream save failed: \(error.localizedDescription.prefix(40))")
+        }
     }
 
     /// An add-on's address, for the streamed song. DASH is not played, as in the download path.
@@ -310,6 +369,10 @@ final class StreamCache: ObservableObject {
     /// Removes a song's saved copy from the cache. The library's downloads are kept elsewhere and
     /// are not touched. Mixed mode calls this once a streamed song has ended.
     func discardCachedAudio(for remote: RemoteTrack) {
+        streamedTracks[remote.id] = nil
+        if let saved = savedStreams.removeValue(forKey: remote.id) {
+            try? FileManager.default.removeItem(at: saved)
+        }
         let base = folder.appendingPathComponent("yt-\(remote.id)")
         for ext in ["m4a", "aac"] {
             try? FileManager.default.removeItem(at: base.appendingPathExtension(ext))

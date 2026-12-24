@@ -352,6 +352,8 @@ final class AddonStore: ObservableObject {
 
 /// The add-ons section of Settings: the list, a field to add one, and what happened.
 struct AddonSettingsPanel: View {
+    /// Sources shows its own ordered list of add-ons, so it only needs the add form there.
+    var showsList = true
     @ObservedObject private var store = AddonStore.shared
     @State private var address = ""
     @State private var status: String?
@@ -360,6 +362,7 @@ struct AddonSettingsPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if showsList {
             Text("Add-ons are servers you trust to find and play songs. Songs they give are downloaded to the app's cache, then played from there.")
                 .font(Theme.micro(10))
                 .foregroundColor(Theme.textTertiary)
@@ -389,6 +392,8 @@ struct AddonSettingsPanel: View {
                         .font(Theme.detail(12))
                         .foregroundColor(Theme.accent)
                 }
+            }
+
             }
 
             TextField("https://addon-address", text: $address)

@@ -33,51 +33,45 @@ struct SettingsScreen: View {
                     // One row per page, most used first. Each opens its own page, the way
                     // BitChord's settings do, rather than one long list to scroll through.
                     VStack(spacing: 10) {
-                        hubLink("Account", "Sign in, and what your account brings.") {
+                        hubLink("Account", "Sign in, and what your account brings.", icon: "person.crop.circle") {
                             SettingsSubpage(title: "Account") {
                                 SectionLabel(text: "Account")
                                 accountCard
                             }
                         }
-                        hubLink("Playback", "Shuffle, repeat, sound, and how songs start.") {
+                        hubLink("Playback", "Shuffle, repeat, sound, and how songs start.", icon: "play.circle") {
                             SettingsSubpage(title: "Playback") {
                                 playbackCard
                             }
                         }
-                        hubLink("Lyrics", "Where lyrics come from, how they look, and how big they are.") {
+                        hubLink("Lyrics", "Where lyrics come from, how they look, and how big they are.", icon: "quote.bubble") {
                             LyricsScreen()
                         }
-                        hubLink("Sources", "Turn each place songs come from on or off, and set their order.") {
+                        hubLink("Sources", "Turn each place songs come from on or off, and set their order.", icon: "antenna.radiowaves.left.and.right") {
                             ProvidersScreen()
                         }
-                        hubLink("Add-ons", "Add, remove and switch off the add-ons that find songs.") {
-                            SettingsSubpage(title: "Add-ons") {
-                                AddonSettingsPanel()
-                            }
-                        }
-                        hubLink("Your music", "The songs and folders on this phone.") {
+                        hubLink("Your music", "The songs and folders on this phone.", icon: "music.note.list") {
                             SettingsSubpage(title: "Your music") {
                                 yourMusicCard
                             }
                         }
-                        hubLink("Appearance", "How the app looks, where it opens, and how covers and the player look.") {
+                        hubLink("Appearance", "How the app looks, where it opens, and how covers and the player look.", icon: "paintbrush") {
                             SettingsSubpage(title: "Appearance") {
                                 appearanceCard
                                 SectionLabel(text: "Album covers")
                                 artworkCard
                             }
                         }
-                        hubLink("Diagnostics", "Recent problems and a log file to send if something goes wrong.") {
+                        hubLink("Diagnostics", "Recent problems and a log file to send if something goes wrong.", icon: "stethoscope") {
                             SettingsSubpage(title: "Diagnostics") {
                                 troubleshootingCard
                             }
                         }
-                        hubLink("About", "The version, and what Prism is.") {
-                            SettingsSubpage(title: "About") {
-                                aboutCard
-                            }
-                        }
                     }
+
+                    // About is not a page of its own. It sits at the bottom of the hub.
+                    SectionLabel(text: "About")
+                    aboutCard
 
                     if dev.workbenchOpen {
                         SectionLabel(text: "Workbench")
@@ -110,9 +104,13 @@ struct SettingsScreen: View {
     }
 
     /// A row on the Settings hub: its name and a plain line, with a chevron, that opens a page.
-    private func hubLink<Destination: View>(_ title: String, _ detail: String, @ViewBuilder destination: () -> Destination) -> some View {
+    private func hubLink<Destination: View>(_ title: String, _ detail: String, icon: String, @ViewBuilder destination: () -> Destination) -> some View {
         NavigationLink(destination: destination()) {
             HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundColor(Theme.accent)
+                    .frame(width: 28)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title)
                         .font(Theme.title(15))
