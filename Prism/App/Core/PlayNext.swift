@@ -15,6 +15,7 @@ extension LocalPlayer {
 
     /// A YouTube Music song: the placeholder stands in until the engine resolves it, the same
     /// way a tap on the row does. With nothing playing, the song starts with its radio, as a tap does.
+    @MainActor
     func playNextOrStart(remote: RemoteTrack) {
         if current == nil || queue.isEmpty {
             prepare(StreamCache.shared.placeholder(for: remote))
@@ -25,6 +26,7 @@ extension LocalPlayer {
     }
 
     /// Add to queue: at the end of what is playing. With nothing playing, the song starts.
+    @MainActor
     func addToQueueOrStart(remote: RemoteTrack) {
         if current == nil || queue.isEmpty {
             playNextOrStart(remote: remote)
