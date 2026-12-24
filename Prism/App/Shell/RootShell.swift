@@ -14,6 +14,10 @@ struct RootShell: View {
     @Environment(\.scenePhase) private var scenePhase
     /// How far the selected tab has scrolled. The bar at the top reads it.
     @StateObject private var chrome = TabChrome.shared
+    /// Observed so that when the tab bar and mini player are measured, the height every page
+    /// reserves is recalculated. Without this the pages kept the first guess until they were
+    /// reopened, so the end of a list could sit under the bar on the first visit.
+    @ObservedObject private var measured = DevOptions.shared
 
     var body: some View {
         ZStack(alignment: .bottom) {
