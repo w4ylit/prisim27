@@ -298,6 +298,15 @@ final class AddonStore: ObservableObject {
         save()
     }
 
+    /// Keeps the name an add-on reports about itself, when it has changed since it was added.
+    func rename(_ base: String, to name: String) {
+        guard !name.isEmpty, let index = addons.firstIndex(where: { $0.base == base }),
+              addons[index].name != name
+        else { return }
+        addons[index].name = name
+        save()
+    }
+
     /// Puts the add-ons in the order given. Addresses not in the list keep their place at the end.
     func reorder(_ bases: [String]) {
         let rank = Dictionary(uniqueKeysWithValues: bases.enumerated().map { ($0.element, $0.offset) })
@@ -347,6 +356,7 @@ struct AddonSettingsPanel: View {
     @State private var address = ""
     @State private var status: String?
     @State private var checking = false
+    @State private var refreshing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -354,6 +364,14 @@ struct AddonSettingsPanel: View {
                 .font(Theme.micro(10))
                 .foregroundColor(Theme.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Button(refreshing ? "Refreshing…" : "Refresh all") { refreshAll() }
+                    .font(Theme.detail(13))
+                    .foregroundColor(Theme.accent)
+                    .disabled(refreshing || store.addons.isEmpty)
+            }
 
             ForEach(store.addons) { addon in
                 HStack(alignment: .center, spacing: 8) {
@@ -398,6 +416,26 @@ struct AddonSettingsPanel: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .panel(radius: Theme.corner)
+    }
+
+    /// Asks every add-on again: name, defaults and whether it answers at all. The result is one line,
+    /// so a single dead server is named rather than hidden in a list.
+    private func refreshAll() {
+        refreshing = true
+        status = nil
+        Task {
+            let states = await StreamCache.shared.refreshAddonManifests()
+            let ready = states.values.filter { $0 == "Ready" }.count
+            let silent = states.count - ready
+            if states.isEmpty {
+                status = "There are no add-ons to refresh."
+            } else if silent == 0 {
+                status = "Refreshed \(states.count) add-on\(states.count == 1 ? "" : "s"). All ready."
+            } else {
+                status = "Refreshed \(states.count). \(ready) ready, \(silent) not answering."
+            }
+            refreshing = false
+        }
     }
 
     private func add() {

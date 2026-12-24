@@ -29,6 +29,29 @@ struct HomeShelf: Identifiable, Hashable {
     let id: String
     let title: String
     let items: [HomeItem]
+    /// The page behind the shelf's "See all", when YouTube Music offers one.
+    var moreBrowseID: String? = nil
+    var moreParams: String? = nil
+}
+
+/// One chip above the feed: "Relax", "Workout" and so on. Choosing it asks for the feed again with
+/// the chip's own parameters, as YouTube Music does.
+struct HomeChip: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let params: String
+}
+
+/// The front page as one answer: its shelves, and the chips above them.
+struct HomeFeedPage {
+    let shelves: [HomeShelf]
+    let chips: [HomeChip]
+}
+
+/// A "See all" page: the items it lists, whether as a grid or as a list, and any shelves it holds.
+struct SectionPage {
+    let items: [HomeItem]
+    let shelves: [HomeShelf]
 }
 
 /// What a collection page says about itself: the cover, the name, and the two lines of
@@ -129,6 +152,18 @@ enum YTMusicHome {
     static func feed() async throws -> [HomeShelf] {
         let json = try await browse("FEmusic_home")
         return parseShelves(in: json)
+    }
+
+    /// The front page with its chips, for a chip's own feed when `params` is given.
+    static func feedPage(params: String? = nil) async throws -> HomeFeedPage {
+        let json = try await browse("FEmusic_home", params: params)
+        return HomeFeedPage(shelves: parseShelves(in: json), chips: chips(in: json))
+    }
+
+    /// A "See all" page. Its items come from a grid or a list, and its shelves from carousels.
+    static func sectionPage(browseID: String, params: String? = nil) async throws -> SectionPage {
+        let json = try await browse(browseID, params: params)
+        return SectionPage(items: listedItems(in: json), shelves: parseShelves(in: json))
     }
 
     /// A collection behind a card: album, playlist, mix.
@@ -239,7 +274,78 @@ enum YTMusicHome {
             items.append(item)
         }
         guard !items.isEmpty else { return nil }
-        return HomeShelf(id: title.lowercased(), title: title, items: items)
+        let more = moreEndpoint(in: carousel)
+        return HomeShelf(
+            id: title.lowercased(),
+            title: title,
+            items: items,
+            moreBrowseID: more?.browseID,
+            moreParams: more?.params
+        )
+    }
+
+    /// The "See all" endpoint of a carousel's header, if it has one.
+    private static func moreEndpoint(in carousel: [String: Any]) -> (browseID: String, params: String?)? {
+        guard let header = carousel["header"] as? [String: Any],
+              let basic = header["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any],
+              let button = (basic["moreContentButton"] as? [String: Any])?["buttonRenderer"] as? [String: Any],
+              let endpoint = (button["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any],
+              let browseID = endpoint["browseId"] as? String, !browseID.isEmpty
+        else { return nil }
+        return (browseID, endpoint["params"] as? String)
+    }
+
+    /// The chips above the front page, in the order YouTube Music gives them.
+    static func chips(in json: [String: Any]) -> [HomeChip] {
+        var found: [HomeChip] = []
+        var seen = Set<String>()
+        func walk(_ node: Any) {
+            if let dictionary = node as? [String: Any] {
+                if let chip = dictionary["chipCloudChipRenderer"] as? [String: Any],
+                   let title = text(of: chip["text"]), !title.isEmpty,
+                   let endpoint = (chip["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any],
+                   let params = endpoint["params"] as? String,
+                   !seen.contains(title) {
+                    seen.insert(title)
+                    found.append(HomeChip(id: title, title: title, params: params))
+                }
+                for value in dictionary.values { walk(value) }
+            } else if let array = node as? [Any] {
+                for value in array { walk(value) }
+            }
+        }
+        walk(json)
+        return found
+    }
+
+    /// The items a "See all" page lists: the cells of its grids and the rows of its lists.
+    static func listedItems(in json: [String: Any]) -> [HomeItem] {
+        var found: [HomeItem] = []
+        var seen = Set<String>()
+        func add(_ entries: [Any]) {
+            for entry in entries {
+                guard let item = item(from: entry), !seen.contains(item.id) else { continue }
+                seen.insert(item.id)
+                found.append(item)
+            }
+        }
+        func walk(_ node: Any) {
+            if let dictionary = node as? [String: Any] {
+                if let grid = dictionary["gridRenderer"] as? [String: Any],
+                   let cells = grid["items"] as? [Any] {
+                    add(cells)
+                }
+                if let list = dictionary["musicShelfRenderer"] as? [String: Any],
+                   let rows = list["contents"] as? [Any] {
+                    add(rows)
+                }
+                for value in dictionary.values { walk(value) }
+            } else if let array = node as? [Any] {
+                for value in array { walk(value) }
+            }
+        }
+        walk(json)
+        return found
     }
 
     private static func headerTitle(in carousel: [String: Any]) -> String? {

@@ -158,6 +158,27 @@ final class StreamCache: ObservableObject {
         return await youTubeTrack(for: remote)
     }
 
+    /// Asks every saved add-on for its manifest again and replaces the copy kept here, so a changed
+    /// add-on (a new name, a new default) is picked up without relaunching. Returns the state of each
+    /// one by address: "Ready", or the reason it did not answer.
+    func refreshAddonManifests() async -> [String: String] {
+        let addons = AddonStore.shared.addons
+        var states: [String: String] = [:]
+        for addon in addons {
+            do {
+                let manifest = try await AddonClient.manifest(addon.base)
+                addonManifests[addon.base] = manifest
+                AddonStore.shared.rename(addon.base, to: manifest.displayName)
+                states[addon.base] = "Ready"
+            } catch {
+                addonManifests[addon.base] = nil
+                states[addon.base] = error.localizedDescription
+                Trace.mark("addon refresh \(AddonClient.redact(addon.base)) failed")
+            }
+        }
+        return states
+    }
+
     /// Reads each saved add-on's manifest at launch, so the first track does not pay for a cold
     /// add-on server (a fresh open waited for the manifest, then the search, then the download).
     func warmAddons() {

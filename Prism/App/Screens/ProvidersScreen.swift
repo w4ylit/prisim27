@@ -11,6 +11,8 @@ struct ProvidersScreen: View {
     @ObservedObject private var prefs = ProviderPrefs.shared
     @ObservedObject private var store = AddonStore.shared
     @State private var confirmingJioSaavn = false
+    @State private var refreshing = false
+    @State private var refreshNote: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -41,7 +43,20 @@ struct ProvidersScreen: View {
                         .foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    SectionLabel(text: "Add-ons")
+                    HStack(alignment: .center, spacing: 10) {
+                        SectionLabel(text: "Add-ons")
+                        Spacer(minLength: 0)
+                        Button(refreshing ? "Refreshing…" : "Refresh all") { refreshAddons() }
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.accent)
+                            .disabled(refreshing || store.addons.isEmpty)
+                    }
+                    if let refreshNote {
+                        Text(refreshNote)
+                            .font(Theme.micro(10))
+                            .foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     addonsCard
 
                     SectionLabel(text: "JioSaavn")
@@ -154,6 +169,21 @@ struct ProvidersScreen: View {
         .buttonStyle(PressShrinkStyle())
         .disabled(!enabled)
         .accessibilityLabel(label)
+    }
+
+    /// Asks every add-on again, the same as the Settings panel does, and says how many answered.
+    private func refreshAddons() {
+        refreshing = true
+        refreshNote = nil
+        Task {
+            let states = await StreamCache.shared.refreshAddonManifests()
+            let ready = states.values.filter { $0 == "Ready" }.count
+            let silent = states.count - ready
+            refreshNote = silent == 0
+                ? "All \(states.count) add-on\(states.count == 1 ? "" : "s") ready."
+                : "\(ready) of \(states.count) ready. \(silent) not answering."
+            refreshing = false
+        }
     }
 
     private func move(_ base: String, by step: Int) {
