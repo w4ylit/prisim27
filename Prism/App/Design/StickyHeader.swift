@@ -278,17 +278,23 @@ struct SettingsGear: View {
 
     var body: some View {
         Button {
-            app.showSettings = true
+            app.showAnalytics = true
         } label: {
-            Image(systemName: "gearshape.fill")
+            Image(systemName: "chart.bar.xaxis")
                 .font(.system(size: size * 0.44, weight: .semibold))
-                .foregroundColor(Theme.textSecondary)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [ListeningPalette.at(0), ListeningPalette.at(1)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
                 .frame(width: size, height: size)
                 .background(Circle().fill(Theme.panel))
                 .overlay(Circle().strokeBorder(Theme.edge, lineWidth: 1))
         }
         .buttonStyle(PressShrinkStyle())
-        .accessibilityLabel("Settings")
+        .accessibilityLabel("Listening")
     }
 }
 

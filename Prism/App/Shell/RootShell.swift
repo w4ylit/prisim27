@@ -122,8 +122,8 @@ struct RootShell: View {
         .onChange(of: scenePhase) { phase in
             if phase != .active { player.persistPosition() }
         }
-        .sheet(isPresented: $app.showSettings) {
-            SettingsSheet()
+        .sheet(isPresented: $app.showAnalytics) {
+            AnalyticsSheet()
         }
         .onAppear { chrome.focus(app.selectedTab) }
         .onChange(of: app.selectedTab) { tab in

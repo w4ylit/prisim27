@@ -1,25 +1,48 @@
 import SwiftUI
 
+/// The colours the listening page is drawn with. Each section takes one, so the page reads as a
+/// set of coloured cards rather than one grey column.
+enum ListeningPalette {
+    static let colors: [Color] = [
+        Color(red: 1.00, green: 0.36, blue: 0.55),   // pink
+        Color(red: 1.00, green: 0.62, blue: 0.25),   // orange
+        Color(red: 0.98, green: 0.84, blue: 0.30),   // yellow
+        Color(red: 0.35, green: 0.85, blue: 0.62),   // mint
+        Color(red: 0.30, green: 0.74, blue: 0.97),   // sky
+        Color(red: 0.58, green: 0.46, blue: 1.00),   // violet
+    ]
+
+    static func at(_ index: Int) -> Color {
+        colors[((index % colors.count) + colors.count) % colors.count]
+    }
+
+    /// Night is violet, morning orange, afternoon yellow, evening pink.
+    static func dayPart(_ hour: Int) -> Color {
+        switch hour {
+        case 0..<6: return at(5)
+        case 6..<12: return at(1)
+        case 12..<18: return at(2)
+        default: return at(0)
+        }
+    }
+}
+
 /// What the phone knows about your listening.
 ///
 /// The owner asked for a stats page behind the little circle at the top, for monthly rewinds
-/// and later a quarterly one. This is the shape the reference app uses and the one that can
-/// be answered from a play log: a headline, this month's rewind, the last thirty days, the
-/// hours you listen at, and the artists, records and songs that came out on top.
-///
-/// Everything here is computed on the phone from `PlayLog`. Nothing is uploaded, and nothing
-/// here is invented: an empty log draws an empty state rather than zeroes dressed up as data.
+/// and later a quarterly one. Everything here is computed on the phone from `PlayLog`. Nothing
+/// is uploaded, and nothing is invented: an empty log draws an empty state rather than zeroes
+/// dressed up as data.
 struct StatsScreen: View {
     @ObservedObject private var log = PlayLog.shared
     @Environment(\.presentationMode) private var presentation
 
     private var summary: PlayLog.Summary { log.summary() }
     private var month: (title: String, summary: PlayLog.Summary) {
-        let now = Date()
         let formatter = DateFormatter()
         formatter.locale = Locale.current
         formatter.dateFormat = "MMMM"
-        return (formatter.string(from: now), log.thisMonth().summary)
+        return (formatter.string(from: Date()), log.thisMonth().summary)
     }
 
     var body: some View {
@@ -30,14 +53,16 @@ struct StatsScreen: View {
                 if log.events.isEmpty {
                     emptyState
                 } else {
-                    numbers
-                    monthRewind
-                    quarterLine
+                    hero
+                    HStack(alignment: .top, spacing: 12) {
+                        monthRewind
+                        quarterLine
+                    }
                     thirtyDays
                     hoursOfDay
-                    topList("Top artists", summary.artists)
-                    topList("Top albums", summary.albums)
-                    topList("Top songs", summary.songs)
+                    topList("Top artists", summary.artists, tint: 0)
+                    topList("Top albums", summary.albums, tint: 2)
+                    topList("Top songs", summary.songs, tint: 4)
                 }
             }
             .padding(.horizontal, Theme.gutter)
@@ -54,7 +79,7 @@ struct StatsScreen: View {
     private var headline: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("Your listening")
-                .font(Theme.display(26))
+                .font(Theme.display(28))
                 .foregroundColor(Theme.textPrimary)
             Text("Worked out on this phone, from its own play log.")
                 .font(Theme.micro(9))
@@ -64,12 +89,12 @@ struct StatsScreen: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: "chart.bar")
-                .font(.system(size: 22, weight: .regular))
-                .foregroundColor(Theme.textTertiary)
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: "chart.bar.xaxis")
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundColor(ListeningPalette.at(0))
             Text("Nothing has been played yet")
-                .font(Theme.title(15))
+                .font(Theme.title(16))
                 .foregroundColor(Theme.textPrimary)
             Text("Play something and this page fills in: the hours, the streak, the month's rewind, and what you came back to.")
                 .font(Theme.body(12))
@@ -77,69 +102,111 @@ struct StatsScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
+        .padding(16)
+        .background(
+            LinearGradient(
+                colors: [ListeningPalette.at(0).opacity(0.28), ListeningPalette.at(5).opacity(0.18)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
         .panel(radius: Theme.corner)
     }
 
-    // MARK: - Numbers
+    // MARK: - Hero
 
-    private var numbers: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(Fmt.listening(summary.totalSeconds))
-                .font(.system(size: 40, weight: .bold))
-                .foregroundColor(Theme.textPrimary)
+    /// The headline numbers on a full gradient, so the top of the page is the first thing with colour.
+    private var hero: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Fmt.listening(summary.totalSeconds))
+                    .font(.system(size: 40, weight: .bold))
+                    .foregroundColor(.white)
+                Text("LISTENED SO FAR")
+                    .font(Theme.micro(8))
+                    .tracking(1.1)
+                    .foregroundColor(.white.opacity(0.85))
+            }
 
-            HStack(spacing: 10) {
-                stat("Plays", "\(summary.plays)")
-                stat("Artists", "\(summary.artists.count)")
-                stat("Streak", summary.streak == 1 ? "1 day" : "\(summary.streak) days")
+            HStack(spacing: 8) {
+                heroStat("Plays", "\(summary.plays)")
+                heroStat("Artists", "\(summary.artists.count)")
+                heroStat("Streak", summary.streak == 1 ? "1 day" : "\(summary.streak) days")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .panel(radius: Theme.corner)
+        .padding(16)
+        .background(
+            LinearGradient(
+                colors: [ListeningPalette.at(5), ListeningPalette.at(0), ListeningPalette.at(1)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+        )
+        .clipShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
+        .shadow(color: ListeningPalette.at(0).opacity(0.35), radius: 16, y: 8)
     }
 
-    private func stat(_ label: String, _ value: String) -> some View {
+    private func heroStat(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(Theme.textPrimary)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(label.uppercased())
                 .font(Theme.micro(8))
                 .tracking(0.9)
-                .foregroundColor(Theme.textTertiary)
+                .foregroundColor(.white.opacity(0.8))
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.2))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    // MARK: - This month
+    // MARK: - Cards
+
+    /// A card with a soft wash of one palette colour.
+    private func tintedCard<Content: View>(_ tint: Color, @ViewBuilder _ content: () -> Content) -> some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(
+                LinearGradient(
+                    colors: [tint.opacity(0.26), tint.opacity(0.04)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .panel(radius: Theme.corner)
+    }
+
+    // MARK: - This month and quarter
 
     private var monthRewind: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(month.title)
-                    .font(Theme.title(16))
-                    .foregroundColor(Theme.textPrimary)
-                Spacer(minLength: 0)
+        tintedCard(ListeningPalette.at(3)) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(month.title.uppercased())
+                    .font(Theme.micro(9))
+                    .tracking(0.9)
+                    .foregroundColor(ListeningPalette.at(3))
                 Text(Fmt.listening(month.summary.totalSeconds))
-                    .font(Theme.mono(11))
-                    .foregroundColor(Theme.accent)
-            }
+                    .font(Theme.title(18))
+                    .foregroundColor(Theme.textPrimary)
 
-            if month.summary.plays == 0 {
-                Text("Nothing yet this month.")
-                    .font(Theme.body(12))
-                    .foregroundColor(Theme.textTertiary)
-            } else {
-                rewindLine("Most played artist", month.summary.artists.first)
-                rewindLine("Most played record", month.summary.albums.first)
-                rewindLine("Most played song", month.summary.songs.first)
+                if month.summary.plays == 0 {
+                    Text("Nothing yet this month.")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textTertiary)
+                } else {
+                    rewindLine("Artist", month.summary.artists.first)
+                    rewindLine("Record", month.summary.albums.first)
+                    rewindLine("Song", month.summary.songs.first)
+                }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .panel(radius: Theme.corner)
     }
 
     @ViewBuilder
@@ -150,116 +217,105 @@ struct StatsScreen: View {
                     .font(Theme.micro(8))
                     .tracking(0.9)
                     .foregroundColor(Theme.textTertiary)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(tally.name)
-                        .font(Theme.title(14))
-                        .foregroundColor(Theme.textPrimary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Text(Fmt.count(tally.plays, "play"))
-                        .font(Theme.mono(9))
-                        .foregroundColor(Theme.textTertiary)
-                }
+                Text(tally.name)
+                    .font(Theme.title(13))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
             }
         }
     }
 
-    /// The quarterly rewind, one rung up from the month. The owner said "we'll see for the
-    /// rewinds"; the sum was already here, so the line is too.
+    /// The quarterly rewind, one rung up from the month.
     private var quarterLine: some View {
         let quarter = log.thisQuarter()
-        return HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(quarter.title.isEmpty ? "This quarter".uppercased() : quarter.title)
+        return tintedCard(ListeningPalette.at(4)) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text((quarter.title.isEmpty ? "This quarter" : quarter.title).uppercased())
                     .font(Theme.micro(9))
                     .tracking(0.9)
-                    .foregroundColor(Theme.textTertiary)
+                    .foregroundColor(ListeningPalette.at(4))
                 Text(quarter.summary.plays == 0 ? "Nothing yet" : Fmt.listening(quarter.summary.totalSeconds))
-                    .font(Theme.title(15))
+                    .font(Theme.title(18))
                     .foregroundColor(Theme.textPrimary)
-            }
-            Spacer(minLength: 0)
-            if let top = quarter.summary.artists.first {
-                Text(top.name)
-                    .font(Theme.micro(10))
-                    .foregroundColor(Theme.textSecondary)
-                    .lineLimit(1)
+                if let top = quarter.summary.artists.first {
+                    Text(top.name)
+                        .font(Theme.micro(10))
+                        .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .panel(radius: Theme.corner)
     }
 
     // MARK: - Charts
 
-    /// Thirty days, oldest on the left. Heights are relative to the busiest day, which is the
-    /// only scale that makes a quiet week visible.
+    /// Thirty days, oldest on the left. Heights are relative to the busiest day, and each day
+    /// that was listened to takes its colour from the palette in turn.
     private var thirtyDays: some View {
         let days = summary.byDay
         let peak = max(days.map(\.seconds).max() ?? 0, 1)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("Last 30 days")
-                .font(Theme.micro(9))
-                .tracking(0.9)
-                .foregroundColor(Theme.textTertiary)
+        return tintedCard(ListeningPalette.at(1)) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("LAST 30 DAYS")
+                    .font(Theme.micro(9))
+                    .tracking(0.9)
+                    .foregroundColor(ListeningPalette.at(1))
 
-            HStack(alignment: .bottom, spacing: 3) {
-                ForEach(Array(days.enumerated()), id: \.offset) { _, day in
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(day.seconds > 0 ? Theme.accent.opacity(0.85) : Theme.panelLift)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: max(3, 46 * CGFloat(day.seconds / peak)))
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(Array(days.enumerated()), id: \.offset) { index, day in
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(day.seconds > 0
+                                  ? AnyShapeStyle(ListeningPalette.at(index))
+                                  : AnyShapeStyle(Theme.panelLift))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: max(3, 56 * CGFloat(day.seconds / peak)))
+                    }
+                }
+                .frame(height: 56, alignment: .bottom)
+
+                HStack {
+                    axisLabel("30 days ago")
+                    Spacer(minLength: 0)
+                    axisLabel("Today")
                 }
             }
-            .frame(height: 46, alignment: .bottom)
-
-            HStack {
-                axisLabel("30 days ago")
-                Spacer(minLength: 0)
-                axisLabel("Today")
-            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .panel(radius: Theme.corner)
     }
 
-    /// When in the day, which is the one chart that changes what you do with the answer.
+    /// When in the day, coloured by the part of the day it falls in.
     private var hoursOfDay: some View {
         let hours = summary.byHour
         let peak = max(hours.max() ?? 0, 1)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text("When you listen")
-                .font(Theme.micro(9))
-                .tracking(0.9)
-                .foregroundColor(Theme.textTertiary)
+        return tintedCard(ListeningPalette.at(5)) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("WHEN YOU LISTEN")
+                    .font(Theme.micro(9))
+                    .tracking(0.9)
+                    .foregroundColor(ListeningPalette.at(5))
 
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<24, id: \.self) { hour in
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(hours[hour] > 0 ? Theme.textSecondary.opacity(0.8) : Theme.panelLift)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: max(2, 36 * CGFloat(hours[hour] / peak)))
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(0..<24, id: \.self) { hour in
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(hours[hour] > 0
+                                  ? AnyShapeStyle(ListeningPalette.dayPart(hour))
+                                  : AnyShapeStyle(Theme.panelLift))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: max(2, 44 * CGFloat(hours[hour] / peak)))
+                    }
+                }
+                .frame(height: 44, alignment: .bottom)
+
+                HStack {
+                    axisLabel("12 am")
+                    Spacer(minLength: 0)
+                    axisLabel("12 pm")
+                    Spacer(minLength: 0)
+                    axisLabel("11 pm")
                 }
             }
-            .frame(height: 36, alignment: .bottom)
-
-            HStack {
-                axisLabel("12 am")
-                Spacer(minLength: 0)
-                axisLabel("12 pm")
-                Spacer(minLength: 0)
-                axisLabel("11 pm")
-            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .panel(radius: Theme.corner)
     }
 
-    /// An axis label. `tracking` on a `Text` is iOS 13; on an `HStack` it is iOS 16, which is
-    /// what the build said when the three words were styled as a row.
     private func axisLabel(_ text: String) -> some View {
         Text(text)
             .font(Theme.micro(8))
@@ -269,35 +325,79 @@ struct StatsScreen: View {
 
     // MARK: - Top lists
 
+    /// The top five, each with a coloured rank and a bar sized against the first place.
     @ViewBuilder
-    private func topList(_ title: String, _ tallies: [PlayLog.Tally]) -> some View {
+    private func topList(_ title: String, _ tallies: [PlayLog.Tally], tint: Int) -> some View {
         if !tallies.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title)
-                    .font(Theme.micro(9))
-                    .tracking(0.9)
-                    .foregroundColor(Theme.textTertiary)
+            let top = Array(tallies.prefix(5))
+            let most = max(top.first?.plays ?? 1, 1)
+            tintedCard(ListeningPalette.at(tint)) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(title.uppercased())
+                        .font(Theme.micro(9))
+                        .tracking(0.9)
+                        .foregroundColor(ListeningPalette.at(tint))
 
-                ForEach(Array(tallies.prefix(5).enumerated()), id: \.element.id) { index, tally in
-                    HStack(spacing: 10) {
-                        Text("\(index + 1)")
-                            .font(Theme.mono(10))
-                            .foregroundColor(Theme.textTertiary)
-                            .frame(width: 14, alignment: .leading)
-                        Text(tally.name)
-                            .font(Theme.body(13))
-                            .foregroundColor(Theme.textPrimary)
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        Text(Fmt.count(tally.plays, "play"))
-                            .font(Theme.mono(9))
-                            .foregroundColor(Theme.textTertiary)
+                    ForEach(Array(top.enumerated()), id: \.element.id) { index, tally in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 10) {
+                                Text("\(index + 1)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(.black.opacity(0.8))
+                                    .frame(width: 22, height: 22)
+                                    .background(Circle().fill(ListeningPalette.at(tint + index)))
+                                Text(tally.name)
+                                    .font(Theme.body(13))
+                                    .foregroundColor(Theme.textPrimary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 6)
+                                Text(Fmt.count(tally.plays, "play"))
+                                    .font(Theme.mono(9))
+                                    .foregroundColor(Theme.textSecondary)
+                            }
+                            GeometryReader { geo in
+                                Capsule()
+                                    .fill(ListeningPalette.at(tint + index).opacity(0.85))
+                                    .frame(width: max(6, geo.size.width * CGFloat(tally.plays) / CGFloat(most)))
+                            }
+                            .frame(height: 4)
+                        }
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .panel(radius: Theme.corner)
+        }
+    }
+}
+
+/// The Analytics sheet the top-right circle opens. Settings is one tap away from here, so
+/// nothing about the account, the look or the sources is lost.
+struct AnalyticsSheet: View {
+    @Environment(\.presentationMode) private var presentation
+    @State private var showingSettings = false
+
+    var body: some View {
+        NavigationView {
+            StatsScreen()
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button {
+                            showingSettings = true
+                        } label: {
+                            Image(systemName: "gearshape.fill")
+                                .foregroundColor(Theme.textSecondary)
+                        }
+                        .accessibilityLabel("Settings")
+                    }
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { presentation.wrappedValue.dismiss() }
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.accent)
+                    }
+                }
+        }
+        .navigationViewStyle(.stack)
+        .sheet(isPresented: $showingSettings) {
+            SettingsSheet()
         }
     }
 }

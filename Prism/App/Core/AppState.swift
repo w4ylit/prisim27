@@ -54,6 +54,8 @@ final class AppState: ObservableObject {
     /// The little circle at the top of every screen opens this: the quick looks, and the way
     /// into the numbers. One flag, so four tabs do not each grow their own sheet.
     @Published var showSettings = false
+    /// The Analytics sheet, opened by the chart circle at the top of each screen.
+    @Published var showAnalytics = false
 
     /// The accent's name from `Theme.accentChoices`. Published because the palette is drawn
     /// from the same value, and because everything that observes this object redraws with the
