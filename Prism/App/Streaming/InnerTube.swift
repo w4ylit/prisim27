@@ -592,6 +592,72 @@ enum InnerTube {
         return (Array(items.prefix(limit)), json)
     }
 
+    /// The next part of a radio, from the token its last answer named. The same request as the first
+    /// part, with the token in place of the song.
+    static func radioPage(continuation: String, limit: Int = 20) async throws -> (tracks: [RemoteTrack], json: [String: Any]) {
+        var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/next?key=\(apiKey)")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
+        request.timeoutInterval = 15
+        for (field, value) in await YouTubeAuth.headers() {
+            request.setValue(value, forHTTPHeaderField: field)
+        }
+        let body: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": "WEB_REMIX",
+                    "clientVersion": clientVersion,
+                    "hl": "en",
+                    "gl": "US",
+                ],
+            ],
+            "continuation": continuation,
+            "isAudioOnly": true,
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw InnerTubeError.http((response as? HTTPURLResponse)?.statusCode ?? -1)
+        }
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw InnerTubeError.malformed
+        }
+        return (Array(parsePanelRenders(in: json).prefix(limit)), json)
+    }
+
+    /// The token for the radio's next part, read from the radio panel of an answer only. The panel is
+    /// the one list in the answer that is the queue, so a token from another tab cannot be taken.
+    static func radioContinuation(in json: [String: Any]) -> String? {
+        guard let panel = radioPanel(in: json),
+              let continuations = panel["continuations"] as? [[String: Any]] else { return nil }
+        for entry in continuations {
+            for key in ["nextRadioContinuationData", "nextContinuationData"] {
+                if let data = entry[key] as? [String: Any], let token = data["continuation"] as? String {
+                    return token
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func radioPanel(in node: Any) -> [String: Any]? {
+        if let dictionary = node as? [String: Any] {
+            for key in ["playlistPanelRenderer", "playlistPanelContinuation"] {
+                if let panel = dictionary[key] as? [String: Any] { return panel }
+            }
+            for value in dictionary.values {
+                if let panel = radioPanel(in: value) { return panel }
+            }
+        } else if let array = node as? [Any] {
+            for value in array {
+                if let panel = radioPanel(in: value) { return panel }
+            }
+        }
+        return nil
+    }
+
     /// Walks for `playlistPanelVideoRenderer`, for the same reason the search
     /// parser walks: the path to it differs between answers and changes without
     /// notice. A wrapper renderer holds the primary one, which the walk reaches.

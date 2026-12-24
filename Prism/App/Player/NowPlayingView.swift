@@ -627,6 +627,13 @@ private struct PlayerBody: View {
                 strength: Glass.enabled ? DevOptions.shared.pillStrength : 0.94
             )
         )
+        // The now-playing line: just above the pill's top edge, painted in the accent up to where the
+        // song has got to. It sits outside the pill and over its edge, as BitChord's sits over its scrubber.
+        .overlay(alignment: .top) {
+            NowPlayingLine(accent: accent)
+                .padding(.horizontal, 14)
+                .offset(y: -9)
+        }
     }
 
     private func subtitle(_ track: Track) -> String {
@@ -911,6 +918,9 @@ private struct PlayerBody: View {
             }
             .frame(height: height * 0.965)
             .frame(maxWidth: .infinity)
+            // Everything in the sheet is composited as one layer and cut to the pill's shape, so no
+            // row, drag or shadow can be drawn or touched outside the translucent pill.
+            .compositingGroup()
             .background(GlassSurface(
                 radius: 26,
                 tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
@@ -918,6 +928,7 @@ private struct PlayerBody: View {
                 materialOpacity: route == .lyrics ? lyricsPaneMaterial : 1
             ))
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .offset(y: sheetDrag)
             .gesture(
                 DragGesture()
@@ -1022,6 +1033,8 @@ private struct PlayerBody: View {
                         queueRow(track: track, index: index)
                             .id(index)
                     }
+                    // At the bottom of the list: asks the radio for its next part when it shows.
+                    QueueMoreRow(accent: accent)
                 }
                 .padding(.top, 6)
                 // The list is exactly the width of the sheet, set from the sheet's own geometry.
@@ -1285,5 +1298,59 @@ private struct TimeScrubber: View {
             rightLabel: "-" + Fmt.time(max(0, total - position * total)),
             accent: accent
         )
+    }
+}
+
+
+// MARK: - Queue: load more
+
+/// The last row of the queue. When it shows, the radio's next part is asked for, so the queue keeps
+/// growing as the listener reaches its end. A Load more button is there for when it does not.
+private struct QueueMoreRow: View {
+    @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var autoplay = RemoteAutoplay.shared
+    var accent: Color
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 0)
+            if autoplay.isLoadingMore {
+                ProgressView().scaleEffect(0.7)
+            } else if autoplay.canLoadMore {
+                Button("Load more") {
+                    Task { await autoplay.loadMore(player: player) }
+                }
+                .font(Theme.micro(10))
+                .foregroundColor(accent)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 40)
+        .onAppear {
+            guard autoplay.canLoadMore, !autoplay.isLoadingMore else { return }
+            Task { await autoplay.loadMore(player: player) }
+        }
+    }
+}
+
+// MARK: - Now-playing line
+
+/// A thin line painted in the accent up to the point the song has reached, and grey after it.
+private struct NowPlayingLine: View {
+    @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var clock = PlaybackClock.shared
+    var accent: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.22))
+                Capsule()
+                    .fill(accent)
+                    .frame(width: max(0, geo.size.width * player.progress))
+            }
+        }
+        .frame(height: 3)
+        .allowsHitTesting(false)
     }
 }

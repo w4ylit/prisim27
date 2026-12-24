@@ -40,6 +40,11 @@ final class RemoteAutoplay: ObservableObject {
     private var fetching: Set<String> = []
     /// Every video id already queued, so a radio that repeats cannot loop.
     private var seen: Set<String> = []
+    /// Where the radio's next part is, when the queue has one to give.
+    private var radioToken: String?
+    /// Whether the queue can take more from the radio, and whether it is taking it now.
+    @Published private(set) var canLoadMore = false
+    @Published private(set) var isLoadingMore = false
 
     /// The one entry the listener actually pressed. Only its resolution may put the
     /// which-recording popup on screen: everything else here is prefetching, a queue filling,
@@ -116,6 +121,8 @@ final class RemoteAutoplay: ObservableObject {
     func begin(_ remote: RemoteTrack, player: LocalPlayer) async {
         seen = [remote.id]
         named = [:]
+        radioToken = nil
+        canLoadMore = false
         let began = CACurrentMediaTime()
 
         installResolver(for: player)
@@ -211,6 +218,8 @@ final class RemoteAutoplay: ObservableObject {
             // The radio is the account's own, so its like states are the account's: they replace
             // whatever this phone guessed, except a rating whose push is still on its way.
             TrackRatings.adopt(YouTubeLikes.votes(in: answer.json))
+            radioToken = InnerTube.radioContinuation(in: answer.json)
+            canLoadMore = radioToken != nil
             StreamCache.shared.prefetchArtwork(for: list)
             var added = 0
             for candidate in list where !seen.contains(candidate.id) {
@@ -227,6 +236,34 @@ final class RemoteAutoplay: ObservableObject {
             Trace.mark("upnext failed: \(error.localizedDescription.prefix(28))")
         }
         prefetch(player: player)
+    }
+
+    /// Adds the radio's next part to the end of the queue. Called when the listener reaches the bottom
+    /// of the queue, or taps Load more. One request at a time; a failure leaves the token, so it can
+    /// be asked again.
+    func loadMore(player: LocalPlayer) async {
+        guard !isLoadingMore, let token = radioToken else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        do {
+            let answer = try await InnerTube.radioPage(continuation: token, limit: 20)
+            StreamCache.shared.prefetchArtwork(for: answer.tracks)
+            var added = 0
+            for candidate in answer.tracks where !seen.contains(candidate.id) {
+                seen.insert(candidate.id)
+                let placeholder = StreamCache.shared.placeholder(for: candidate)
+                named[placeholder.id] = candidate
+                origin[placeholder.id] = candidate
+                player.enqueue([placeholder])
+                added += 1
+            }
+            radioToken = InnerTube.radioContinuation(in: answer.json)
+            canLoadMore = radioToken != nil
+            Trace.mark("queue more: \(added) added")
+            prefetch(player: player)
+        } catch {
+            Trace.mark("queue more failed: \(error.localizedDescription.prefix(40))")
+        }
     }
 
     /// Fetched audio and name maps only need the tracks near the playhead.
