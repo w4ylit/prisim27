@@ -99,10 +99,16 @@ final class RemoteAutoplay: ObservableObject {
         await topUp(after: remote, player: player)
     }
 
-    /// Called whenever a track starts: keep the runway full.
+    /// How long after a track starts before the next ones are looked up and downloaded. Doing it
+    /// at once ran the add-on search, the queue fetch and the next download on top of the song that
+    /// had just started, and the listener heard it stop until a rewind.
+    private static let runwayDelay: UInt64 = 35_000_000_000
+
+    /// Called whenever a track starts: keep the runway full, once the track has been playing a while.
     func trackStarted(_ track: Track, player: LocalPlayer) {
         guard let remote = origin[track.id] else { return }
         Task {
+            try? await Task.sleep(nanoseconds: Self.runwayDelay)
             await self.topUp(after: remote, player: player)
             self.prefetch(player: player)
         }

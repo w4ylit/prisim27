@@ -1027,8 +1027,8 @@ private struct PlayerBody: View {
                 // The list is exactly the width of the sheet, set from the sheet's own geometry.
                 // A title's ideal width used to set the column instead, so a long title pushed
                 // the list sideways, and the scroll view centred the overflow.
-                .frame(width: max(0, geo.size.width - 32))
                 .padding(.horizontal, 16)
+                .frame(width: geo.size.width)
             }
             .frame(maxWidth: .infinity)
             .clipped()
