@@ -102,6 +102,33 @@ final class YouTubeSession: ObservableObject {
 
     /// `document.cookie` arrives as one line; WebKit hands over `name=value`
     /// pairs. Both are valid `Cookie:` values once trimmed of stray newlines.
+    /// The cookie header to save and send, built the way the other YouTube Music clients do it:
+    /// one value per cookie name, a music.youtube.com cookie beating a .youtube.com one, which beats
+    /// a google.com one, and expired cookies dropped. Sending every duplicate made YouTube read the
+    /// wrong SID, so the account looked signed out.
+    nonisolated static func header(from cookies: [HTTPCookie], now: Date = Date()) -> String {
+        func rank(_ domain: String) -> Int {
+            let d = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
+            if d == "music.youtube.com" { return 3 }
+            if d == "youtube.com" || d.hasSuffix(".youtube.com") { return 2 }
+            if d == "google.com" || d.hasSuffix(".google.com") { return 1 }
+            return 0
+        }
+        var best: [String: HTTPCookie] = [:]
+        for cookie in cookies where rank(cookie.domain) > 0 {
+            if let expires = cookie.expiresDate, expires < now { continue }
+            if let current = best[cookie.name] {
+                let better = rank(cookie.domain) > rank(current.domain)
+                    || (rank(cookie.domain) == rank(current.domain)
+                        && (cookie.expiresDate ?? .distantFuture) > (current.expiresDate ?? .distantFuture))
+                if better { best[cookie.name] = cookie }
+            } else {
+                best[cookie.name] = cookie
+            }
+        }
+        return best.keys.sorted().map { "\($0)=\(best[$0]!.value)" }.joined(separator: "; ")
+    }
+
     private static func normalised(_ header: String) -> String? {
         let value = header
             .replacingOccurrences(of: "\n", with: "; ")

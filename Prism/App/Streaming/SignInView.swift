@@ -51,10 +51,7 @@ struct SignInView: View {
     /// not of the account.
     private func adoptStoredSession() {
         WKWebsiteDataStoreHolder.store.httpCookieStore.getAllCookies { cookies in
-            let header = cookies
-                .filter { $0.domain.contains("youtube.com") || $0.domain.contains("google.com") }
-                .map { "\($0.name)=\($0.value)" }
-                .joined(separator: "; ")
+            let header = YouTubeSession.header(from: cookies)
             guard header.contains("SAPISID=") || header.contains("__Secure-3PAPISID=") else { return }
             DispatchQueue.main.async {
                 session.adopt(cookieHeader: header, label: nil)
@@ -162,12 +159,9 @@ private struct WebPanel: UIViewRepresentable {
         private func harvest(from webView: WKWebView) {
             webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
                 guard let self else { return }
-                let relevant = cookies.filter { $0.domain.contains("youtube.com") || $0.domain.contains("google.com") }
-                let header = relevant
-                    .map { "\($0.name)=\($0.value)" }
-                    .joined(separator: "; ")
+                let header = YouTubeSession.header(from: cookies)
                 guard header.contains("SAPISID=") || header.contains("__Secure-3PAPISID=") else { return }
-                let label = relevant.first { $0.name == "SID" }?.domain
+                let label = cookies.first { $0.name == "SID" && $0.domain.contains("youtube") }?.domain
                 DispatchQueue.main.async { self.onCookies(header, label) }
             }
         }
