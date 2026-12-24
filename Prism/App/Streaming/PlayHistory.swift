@@ -185,10 +185,14 @@ final class PlayHistory {
             "gl": "US",
         ]
         if let visitor = VisitorData.current { client["visitorData"] = visitor }
+        var user: [String: Any] = ["lockedSafetyMode": false]
+        let scope = await AccountScope.load()
+        if let sync = scope?.onBehalfOfUser { user["onBehalfOfUser"] = sync }
+        if let page = scope?.pageId { request.setValue(page, forHTTPHeaderField: "X-Goog-PageId") }
         let body: [String: Any] = [
             "context": [
                 "client": client,
-                "user": ["lockedSafetyMode": false],
+                "user": user,
                 "request": ["useSsl": true],
             ],
             "videoId": videoID,

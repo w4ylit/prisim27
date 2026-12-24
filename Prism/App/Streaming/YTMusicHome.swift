@@ -165,6 +165,11 @@ enum YTMusicHome {
         for (field, value) in await YouTubeAuth.headers() {
             request.setValue(value, forHTTPHeaderField: field)
         }
+        let scope = await AccountScope.load()
+        if let page = scope?.pageId { request.setValue(page, forHTTPHeaderField: "X-Goog-PageId") }
+        if let index = scope?.authUser, scope?.signedIn == true {
+            request.setValue(index, forHTTPHeaderField: "X-Goog-AuthUser")
+        }
 
         var body: [String: Any] = [
             "context": [
@@ -179,6 +184,11 @@ enum YTMusicHome {
         ]
         if let params = params {
             body["params"] = params
+        }
+        // The account the page belongs to: without it the feed is the default identity's.
+        if let sync = scope?.onBehalfOfUser, var context = body["context"] as? [String: Any] {
+            context["user"] = ["onBehalfOfUser": sync]
+            body["context"] = context
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
