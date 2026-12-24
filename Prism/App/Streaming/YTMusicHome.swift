@@ -32,20 +32,9 @@ struct HomeShelf: Identifiable, Hashable {
     /// The page behind the shelf's "See all", when YouTube Music offers one.
     var moreBrowseID: String? = nil
     var moreParams: String? = nil
-}
-
-/// One chip above the feed: "Relax", "Workout" and so on. Choosing it asks for the feed again with
-/// the chip's own parameters, as YouTube Music does.
-struct HomeChip: Identifiable, Hashable {
-    let id: String
-    let title: String
-    let params: String
-}
-
-/// The front page as one answer: its shelves, and the chips above them.
-struct HomeFeedPage {
-    let shelves: [HomeShelf]
-    let chips: [HomeChip]
+    /// YouTube Music's own id for the section ("FEmusic_listen_again", "FEmusic_quickpicks"...). It
+    /// is what Metrolist keys its sections by, because the title is written in the listener's language.
+    var sectionID: String? = nil
 }
 
 /// A "See all" page: the items it lists, whether as a grid or as a list, and any shelves it holds.
@@ -154,12 +143,6 @@ enum YTMusicHome {
         return parseShelves(in: json)
     }
 
-    /// The front page with its chips, for a chip's own feed when `params` is given.
-    static func feedPage(params: String? = nil) async throws -> HomeFeedPage {
-        let json = try await browse("FEmusic_home", params: params)
-        return HomeFeedPage(shelves: parseShelves(in: json), chips: chips(in: json))
-    }
-
     /// A "See all" page. Its items come from a grid or a list, and its shelves from carousels.
     static func sectionPage(browseID: String, params: String? = nil) async throws -> SectionPage {
         let json = try await browse(browseID, params: params)
@@ -178,7 +161,7 @@ enum YTMusicHome {
         return RemoteCollection(header: pageHeader, tracks: tracks)
     }
 
-    /// The moods and activities behind the chips row.
+    /// A browse page by id: the moods, a collection, or a "See all" list.
     static func moods() async throws -> [HomeItem] {
         let json = try await browse("FEmusic_moods_and_genres")
         var found: [HomeItem] = []
@@ -247,8 +230,11 @@ enum YTMusicHome {
 
         func walk(_ node: Any) {
             if let dictionary = node as? [String: Any] {
-                if let carousel = dictionary["musicCarouselShelfRenderer"] as? [String: Any] {
-                    if let shelf = shelf(from: carousel), !seenTitles.contains(shelf.title.lowercased()) {
+                // Carousels, the big hero shelf, and grids can all be a section. ytmusicapi reads
+                // every row that has contents the same way, so none is skipped here.
+                for key in shelfRenderers {
+                    if let renderer = dictionary[key] as? [String: Any],
+                       let shelf = shelf(from: renderer), !seenTitles.contains(shelf.title.lowercased()) {
                         seenTitles.insert(shelf.title.lowercased())
                         shelves.append(shelf)
                     }
@@ -262,9 +248,23 @@ enum YTMusicHome {
         return shelves
     }
 
+    private static let shelfRenderers = [
+        "musicCarouselShelfRenderer",
+        "musicImmersiveCarouselShelfRenderer",
+        "gridRenderer",
+    ]
+
+    /// The header kinds a section can carry its title in.
+    private static let headerRenderers = [
+        "musicCarouselShelfBasicHeaderRenderer",
+        "musicImmersiveHeaderRenderer",
+        "gridHeaderRenderer",
+    ]
+
     static func shelf(from carousel: [String: Any]) -> HomeShelf? {
         guard let title = headerTitle(in: carousel), !title.isEmpty else { return nil }
-        guard let contents = carousel["contents"] as? [Any] else { return nil }
+        // A carousel lists its cells under "contents", a grid under "items".
+        guard let contents = (carousel["contents"] as? [Any]) ?? (carousel["items"] as? [Any]) else { return nil }
 
         var items: [HomeItem] = []
         var seen = Set<String>()
@@ -280,8 +280,23 @@ enum YTMusicHome {
             title: title,
             items: items,
             moreBrowseID: more?.browseID,
-            moreParams: more?.params
+            moreParams: more?.params,
+            sectionID: sectionID(in: carousel)
         )
+    }
+
+    /// The browse id the section's title links to, which names the section for Metrolist too.
+    private static func sectionID(in carousel: [String: Any]) -> String? {
+        guard let header = carousel["header"] as? [String: Any] else { return nil }
+        for key in headerRenderers {
+            guard let part = header[key] as? [String: Any],
+                  let runs = (part["title"] as? [String: Any])?["runs"] as? [[String: Any]],
+                  let endpoint = (runs.first?["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any],
+                  let browseID = endpoint["browseId"] as? String, !browseID.isEmpty
+            else { continue }
+            return browseID
+        }
+        return nil
     }
 
     /// The "See all" endpoint of a carousel's header, if it has one.
@@ -293,29 +308,6 @@ enum YTMusicHome {
               let browseID = endpoint["browseId"] as? String, !browseID.isEmpty
         else { return nil }
         return (browseID, endpoint["params"] as? String)
-    }
-
-    /// The chips above the front page, in the order YouTube Music gives them.
-    static func chips(in json: [String: Any]) -> [HomeChip] {
-        var found: [HomeChip] = []
-        var seen = Set<String>()
-        func walk(_ node: Any) {
-            if let dictionary = node as? [String: Any] {
-                if let chip = dictionary["chipCloudChipRenderer"] as? [String: Any],
-                   let title = text(of: chip["text"]), !title.isEmpty,
-                   let endpoint = (chip["navigationEndpoint"] as? [String: Any])?["browseEndpoint"] as? [String: Any],
-                   let params = endpoint["params"] as? String,
-                   !seen.contains(title) {
-                    seen.insert(title)
-                    found.append(HomeChip(id: title, title: title, params: params))
-                }
-                for value in dictionary.values { walk(value) }
-            } else if let array = node as? [Any] {
-                for value in array { walk(value) }
-            }
-        }
-        walk(json)
-        return found
     }
 
     /// The items a "See all" page lists: the cells of its grids and the rows of its lists.
@@ -331,8 +323,10 @@ enum YTMusicHome {
         }
         func walk(_ node: Any) {
             if let dictionary = node as? [String: Any] {
+                // A grid with a title is a shelf in its own right (parseShelves), so it is not listed twice.
                 if let grid = dictionary["gridRenderer"] as? [String: Any],
-                   let cells = grid["items"] as? [Any] {
+                   let cells = grid["items"] as? [Any],
+                   headerTitle(in: grid) == nil {
                     add(cells)
                 }
                 if let list = dictionary["musicShelfRenderer"] as? [String: Any],
@@ -349,10 +343,13 @@ enum YTMusicHome {
     }
 
     private static func headerTitle(in carousel: [String: Any]) -> String? {
-        guard let header = carousel["header"] as? [String: Any],
-              let basic = header["musicCarouselShelfBasicHeaderRenderer"] as? [String: Any]
-        else { return nil }
-        return text(of: basic["title"])
+        guard let header = carousel["header"] as? [String: Any] else { return nil }
+        for key in headerRenderers {
+            if let part = header[key] as? [String: Any], let title = text(of: part["title"]), !title.isEmpty {
+                return title
+            }
+        }
+        return nil
     }
 
     /// Two shapes carry a card: `musicTwoRowItemRenderer` for albums, playlists

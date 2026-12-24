@@ -59,10 +59,6 @@ struct HomeScreen: View {
                     }
                     .padding(.top, 4)
 
-                    if !feed.chips.isEmpty {
-                        chipRow
-                    }
-
                     // YouTube Music's Speed Dial when the feed has one, as Metrolist shows it; the
                     // album Speed Dial stays as the fallback until the feed arrives.
                     if !feed.speedDial.isEmpty {
@@ -331,43 +327,12 @@ struct HomeScreen: View {
         }
     }
 
-    // MARK: - Chips and "See all" (YouTube Music's own)
+    // MARK: - "See all" (YouTube Music's own)
 
-    /// The chips above the feed. "All" puts back the whole front page.
-    private var chipRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chipButton(title: "All", selected: feed.activeChip == nil) { feed.select(nil) }
-                ForEach(feed.chips) { chip in
-                    chipButton(title: chip.title, selected: feed.activeChip == chip) { feed.select(chip) }
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
-    private func chipButton(title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(Theme.detail(13))
-                .foregroundColor(selected ? Color.white : Theme.textSecondary)
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(Capsule(style: .continuous).fill(selected ? Theme.accent : Theme.panel))
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(selected ? Color.clear : Theme.edge, lineWidth: 1)
-                )
-        }
-        .buttonStyle(RowPressStyle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    /// A shelf's title. When YouTube Music offers the whole list behind it, the title opens it.
+    /// A shelf's title. On New releases, where YouTube Music offers the whole list, the title opens it.
     @ViewBuilder
     private func shelfHeader(_ shelf: HomeShelf) -> some View {
-        if let browseID = shelf.moreBrowseID {
+        if HomeShelfOrder.allowsSeeAll(shelf), let browseID = shelf.moreBrowseID {
             NavigationLink(
                 destination: ShelfPageScreen(title: shelf.title, browseID: browseID, params: shelf.moreParams)
             ) {

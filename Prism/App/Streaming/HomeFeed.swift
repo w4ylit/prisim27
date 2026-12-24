@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// The state behind the home page: chips, shelves, and the two ways it can go
+/// The state behind the home page: shelves, moods, and the two ways it can go
 /// wrong (no network, an answer we could not parse).
 @MainActor
 final class HomeFeed: ObservableObject {
@@ -19,9 +19,6 @@ final class HomeFeed: ObservableObject {
     @Published private(set) var speedDial: [HomeItem] = []
     /// Moods & genres, the chips YouTube Music puts under its feed.
     @Published private(set) var moods: [HomeItem] = []
-    /// The chips above the feed, and the one chosen (nil for "All").
-    @Published private(set) var chips: [HomeChip] = []
-    @Published private(set) var activeChip: HomeChip?
     @Published private(set) var isLoading = false
     @Published private(set) var error: String?
 
@@ -46,13 +43,6 @@ final class HomeFeed: ObservableObject {
         if let fetchedAt, Date().timeIntervalSince(fetchedAt) < lifetime, !shelves.isEmpty {
             return
         }
-        reload()
-    }
-
-    /// Shows the feed for one chip, or the whole feed for nil. The shelves are asked for again.
-    func select(_ chip: HomeChip?) {
-        guard chip != activeChip else { return }
-        activeChip = chip
         reload()
     }
 
@@ -118,14 +108,12 @@ final class HomeFeed: ObservableObject {
 
         Task {
             do {
-                let page = try await YTMusicHome.feedPage(params: self.activeChip?.params)
-                let shelves = page.shelves
-                if !page.chips.isEmpty { self.chips = page.chips }
+                let shelves = try await YTMusicHome.feed()
                 let ordered = HomeShelfOrder.sorted(shelves)
                 self.shelves = ordered
                 self.speedDial = HomeShelfOrder.speedDial(from: ordered)
                 self.fetchedAt = Date()
-                // The moods are a second, smaller request. If it fails the chips from the last
+                // The moods are a second, smaller request. If it fails the moods from the last
                 // answer stay, and the feed is not held back for them.
                 if let moods = try? await YTMusicHome.moods(), !moods.isEmpty {
                     self.moods = moods

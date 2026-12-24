@@ -20,6 +20,25 @@ enum HomeShelfOrder {
 
     private static let unmatchedRank = 9
 
+    /// The section ids Metrolist keys its sections by. A shelf with one of these is that section,
+    /// whatever its title says in the listener's language.
+    private static let sectionRanks: [(prefix: String, rank: Int)] = [
+        ("FEmusic_listen_again", 1),
+        ("FEmusic_quickpicks", 2),
+        ("FEmusic_forgotten_favorites", 3),
+        ("FEmusic_new_releases", 4),
+        ("FEmusic_charts", 5),
+        ("FEmusic_community", 8),
+    ]
+
+    static func rank(_ shelf: HomeShelf) -> Int {
+        if let id = shelf.sectionID,
+           let match = sectionRanks.first(where: { id.hasPrefix($0.prefix) }) {
+            return match.rank
+        }
+        return rank(shelf.title)
+    }
+
     static func rank(_ title: String) -> Int {
         let lowered = title.lowercased()
         for rule in rules where rule.words.contains(where: { lowered.contains($0) }) {
@@ -28,12 +47,19 @@ enum HomeShelfOrder {
         return unmatchedRank
     }
 
+    /// "See all" is offered only on New releases, as YouTube Music offers it there.
+    static func allowsSeeAll(_ shelf: HomeShelf) -> Bool {
+        guard shelf.moreBrowseID != nil else { return false }
+        if let id = shelf.sectionID { return id.hasPrefix("FEmusic_new_releases") }
+        return shelf.title.lowercased().contains("new release")
+    }
+
     /// The shelves in Metrolist's order. Shelves with the same rank keep YouTube's order.
     static func sorted(_ shelves: [HomeShelf]) -> [HomeShelf] {
         shelves.enumerated()
             .sorted { lhs, rhs in
-                let left = rank(lhs.element.title)
-                let right = rank(rhs.element.title)
+                let left = rank(lhs.element)
+                let right = rank(rhs.element)
                 return left != right ? left < right : lhs.offset < rhs.offset
             }
             .map { $0.element }
