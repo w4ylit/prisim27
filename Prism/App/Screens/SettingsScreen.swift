@@ -12,7 +12,7 @@ struct SettingsScreen: View {
     @State private var showImporter = false
     @EnvironmentObject private var downloads: DownloadStore
     @State private var showSignIn = false
-    @State private var showDeviceSignIn = false
+    @State private var showTokenSignIn = false
     @State private var showLogShare = false
     @State private var logFile: URL?
     @State private var logError: String?
@@ -155,7 +155,7 @@ struct SettingsScreen: View {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.system(size: 11))
                                 Text(YouTubeAuth.isSignedIn
-                                     ? "Signed in with a code"
+                                     ? "Signed in"
                                      : "Signed in with a web view")
                                     .font(Theme.body(13))
                                     .foregroundColor(Theme.textPrimary)
@@ -176,19 +176,19 @@ struct SettingsScreen: View {
                                 .foregroundColor(Theme.textTertiary)
                                 .fixedSize(horizontal: false, vertical: true)
                             Button {
-                                showDeviceSignIn = true
+                                showTokenSignIn = true
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: "person.crop.circle")
                                         .font(.system(size: 12))
-                                    Text("Sign in with a code")
+                                    Text("Sign in with a token")
                                         .font(Theme.detail(13))
                                 }
                                 .foregroundColor(Theme.accent)
                             }
                             .buttonStyle(.plain)
 
-                            Text("No password is typed into this app: it shows a code and you approve it on a device you already trust.")
+                            Text("Paste your account's cookie from YouTube Music. No password is typed into this app.")
                                 .font(Theme.micro(9))
                                 .foregroundColor(Theme.textTertiary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -477,8 +477,8 @@ struct SettingsScreen: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
-        .sheet(isPresented: $showDeviceSignIn) {
-            DeviceSignInView()
+        .sheet(isPresented: $showTokenSignIn) {
+            TokenSignInView()
         }
         .sheet(isPresented: $showSignIn) {
             SignInView()
