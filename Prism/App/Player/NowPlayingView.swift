@@ -921,7 +921,6 @@ private struct PlayerBody: View {
             .frame(maxWidth: .infinity)
             // Everything in the sheet is composited as one layer and cut to the pill's shape, so no
             // row, drag or shadow can be drawn or touched outside the translucent pill.
-            .compositingGroup()
             .background(GlassSurface(
                 radius: 26,
                 tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
@@ -1024,12 +1023,11 @@ private struct PlayerBody: View {
     }
 
     private var queuePage: some View {
-        GeometryReader { geo in
         ScrollViewReader { proxy in
-            // Vertical only. A free ScrollView also moved sideways when the now-playing row was
-            // centred, leaving the list pushed right with a gap on the left.
+            // One plain vertical list. It is cut to the pill by the sheet's own shape, and nothing
+            // else positions it.
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
                         queueRow(track: track, index: index)
                             .id(index)
@@ -1038,26 +1036,21 @@ private struct PlayerBody: View {
                     QueueMoreRow(accent: accent)
                 }
                 .padding(.top, 6)
-                // The list is exactly the width of the sheet, set from the sheet's own geometry.
-                // A title's ideal width used to set the column instead, so a long title pushed
-                // the list sideways, and the scroll view centred the overflow.
                 .padding(.horizontal, 16)
-                .frame(width: geo.size.width)
             }
-            .frame(maxWidth: .infinity)
-            .clipped()
             // Opening the queue lands on the song that is playing now, not the top of the list.
-            // Done after the sheet has laid out, or the row is not there to scroll to yet.
             .onAppear {
+                Trace.mark("queue: open, \(player.queue.count) songs, playing \(player.queueIndex)")
                 let now = player.queueIndex
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                     guard player.queue.indices.contains(now) else { return }
                     proxy.scrollTo(now, anchor: .center)
                 }
             }
+            .onChange(of: player.queue.count) { count in
+                Trace.mark("queue: now \(count) songs")
+            }
         }
-        }
-        .bottomContentInset(.fullBleed, breath: 20)
     }
 
     /// A queue drag in progress: the row being moved, where it would land, and how far it has moved.
@@ -1319,6 +1312,7 @@ private struct QueueMoreRow: View {
                 ProgressView().scaleEffect(0.7)
             } else if autoplay.canLoadMore {
                 Button("Load more") {
+                    Trace.mark("queue: load more tapped")
                     Task { await autoplay.loadMore(player: player) }
                 }
                 .font(Theme.micro(10))
@@ -1328,6 +1322,7 @@ private struct QueueMoreRow: View {
         }
         .frame(height: 40)
         .onAppear {
+            Trace.mark("queue: bottom reached, can load \(autoplay.canLoadMore), loading \(autoplay.isLoadingMore)")
             guard autoplay.canLoadMore, !autoplay.isLoadingMore else { return }
             Task { await autoplay.loadMore(player: player) }
         }

@@ -188,12 +188,24 @@ final class StreamCache: ObservableObject {
     /// address that answers is used. nil when none does, and the caller downloads instead.
     func streamTrack(for remote: RemoteTrack) async -> Track? {
         let found: Track?
+        var step = Date()
+        func lap(_ name: String, _ hit: Bool) {
+            Trace.mark("stream \(name) \(hit ? "hit" : "miss") \(Int(Date().timeIntervalSince(step) * 1000)) ms \(remote.title.prefix(18))")
+            step = Date()
+        }
         if let track = await addonStreamTrack(for: remote) {
-            found = track
-        } else if let track = await saavnStreamTrack(for: remote) {
+            lap("addon", true)
             found = track
         } else {
-            found = await youTubeStreamTrack(for: remote)
+            lap("addon", false)
+            if let track = await saavnStreamTrack(for: remote) {
+                lap("saavn", true)
+                found = track
+            } else {
+                lap("saavn", false)
+                found = await youTubeStreamTrack(for: remote)
+                lap("youtube", found != nil)
+            }
         }
         if let found { streamedTracks[remote.id] = found }
         return found

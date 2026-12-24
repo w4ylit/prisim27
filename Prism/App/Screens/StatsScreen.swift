@@ -15,7 +15,13 @@ struct StatsScreen: View {
     private var summary: PlayLog.Summary { log.summary() }
     /// The account's YouTube Music history, read when the phone has no play log of its own.
     @State private var history: [HistorySection] = []
-    @State private var historyLoaded = false
+    @State private var historyLoading = false
+    @State private var historyLoadedAt: Date?
+    @ObservedObject private var network = NetworkStatus.shared
+
+    /// Signed in and online: the page is the account's YouTube Music history. Otherwise the phone's
+    /// own play log, or the empty state when there is none.
+    private var usesHistory: Bool { YouTubeAuth.isSignedIn && network.isOnline }
     private var month: (title: String, summary: PlayLog.Summary) {
         let formatter = DateFormatter()
         formatter.locale = Locale.current
@@ -28,13 +34,10 @@ struct StatsScreen: View {
             VStack(alignment: .leading, spacing: 16) {
                 headline
 
-                if log.events.isEmpty {
-                    if history.isEmpty {
-                        emptyState
-                            .task { await loadHistory() }
-                    } else {
-                        historyBody
-                    }
+                if usesHistory {
+                    historyBody
+                } else if log.events.isEmpty {
+                    emptyState
                 } else {
                     hero
                     HStack(alignment: .top, spacing: 12) {
@@ -260,12 +263,18 @@ struct StatsScreen: View {
 
     /// The top five, each with its rank and a bar sized against the first place.
     @ViewBuilder
-    /// Reads the YouTube Music history once, for the page to rank.
+    /// Reads the YouTube Music history when the page opens, and again once the last read is ten
+    /// minutes old. Does nothing when signed out or offline.
     private func loadHistory() async {
-        guard !historyLoaded, YouTubeAuth.isSignedIn || YouTubeSession.shared.isSignedIn else { return }
-        historyLoaded = true
+        guard usesHistory, !historyLoading else { return }
+        if let at = historyLoadedAt, Date().timeIntervalSince(at) < 600, !history.isEmpty { return }
+        historyLoading = true
+        Trace.mark("analytics: loading YouTube Music history")
+        defer { historyLoading = false }
         do {
             history = try await HistoryReader.fetch()
+            historyLoadedAt = Date()
+            Trace.mark("analytics: \(history.flatMap(\.tracks).count) plays in \(history.count) sections")
         } catch {
             Trace.mark("analytics: history failed: \(error.localizedDescription.prefix(60))")
         }
@@ -301,14 +310,21 @@ struct StatsScreen: View {
             card {
                 VStack(alignment: .leading, spacing: 6) {
                     sectionTitle("From YouTube Music history")
-                    Text("\(history.flatMap(\.tracks).count) plays across \(history.count) periods.")
-                        .font(Theme.detail(13))
-                        .foregroundColor(Theme.textSecondary)
+                    if history.isEmpty {
+                        Text(historyLoading ? "Loading your history…" : "No YouTube Music history yet.")
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.textSecondary)
+                    } else {
+                        Text("\(history.flatMap(\.tracks).count) plays across \(history.count) periods.")
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.textSecondary)
+                    }
                 }
             }
             topList("Top artists", tallies.artists)
             topList("Top songs", tallies.songs)
         }
+        .task(id: network.isOnline) { await loadHistory() }
     }
 
     private func topList(_ title: String, _ tallies: [PlayLog.Tally]) -> some View {
