@@ -146,8 +146,8 @@ final class StreamCache: ObservableObject {
                 return track
             }
         }
-        // The listener's add-ons come first, in the order they were added.
-        if let track = await addonTrack(for: remote) { return track }
+        // The listener's add-ons come first, in the order they were added. Data saver skips them.
+        if !ProviderPrefs.shared.dataSaverOn, let track = await addonTrack(for: remote) { return track }
         // Then JioSaavn: it is faster, gives a better bitrate, and is where most
         // of the catalogue lives.
         if let song = await SourceMatcher.bestMatch(for: remote) {
@@ -182,6 +182,8 @@ final class StreamCache: ObservableObject {
     /// Reads each saved add-on's manifest at launch, so the first track does not pay for a cold
     /// add-on server (a fresh open waited for the manifest, then the search, then the download).
     func warmAddons() {
+        // Data saver: the add-ons are not asked, so there is nothing to warm.
+        guard !ProviderPrefs.shared.dataSaverOn else { return }
         Task {
             let addons = await MainActor.run { AddonStore.shared.addons }
             for addon in addons where addonManifests[addon.base] == nil {

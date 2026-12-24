@@ -13,6 +13,12 @@ final class ProviderPrefs: ObservableObject {
         didSet { defaults.set(jioSaavnOn, forKey: Keys.jioSaavn) }
     }
 
+    /// Data saver: on, the add-ons are not asked at all, and only JioSaavn and YouTube Music are
+    /// used. Off by default.
+    @Published var dataSaverOn: Bool {
+        didSet { defaults.set(dataSaverOn, forKey: Keys.dataSaver) }
+    }
+
     /// Addon addresses that are switched off.
     @Published private(set) var addonsOff: Set<String> {
         didSet { defaults.set(Array(addonsOff), forKey: Keys.addonsOff) }
@@ -23,11 +29,13 @@ final class ProviderPrefs: ObservableObject {
     private enum Keys {
         static let jioSaavn = "prism.providers.jiosaavn.v1"
         static let addonsOff = "prism.providers.addonsOff.v1"
+        static let dataSaver = "prism.providers.dataSaver.v1"
     }
 
     private init() {
         jioSaavnOn = defaults.object(forKey: Keys.jioSaavn) as? Bool ?? true
         addonsOff = Set(defaults.stringArray(forKey: Keys.addonsOff) ?? [])
+        dataSaverOn = defaults.object(forKey: Keys.dataSaver) as? Bool ?? false
     }
 
     func isAddonOn(_ base: String) -> Bool {

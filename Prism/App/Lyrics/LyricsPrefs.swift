@@ -89,6 +89,6 @@ final class LyricsPrefs: ObservableObject {
     private init() {
         style = LyricsStyle(rawValue: defaults.string(forKey: Keys.style) ?? "") ?? .plain
         size = LyricsSize(rawValue: defaults.string(forKey: Keys.size) ?? "") ?? .standard
-        provider = OnlineLyricsProvider(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .auto
+        provider = OnlineLyricsProvider(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .lrclib
     }
 }

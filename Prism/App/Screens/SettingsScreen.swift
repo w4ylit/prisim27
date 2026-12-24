@@ -19,6 +19,7 @@ struct SettingsScreen: View {
     @State private var logFile: URL?
     @State private var logError: String?
     @ObservedObject private var dev = DevOptions.shared
+    @ObservedObject private var providers = ProviderPrefs.shared
     @ObservedObject private var session = YouTubeSession.shared
 
     var body: some View {
@@ -255,6 +256,12 @@ struct SettingsScreen: View {
             divider
             settingRow("Bit-perfect", "Plays the file as it was recorded, with no changes added.", value: player.bitPerfectMode ? "On" : "Off") {
                 Toggle("", isOn: Binding(get: { player.bitPerfectMode }, set: { player.bitPerfectMode = $0 }))
+                    .labelsHidden()
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            }
+            divider
+            settingRow("Data saver", "Uses only JioSaavn and YouTube Music, and skips your add-ons, so less is fetched from the other sources.", value: providers.dataSaverOn ? "On" : "Off") {
+                Toggle("", isOn: Binding(get: { providers.dataSaverOn }, set: { providers.dataSaverOn = $0 }))
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }
