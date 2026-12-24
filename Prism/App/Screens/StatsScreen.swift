@@ -361,6 +361,8 @@ struct StatsScreen: View {
                     }
                 }
             }
+        } else {
+            EmptyView()
         }
     }
 
