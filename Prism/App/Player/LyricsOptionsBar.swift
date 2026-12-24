@@ -5,6 +5,7 @@ import SwiftUI
 /// change shows on the lines straight away.
 struct LyricsOptionsBar: View {
     @ObservedObject private var prefs = LyricsPrefs.shared
+    @ObservedObject private var dev = DevOptions.shared
     @EnvironmentObject private var player: LocalPlayer
 
     var body: some View {
@@ -29,6 +30,22 @@ struct LyricsOptionsBar: View {
                 OptionChips(options: LyricsSize.allCases, selected: prefs.size, title: { $0.title }) { size in
                     prefs.size = size
                 }
+            }
+            group("Current line") {
+                Button {
+                    dev.showCurrentLine.toggle()
+                } label: {
+                    Text(dev.showCurrentLine ? "Shown above pill" : "Hidden")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundColor(dev.showCurrentLine ? .black : .white)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .frame(height: 26)
+                        .background(
+                            Capsule().fill(dev.showCurrentLine ? Color.white : Color.white.opacity(0.14))
+                        )
+                }
+                .buttonStyle(PressShrinkStyle())
             }
         }
         .padding(12)

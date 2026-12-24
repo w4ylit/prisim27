@@ -1336,10 +1336,11 @@ private struct QueueMoreRow: View {
 private struct NowPlayingLyricLine: View {
     @EnvironmentObject private var player: LocalPlayer
     @ObservedObject private var clock = PlaybackClock.shared
+    @ObservedObject private var dev = DevOptions.shared
     var accent: Color
 
     var body: some View {
-        if let lyrics = player.lyrics, lyrics.isSynced,
+        if dev.showCurrentLine, let lyrics = player.lyrics, lyrics.isSynced,
            let index = player.focusLineIndex, lyrics.lines.indices.contains(index) {
             let line = lyrics.lines[index]
             let end = lyrics.lines.indices.contains(index + 1) ? lyrics.lines[index + 1].time : player.duration
@@ -1347,7 +1348,7 @@ private struct NowPlayingLyricLine: View {
             let fraction = min(1, max(0, (player.currentTime - line.time) / span))
             ZStack(alignment: .leading) {
                 Text(line.text)
-                    .foregroundColor(Color.white.opacity(0.35))
+                    .foregroundColor(Color.white.opacity(0.6))
                 Text(line.text)
                     .foregroundColor(accent)
                     .mask(
@@ -1359,7 +1360,7 @@ private struct NowPlayingLyricLine: View {
                         }
                     )
             }
-            .font(Theme.body(12))
+            .font(.system(size: 12, weight: .semibold))
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {

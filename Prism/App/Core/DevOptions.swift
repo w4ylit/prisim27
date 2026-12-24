@@ -51,6 +51,8 @@ final class DevOptions: ObservableObject {
     @Published var lyricScale: Double { didSet { save() } }
     /// The current line bold, or merely brighter.
     @Published var boldCurrent: Bool { didSet { save() } }
+    /// The current lyric line drawn above the player pill.
+    @Published var showCurrentLine: Bool { didSet { save() } }
     /// Blur radius for the cached backdrop.
     @Published var backdropBlur: Double { didSet { save() } }
     /// How strongly the field is blended over the wash.
@@ -128,6 +130,7 @@ final class DevOptions: ObservableObject {
         static let scrub = "prism.dev.scrub"
         static let lyrics = "prism.dev.lyrics"
         static let bold = "prism.dev.boldCurrent.v2"
+        static let currentLine = "prism.dev.currentLine.v1"
         static let blur = "prism.dev.blur.v2"
         static let field = "prism.dev.fieldOpacity.v2"
         static let drag = "prism.dev.drag"
@@ -162,6 +165,7 @@ final class DevOptions: ObservableObject {
         lyricScale = d.object(forKey: Keys.lyrics) as? Double ?? 1
         // Off by default: the owner's call. The current line is brighter, not heavier.
         boldCurrent = d.object(forKey: Keys.bold) as? Bool ?? false
+        showCurrentLine = d.object(forKey: Keys.currentLine) as? Bool ?? true
         // All the way: the backdrop is a cached render made once per record, so the
         // radius costs a single pass, not a frame. The owner's call.
         backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 60
@@ -199,6 +203,7 @@ final class DevOptions: ObservableObject {
         defaults.set(scrubSpeed, forKey: Keys.scrub)
         defaults.set(lyricScale, forKey: Keys.lyrics)
         defaults.set(boldCurrent, forKey: Keys.bold)
+        defaults.set(showCurrentLine, forKey: Keys.currentLine)
         defaults.set(backdropBlur, forKey: Keys.blur)
         defaults.set(fieldOpacity, forKey: Keys.field)
         defaults.set(sheetDragThreshold, forKey: Keys.drag)
@@ -225,7 +230,7 @@ final class DevOptions: ObservableObject {
     }
 
     func reset() {
-        motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false
+        motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false; showCurrentLine = true
         backdropBlur = 60; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
         inkForce = 1; lyricsEdgeFade = 44
@@ -360,6 +365,7 @@ struct DevSection: View {
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
 
             Toggle("Bold current line", isOn: $dev.boldCurrent)
+            Toggle("Current line above pill", isOn: $dev.showCurrentLine)
                 .font(Theme.body(13))
                 .foregroundColor(Theme.textPrimary)
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))

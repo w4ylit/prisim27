@@ -21,7 +21,7 @@ struct StatsScreen: View {
 
     /// Signed in and online: the page is the account's YouTube Music history. Otherwise the phone's
     /// own play log, or the empty state when there is none.
-    private var usesHistory: Bool { YouTubeAuth.isSignedIn && network.isOnline }
+    private var usesHistory: Bool { (YouTubeAuth.isSignedIn || YouTubeSession.shared.isSignedIn) && network.isOnline }
     private var month: (title: String, summary: PlayLog.Summary) {
         let formatter = DateFormatter()
         formatter.locale = Locale.current
