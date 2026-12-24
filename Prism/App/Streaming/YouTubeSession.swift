@@ -33,6 +33,18 @@ final class YouTubeSession: ObservableObject {
     private var stored: Stored?
     private static let keychainAccount = "prism.youtube.session"
 
+    /// Whether YouTube Music agreed the saved sign-in is live. Nil until it has been asked. The app
+    /// used to show "signed in" from the Keychain alone, while the music site answered signed out.
+    @Published private(set) var verified: Bool?
+
+    /// Called with the music site's answer each time it is asked.
+    func verify(signedIn: Bool) {
+        if verified != signedIn {
+            Trace.mark("signin: music site says signed in \(signedIn)")
+        }
+        verified = signedIn
+    }
+
     private init() {
         stored = Self.readKeychain()
         // Written once per launch, so a reinstall that loses the session shows in the trace.
@@ -55,6 +67,7 @@ final class YouTubeSession: ObservableObject {
         let record = Stored(sapisid: sapisid, cookies: Self.normalised(cookieHeader), label: label)
         stored = record
         YouTubeSessionHeaders.set(sapisid: sapisid, cookies: record.cookies)
+        verified = nil
         isSignedIn = true
         accountLabel = label
         Self.writeKeychain(record)
@@ -63,6 +76,7 @@ final class YouTubeSession: ObservableObject {
 
     func signOut() {
         stored = nil
+        verified = nil
         YouTubeSessionHeaders.set(sapisid: nil, cookies: nil)
         isSignedIn = false
         accountLabel = nil

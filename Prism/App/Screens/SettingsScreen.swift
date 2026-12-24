@@ -150,7 +150,7 @@ struct SettingsScreen: View {
 
                     SectionLabel(text: "Account")
                     VStack(alignment: .leading, spacing: 8) {
-                        if session.isSignedIn || YouTubeAuth.isSignedIn {
+                        if (session.isSignedIn && session.verified != false) || YouTubeAuth.isSignedIn {
                             HStack(spacing: 6) {
                                 Image(systemName: "checkmark.circle.fill")
                                     .font(.system(size: 11))

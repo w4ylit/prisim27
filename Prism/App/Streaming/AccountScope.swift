@@ -50,6 +50,7 @@ enum AccountScope {
         let html = String(decoding: reply.0, as: UTF8.self)
         let scope = parse(html)
         if scope.signedIn { cached = (scope, key, Date()) } else { cached = nil }
+        YouTubeSession.shared.verify(signedIn: scope.signedIn)
         Trace.mark("scope: signed in \(scope.signedIn), account \(scope.dataSyncId != nil ? "yes" : "no"), page \(scope.pageId != nil ? "yes" : "no"), index \(scope.authUser)")
         return scope
     }

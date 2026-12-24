@@ -16,7 +16,7 @@ struct SignInView: View {
         NavigationView {
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    Text(status)
+                    Text(session.verified == false ? "Your saved sign-in has expired. Sign in again." : status)
                         .font(Theme.micro(10))
                         .tracking(0.6)
                         .foregroundColor(Theme.textTertiary)
@@ -100,12 +100,20 @@ private struct WebPanel: UIViewRepresentable {
             jar.setCookie(cookie) {
                 pending -= 1
                 if pending == 0, let url {
-                    Trace.mark("signin: seeded \(cookies.count) saved cookies")
+                    Trace.mark("signin: seeded \(cookies.count) saved cookies (\(Self.cookieNames(cookies)))")
                     view.load(URLRequest(url: url))
                 }
             }
         }
         return view
+    }
+
+    /// Cookie names only, for the trace: never the values.
+    static func cookieNames(_ cookies: [HTTPCookie]) -> String {
+        let names = Set(cookies.map { $0.name })
+        let key = ["SID", "SAPISID", "__Secure-3PSID", "__Secure-3PAPISID", "HSID", "SSID"]
+            .map { "\($0) \(names.contains($0) ? "yes" : "no")" }
+        return key.joined(separator: ", ")
     }
 
     /// The saved sign-in as web cookies, for the Google and YouTube domains. Session cookies are
