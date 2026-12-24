@@ -69,7 +69,7 @@ struct StatsScreen: View {
             .padding(.top, 6)
         }
         .bottomContentInset(breath: 20)
-        .background(Theme.background.ignoresSafeArea())
+        .background(DriftingBackground())
         .navigationTitle("Listening")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -170,17 +170,25 @@ struct StatsScreen: View {
 
     /// A card with a soft wash of one palette colour.
     private func tintedCard<Content: View>(_ tint: Color, @ViewBuilder _ content: () -> Content) -> some View {
-        content()
+        let shape = RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
+        return content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .background(
-                LinearGradient(
-                    colors: [tint.opacity(0.26), tint.opacity(0.04)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                shape
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        shape.fill(
+                            LinearGradient(
+                                colors: [tint.opacity(0.30), tint.opacity(0.05)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                    )
             )
-            .panel(radius: Theme.corner)
+            .overlay(shape.strokeBorder(tint.opacity(0.35), lineWidth: 1))
+            .shadow(color: tint.opacity(0.18), radius: 10, y: 4)
     }
 
     // MARK: - This month and quarter
@@ -345,7 +353,16 @@ struct StatsScreen: View {
                                     .font(.system(size: 11, weight: .bold))
                                     .foregroundColor(.black.opacity(0.8))
                                     .frame(width: 22, height: 22)
-                                    .background(Circle().fill(ListeningPalette.at(tint + index)))
+                                    .background(
+                                        Circle().fill(
+                                            LinearGradient(
+                                                colors: [ListeningPalette.at(tint + index), ListeningPalette.at(tint + index).opacity(0.6)],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                    )
+                                    .shadow(color: ListeningPalette.at(tint + index).opacity(0.5), radius: 6, y: 2)
                                 Text(tally.name)
                                     .font(Theme.body(13))
                                     .foregroundColor(Theme.textPrimary)
@@ -366,6 +383,41 @@ struct StatsScreen: View {
                 }
             }
         }
+    }
+}
+
+/// Soft colour blobs that drift slowly behind the page, the way BitChord's replay page is drawn.
+/// They are plain radial gradients, not a blur, so they stay cheap to draw every frame.
+struct DriftingBackground: View {
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+            let time = context.date.timeIntervalSinceReferenceDate
+            GeometryReader { geo in
+                ZStack {
+                    Theme.background
+                    ForEach(0..<4, id: \.self) { index in
+                        let phase = time * 0.09 + Double(index) * 1.6
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [ListeningPalette.at(index).opacity(0.40), ListeningPalette.at(index).opacity(0)],
+                                    center: .center,
+                                    startRadius: 0,
+                                    endRadius: 180
+                                )
+                            )
+                            .frame(width: 360, height: 360)
+                            .offset(
+                                x: CGFloat(cos(phase)) * geo.size.width * 0.32,
+                                y: CGFloat(sin(phase * 0.8 + Double(index))) * geo.size.height * 0.28
+                            )
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .clipped()
+            }
+        }
+        .ignoresSafeArea()
     }
 }
 

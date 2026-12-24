@@ -282,13 +282,7 @@ struct SettingsGear: View {
         } label: {
             Image(systemName: "chart.bar.xaxis")
                 .font(.system(size: size * 0.44, weight: .semibold))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [ListeningPalette.at(0), ListeningPalette.at(1)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .foregroundColor(Theme.textSecondary)
                 .frame(width: size, height: size)
                 .background(Circle().fill(Theme.panel))
                 .overlay(Circle().strokeBorder(Theme.edge, lineWidth: 1))
