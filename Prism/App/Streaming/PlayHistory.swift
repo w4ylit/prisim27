@@ -295,16 +295,38 @@ enum PlayerTimestamp {
 
     static func current() async -> Int? {
         if let cached, Date().timeIntervalSince(cached.at) < lifetime { return cached.value }
+        // The current player is named by the iframe loader, or by the music site's home page when
+        // the loader does not name it. Each step says what it found, so a failure is visible.
+        var hash: String?
+        for source in ["https://www.youtube.com/iframe_api", "https://music.youtube.com/"] {
+            guard let body = await tryText(source) else { continue }
+            if let found = firstMatch(#"/s/player/([a-zA-Z0-9_-]{8})/"#, in: body) {
+                hash = found
+                break
+            }
+            Trace.mark("timestamp: no player in \(source)")
+        }
+        guard let hash else { return nil }
+
+        guard let script = await tryText("https://www.youtube.com/s/player/\(hash)/player_ias.vflset/en_US/base.js") else {
+            return nil
+        }
+        let value = firstMatch(#"signatureTimestamp:(\d+)"#, in: script).flatMap(Int.init)
+            ?? firstMatch(#"[,{]sts:(\d+)"#, in: script).flatMap(Int.init)
+        guard let value else {
+            Trace.mark("timestamp: player \(hash) has no signatureTimestamp")
+            return nil
+        }
+        cached = (value, Date())
+        Trace.mark("timestamp: \(value) from player \(hash)")
+        return value
+    }
+
+    private static func tryText(_ urlString: String) async -> String? {
         do {
-            let loader = try await text("https://www.youtube.com/iframe_api")
-            guard let hash = firstMatch(#"/s/player/([a-zA-Z0-9_-]{8})/"#, in: loader) else { return nil }
-            let script = try await text("https://www.youtube.com/s/player/\(hash)/player_ias.vflset/en_US/base.js")
-            let value = firstMatch(#"signatureTimestamp:(\d+)"#, in: script).flatMap(Int.init)
-                ?? firstMatch(#"[,{]sts:(\d+)"#, in: script).flatMap(Int.init)
-            guard let value else { return nil }
-            cached = (value, Date())
-            return value
+            return try await text(urlString)
         } catch {
+            Trace.mark("timestamp: \(urlString.prefix(40)) failed: \(error.localizedDescription.prefix(50))")
             return nil
         }
     }
