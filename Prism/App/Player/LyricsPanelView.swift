@@ -346,6 +346,11 @@ struct LyricsPanelView: View {
     /// work it out itself on each clock tick, without the whole list doing so.
     static func sweepProgress(lines: [LyricLine], index: Int, now: TimeInterval) -> CGFloat {
         let line = lines[index]
+        // Word timings, when the source has them (BetterLyrics, as in Metrolist): the fill follows
+        // the voice word by word, so a long line is never finished before it is sung.
+        if !line.words.isEmpty {
+            return wordProgress(line.words, now: now)
+        }
         let adLib = isAdLib(line.text)
         var end = line.time + 4
         for next in lines[(index + 1)...] where next.isTimed {
@@ -357,6 +362,28 @@ struct LyricsPanelView: View {
         let span = min(max(end - line.time, 1), 8)
         let elapsed = now - line.time
         return CGFloat(min(max(elapsed / span, 0), 1))
+    }
+
+    /// The sung share of a word-timed line, weighted by letters so a long word takes longer to fill
+    /// than a short one. A word that is still to come counts as nothing, and one that has ended as
+    /// all of it.
+    static func wordProgress(_ words: [LyricWord], now: TimeInterval) -> CGFloat {
+        var total: CGFloat = 0
+        var sung: CGFloat = 0
+        for word in words {
+            let weight = CGFloat(max(word.text.count, 1))
+            let span = word.end - word.start
+            let share: CGFloat
+            if span <= 0 {
+                share = now >= word.start ? 1 : 0
+            } else {
+                share = CGFloat(min(max((now - word.start) / span, 0), 1))
+            }
+            total += weight
+            sung += weight * share
+        }
+        guard total > 0 else { return 0 }
+        return min(max(sung / total, 0), 1)
     }
 
     private func applyFlip(before: [Int: CGFloat], after: [Int: CGFloat]) {

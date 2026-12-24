@@ -9,6 +9,16 @@ struct LyricLine: Identifiable, Equatable {
     let text: String
     /// False for plain (untimed) lyrics: never highlighted, never seeks.
     var isTimed: Bool = true
+    /// Word timings, when the source has them (word-synced TTML). Empty for line-synced lyrics.
+    /// When present, the sung fill follows these instead of guessing from the next line.
+    var words: [LyricWord] = []
+}
+
+/// One sung word with its own start and end, in seconds.
+struct LyricWord: Equatable {
+    let start: TimeInterval
+    let end: TimeInterval
+    let text: String
 }
 
 /// Pure lyric-format helpers. Kept free of UIKit/player dependencies so the

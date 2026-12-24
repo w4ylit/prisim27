@@ -9,6 +9,7 @@ struct LyricsDocument {
         case remote = "LRCLIB"
         case simpMusic = "SimpMusic"
         case limusic = "Limusic"
+        case betterLyrics = "BetterLyrics"
     }
 
     let lines: [LyricLine]

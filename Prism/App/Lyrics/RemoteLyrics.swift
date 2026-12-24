@@ -2,8 +2,9 @@ import Foundation
 
 /// Lyrics from the network, for tracks the filesystem cannot answer for.
 ///
-/// The chosen source answers; Auto tries LRCLIB, then SimpMusic and Limusic, which need the
-/// YouTube video id and so are skipped for a file that never came from YouTube Music.
+/// The chosen source answers; Auto tries BetterLyrics first (word-timed, as Metrolist does), then
+/// LRCLIB, then SimpMusic and Limusic, which need the YouTube video id and so are skipped for a
+/// file that never came from YouTube Music.
 ///
 /// LRCLIB: free, no key, community-run, and it returns `[mm:ss.xx]` lines
 /// — exactly the format `LyricParser` already reads. Both BitChord and Crest
@@ -27,6 +28,8 @@ enum RemoteLyrics {
         provider: OnlineLyricsProvider = .auto
     ) async -> LyricsDocument? {
         switch provider {
+        case .betterLyrics:
+            return await BetterLyricsSource.fetch(title: title, artist: artist, album: album, duration: duration)
         case .lrclib:
             return await lrclib(title: title, artist: artist, duration: duration)
         case .simpMusic:
@@ -36,6 +39,9 @@ enum RemoteLyrics {
             guard let videoID else { return nil }
             return await LimusicLyrics.fetch(videoID: videoID)
         case .auto:
+            if let document = await BetterLyricsSource.fetch(title: title, artist: artist, album: album, duration: duration) {
+                return document
+            }
             if let document = await lrclib(title: title, artist: artist, duration: duration) {
                 return document
             }

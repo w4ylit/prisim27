@@ -42,10 +42,11 @@ enum LyricsSize: String, CaseIterable, Identifiable {
     }
 }
 
-/// Where lyrics come from when the file has none. Auto asks LRCLIB first, then SimpMusic, then
-/// Limusic; the others are asked alone.
+/// Where lyrics come from when the file has none. Auto asks BetterLyrics first (word timings),
+/// then LRCLIB, then SimpMusic, then Limusic; the others are asked alone.
 enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
     case auto
+    case betterLyrics
     case lrclib
     case simpMusic
     case limusic
@@ -55,6 +56,7 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .auto: return "Auto"
+        case .betterLyrics: return "BetterLyrics"
         case .lrclib: return "LRCLIB"
         case .simpMusic: return "SimpMusic"
         case .limusic: return "Limusic"
