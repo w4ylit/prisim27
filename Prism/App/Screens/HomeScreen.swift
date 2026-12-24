@@ -126,12 +126,13 @@ struct HomeScreen: View {
             }
             .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
+            // Pull down to ask YouTube Music again and re-read the account. It belongs on the
+            // scroll view itself: on the navigation view around it, the pull did nothing.
+            .refreshable { await feed.refreshNow() }
             .prismStickyTabHeader(title: ShellTab.home.title, space: "home")
             .navigationBarHidden(true)
         }
         .navigationViewStyle(.stack)
-        // Pull down to ask YouTube Music again and re-read the account.
-        .refreshable { await feed.refreshNow() }
         // Without this the feed is never asked for, and Home shows only its
         // local shelves — which is exactly what "no cards" looked like.
         .onAppear {

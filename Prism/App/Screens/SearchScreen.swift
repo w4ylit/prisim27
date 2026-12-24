@@ -184,6 +184,8 @@ struct SearchScreen: View {
             // Changing the scope is a different search, not a different filter over the
             // songs list: it is sent to YouTube Music, and the list is asked for again.
             .onChange(of: scope) { _ in refreshSearch() }
+            // A sign-in or sign-out changes what the search answers with, so the same query is asked again.
+            .onReceive(YouTubeSession.shared.$generation.dropFirst()) { _ in refreshSearch() }
         }
         .navigationViewStyle(.stack)
     }

@@ -18,6 +18,9 @@ final class YouTubeSession: ObservableObject {
     static let shared = YouTubeSession()
 
     @Published private(set) var isSignedIn = false
+    /// Goes up each time the signed-in account changes (a sign-in, or a sign-out). Screens that
+    /// show the account's own things reload when it does.
+    @Published private(set) var generation = 0
     /// Shown in Settings so the state is never a mystery.
     @Published private(set) var accountLabel: String?
 
@@ -65,12 +68,18 @@ final class YouTubeSession: ObservableObject {
             return
         }
         let record = Stored(sapisid: sapisid, cookies: Self.normalised(cookieHeader), label: label)
+        // The web view reports cookies after every page, so only a real change counts as a new account.
+        let changed = stored?.sapisid != record.sapisid || stored?.cookies != record.cookies
         stored = record
         YouTubeSessionHeaders.set(sapisid: sapisid, cookies: record.cookies)
         verified = nil
         isSignedIn = true
         accountLabel = label
         Self.writeKeychain(record)
+        if changed {
+            AccountStore.shared.clear()
+            generation += 1
+        }
         Trace.mark("signin: adopted \(label.map { String($0.prefix(24)) } ?? "account")")
     }
 
@@ -100,6 +109,7 @@ final class YouTubeSession: ObservableObject {
     }
 
     func signOut() {
+        let wasSignedIn = stored != nil
         stored = nil
         verified = nil
         YouTubeSessionHeaders.set(sapisid: nil, cookies: nil)
@@ -108,6 +118,10 @@ final class YouTubeSession: ObservableObject {
         Self.deleteKeychain()
         // The web view's cookies have to go too, or the next visit is still signed in.
         SignInCookies.clear()
+        if wasSignedIn {
+            AccountStore.shared.clear()
+            generation += 1
+        }
         Trace.mark("signin: signed out")
     }
 

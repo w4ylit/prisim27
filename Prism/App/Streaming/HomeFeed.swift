@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// The state behind the home page: chips, shelves, and the two ways it can go
@@ -17,7 +18,20 @@ final class HomeFeed: ObservableObject {
     @Published private(set) var isLoading = false
     @Published private(set) var error: String?
 
-    private init() {}
+    /// Reloads the feed when the signed-in account changes, so the home page is the account's own.
+    private var accountChanges: AnyCancellable?
+
+    private init() {
+        accountChanges = YouTubeSession.shared.$generation
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    AccountScope.forget()
+                    self?.reload()
+                }
+            }
+    }
 
     /// Loads once, then not again until the copy goes stale.
     func loadIfNeeded() {
