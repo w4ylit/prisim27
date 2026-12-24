@@ -373,6 +373,9 @@ struct HomeScreen: View {
                 SectionLabel(text: shelf.title)
                 shelfRow(shelf)
             }
+            // Shelves ease in as the feed arrives, instead of appearing all at once.
+            .transition(.opacity.combined(with: .offset(y: 14)))
+            .animation(.spring(response: 0.5, dampingFraction: 0.86), value: feed.shelves.count)
         }
     }
 
@@ -386,14 +389,14 @@ struct HomeScreen: View {
                         NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) {
                             card(item)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(RowPressStyle())
                     } else {
                         Button {
                             play(item)
                         } label: {
                             card(item)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(RowPressStyle())
                     }
                 }
             }

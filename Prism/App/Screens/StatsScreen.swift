@@ -173,7 +173,7 @@ struct StatsScreen: View {
         let shape = RoundedRectangle(cornerRadius: Theme.corner, style: .continuous)
         return content()
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+            .padding(Theme.cardPadding)
             .background(
                 shape
                     .fill(.ultraThinMaterial)

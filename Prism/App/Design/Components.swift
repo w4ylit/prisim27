@@ -60,6 +60,16 @@ struct PressShrinkStyle: ButtonStyle {
     }
 }
 
+/// The press for cards and rows: a small, quick give, so a tap has an answer without the bounce
+/// of `PressShrinkStyle`.
+struct RowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
 /// A circular transport key.
 struct KeyButton: View {
     let systemImage: String

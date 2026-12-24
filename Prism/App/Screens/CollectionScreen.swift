@@ -272,7 +272,7 @@ struct CollectionScreen: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(14)
+                .padding(Theme.cardPadding)
                 // The list sits in its own translucent pill, so it reads as part of the same control.
                 .background(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)

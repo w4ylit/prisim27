@@ -66,6 +66,11 @@ enum Theme {
     static let corner: CGFloat = 14
     static let cornerSmall: CGFloat = 10
     static let artCorner: CGFloat = 10
+    /// Padding inside a card. Every card uses this, so they line up.
+    static let cardPadding: CGFloat = 14
+    /// Space between one section and the next, and between items inside a section.
+    static let sectionGap: CGFloat = 18
+    static let itemGap: CGFloat = 12
     // Measured from the live views, not estimated: the tab bar is 53pt and the mini
     // player 64pt as drawn. The old 58/62 were declarations that had quietly drifted
     // from the layout, which is how reserved space ends up wrong in one place and
@@ -110,20 +115,33 @@ struct PanelBackground: ViewModifier {
     var fill: Color = Theme.panel
 
     func body(content: Content) -> some View {
-        content
-            .background {
-                if Glass.enabled {
-                    GlassSurface(radius: radius, tint: fill, strength: 0.34)
-                } else {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if Glass.enabled {
+            content
+                .background { GlassSurface(radius: radius, tint: fill, strength: 0.34) }
+                .clipShape(shape)
+        } else {
+            // The content is clipped to the shape, but the shadow sits on the background shape
+            // beneath it, so the shadow is not clipped away. A faint lighter top edge gives the
+            // panel a lit surface without a heavier border.
+            content
+                .clipShape(shape)
+                .background {
+                    shape
                         .fill(fill)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                                .strokeBorder(Theme.edge, lineWidth: 1)
-                        )
+                        .shadow(color: .black.opacity(0.22), radius: 8, y: 3)
                 }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.10), Theme.edge],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                }
+        }
     }
 }
 
