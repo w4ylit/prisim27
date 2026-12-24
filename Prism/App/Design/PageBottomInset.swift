@@ -57,6 +57,9 @@ private struct BottomInsetReader<Content: View>: View {
     /// used the wrong padding until the page was closed and opened again.
     @State private var screenBottom: CGFloat = 0
 
+    /// Bumped on every recalculation so the reserve is rebuilt, not reused from the last visit.
+    @State private var generation = 0
+
     private var height: CGFloat {
         switch edge {
         case .underChrome:
@@ -74,12 +77,25 @@ private struct BottomInsetReader<Content: View>: View {
                 .frame(height: height)
                 // Keeps the workbench's "inset" readout honest with the new number.
                 .background(Measure(key: "inset", out: \.measuredInset))
+                .id(generation)
         }
-        .onAppear {
+        // Every time the page is entered the reserve is worked out again. The mini player may
+        // have started or stopped while the page was away (a song played from another page),
+        // so it is recalculated on entry, once more after the dock's spring settles, and when
+        // the shell reports a new chrome height.
+        .onAppear { recalculate() }
+        .onChange(of: chrome) { _ in recalculate() }
+    }
+
+    private func recalculate() {
+        screenBottom = ScreenMetrics.bottomInset
+        generation += 1
+        DispatchQueue.main.async {
             screenBottom = ScreenMetrics.bottomInset
-            DispatchQueue.main.async {
-                screenBottom = ScreenMetrics.bottomInset
-            }
+            generation += 1
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            generation += 1
         }
     }
 }
