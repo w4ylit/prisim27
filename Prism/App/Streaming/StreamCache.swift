@@ -158,6 +158,21 @@ final class StreamCache: ObservableObject {
         return await youTubeTrack(for: remote)
     }
 
+    /// Reads each saved add-on's manifest at launch, so the first track does not pay for a cold
+    /// add-on server (a fresh open waited for the manifest, then the search, then the download).
+    func warmAddons() {
+        Task {
+            let addons = await MainActor.run { AddonStore.shared.addons }
+            for addon in addons where addonManifests[addon.base] == nil {
+                let started = Date()
+                if let manifest = try? await AddonClient.manifest(addon.base) {
+                    addonManifests[addon.base] = manifest
+                    Trace.mark("addon warm \(AddonClient.redact(addon.base)) \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+                }
+            }
+        }
+    }
+
     /// The listener's add-ons, asked in the order they were added. Each one is searched for the
     /// track, and the best row is judged with the same score the JioSaavn match uses. A failure
     /// is written to the log and the next add-on is asked.
@@ -175,6 +190,7 @@ final class StreamCache: ObservableObject {
                     addonManifests[addon.base] = manifest
                 }
                 let query = [remote.title, remote.artist].filter { !$0.isEmpty }.joined(separator: " ")
+                let searchStarted = Date()
                 let rows = try await AddonClient.search(
                     addon.base,
                     query: query,
@@ -182,7 +198,7 @@ final class StreamCache: ObservableObject {
                     artist: remote.artist,
                     defaults: manifest.defaults
                 )
-                Trace.mark("addon \(host) \(rows.count) rows for \(remote.title.prefix(18))")
+                Trace.mark("addon \(host) \(rows.count) rows in \(Int(Date().timeIntervalSince(searchStarted) * 1000)) ms for \(remote.title.prefix(18))")
                 guard let row = AddonClient.bestRow(rows, for: remote) else { continue }
                 let stream = try await AddonClient.stream(addon.base, id: row.id, defaults: manifest.defaults)
                 return try await addonAudio(stream, key: "\(addon.base)|\(row.id)", remote: remote)

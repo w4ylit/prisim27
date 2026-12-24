@@ -35,6 +35,7 @@ struct PrismApp: App {
                     // finishes, so an offline launch already has something to play.
                     library.mergeDownloads(downloads.tracks)
                     library.scan()
+                    StreamCache.shared.warmAddons()
                 }
         }
     }
