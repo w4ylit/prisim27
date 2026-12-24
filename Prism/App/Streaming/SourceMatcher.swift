@@ -75,7 +75,10 @@ enum SourceMatcher {
         let terms = queries(for: track)
         let answers = await withTaskGroup(of: (Int, [SaavnSong]?).self) { group -> [[SaavnSong]?] in
             for (index, term) in terms.enumerated() {
-                group.addTask { (index, try? await JioSaavn.search(term, limit: 25)) }
+                group.addTask { () async -> (Int, [SaavnSong]?) in
+                    let found = try? await JioSaavn.search(term, limit: 25)
+                    return (index, found)
+                }
             }
             var results = [[SaavnSong]?](repeating: nil, count: terms.count)
             for await (index, found) in group { results[index] = found }
