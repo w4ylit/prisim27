@@ -88,6 +88,11 @@ final class HomeFeed: ObservableObject {
                 self.chips = Array(moodsFound.prefix(8))
                 self.fetchedAt = Date()
                 Trace.mark("home \(shelves.count) shelves, \(self.chips.count) chips")
+                // What the account changes is visible here: the sign-in mode the request carried,
+                // and the first shelf titles it returned.
+                let mode = YouTubeAuth.isSignedIn ? "device" : (YouTubeSession.shared.isSignedIn ? "web" : "anonymous")
+                let titles = shelves.prefix(4).map { $0.title }.joined(separator: " | ")
+                Trace.mark("home auth \(mode): \(titles.prefix(160))")
             } catch {
                 self.error = error.localizedDescription
                 self.fetchedAt = nil
