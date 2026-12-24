@@ -19,6 +19,7 @@ struct HomeScreen: View {
     @State private var speedDialGroups: [TrackGroup] = []
     @State private var artistGroups: [TrackGroup] = []
     @ObservedObject private var ratings = TrackRatings.shared
+    @ObservedObject private var history = HistoryMixes.shared
 
     private var pinned: TrackGroup? {
         guard let key = app.pinnedAlbumKey else { return nil }
@@ -70,6 +71,12 @@ struct HomeScreen: View {
 
                     if !dailyPicks.isEmpty {
                         fourRowPager(title: "Quick picks", tracks: dailyPicks)
+                    }
+
+                    // Today's mixes from the account's history: a stretch of past listening each,
+                    // most played first. Made once a day, so they change when the day does.
+                    ForEach(history.mixes, id: \.title) { mix in
+                        songColumns(title: mix.title + " · " + mix.subtitle, items: mix.songs.map(\.homeItem))
                     }
 
                     if network.isOnline {
@@ -149,6 +156,7 @@ struct HomeScreen: View {
         .onAppear {
             refreshLocalSections()
             if network.isOnline { feed.loadIfNeeded() }
+            HistoryMixes.shared.refreshIfNeeded()
         }
         .onChange(of: library.tracks.count) { _ in refreshLocalSections() }
         .onChange(of: log.events.count) { _ in refreshLocalSections() }
@@ -500,31 +508,43 @@ struct HomeScreen: View {
         }
     }
 
-    /// A shelf of songs as Quick picks draws them: four rows to a column, columns paged sideways.
+    /// A shelf of songs as Quick picks draws them, under the shelf's own title.
     private func shelfColumns(_ shelf: HomeShelf) -> some View {
-        let songs = shelf.items
-        let columns = stride(from: 0, to: min(songs.count, 20), by: 4).map { start in
-            Array(songs[start..<min(start + 4, songs.count, 20)])
-        }
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             shelfHeader(shelf)
-            GeometryReader { geo in
-                SnapColumnRail(
-                    width: geo.size.width,
-                    height: CGFloat(4 * 40 + 3 * 10),
-                    columnCount: columns.count,
-                    spacing: 14,
-                    peek: 20
-                ) { index in
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(columns[index]) { item in
-                            shelfSongRow(item)
-                        }
+            columnRail(shelf.items)
+        }
+    }
+
+    /// Songs under a plain title, in the same columns.
+    private func songColumns(title: String, items: [HomeItem]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: title)
+            columnRail(items)
+        }
+    }
+
+    /// Four rows to a column, the columns paged sideways, at most 20 songs.
+    private func columnRail(_ items: [HomeItem]) -> some View {
+        let columns = stride(from: 0, to: min(items.count, 20), by: 4).map { start in
+            Array(items[start..<min(start + 4, items.count, 20)])
+        }
+        return GeometryReader { geo in
+            SnapColumnRail(
+                width: geo.size.width,
+                height: CGFloat(4 * 40 + 3 * 10),
+                columnCount: columns.count,
+                spacing: 14,
+                peek: 20
+            ) { index in
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(columns[index]) { item in
+                        shelfSongRow(item)
                     }
                 }
             }
-            .frame(height: CGFloat(4 * 40 + 3 * 10))
         }
+        .frame(height: CGFloat(4 * 40 + 3 * 10))
     }
 
     private func shelfSongRow(_ item: HomeItem) -> some View {

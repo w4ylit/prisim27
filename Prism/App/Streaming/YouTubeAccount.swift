@@ -106,6 +106,11 @@ enum YouTubeAccount {
     /// Asking as whoever is signed in. Without a session this answers 401, and
     /// that is the honest outcome — the screens say so instead of showing blanks.
     private static func browse(_ browseID: String) async throws -> [String: Any] {
+        try await browse(extra: ["browseId": browseID])
+    }
+
+    /// One browse request. `extra` is `browseId` for a page, or `continuation` for the next part of one.
+    static func browse(extra: [String: Any]) async throws -> [String: Any] {
         var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/browse?key=\(InnerTube.apiKey)")!)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -115,7 +120,7 @@ enum YouTubeAccount {
             request.setValue(value, forHTTPHeaderField: field)
         }
 
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "context": [
                 "client": [
                     "clientName": "WEB_REMIX",
@@ -124,8 +129,8 @@ enum YouTubeAccount {
                     "gl": "US",
                 ].merging(VisitorData.current.flatMap { ["visitorData": $0] } ?? [:]) { given, _ in given },
             ],
-            "browseId": browseID,
         ]
+        for (key, value) in extra { body[key] = value }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: request)

@@ -199,7 +199,7 @@ final class PlayHistory {
         let scope = await AccountScope.load()
         if let sync = scope?.onBehalfOfUser { user["onBehalfOfUser"] = sync }
         if let page = scope?.pageId { request.setValue(page, forHTTPHeaderField: "X-Goog-PageId") }
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "context": [
                 "client": client,
                 "user": user,
@@ -216,15 +216,31 @@ final class PlayHistory {
                 ],
             ],
         ]
+        // The web client's player answer leaves out the tracking block unless the request carries a
+        // PO token, the same as the audio requests do. Without a token the play is never recorded.
+        if let token = try? await PoToken.token(for: videoID) {
+            body["serviceIntegrityDimensions"] = ["poToken": token]
+        } else {
+            Trace.mark("history: no PO token for \(videoID)")
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         request.httpBody = data
 
-        guard let reply = try? await URLSession.shared.data(for: request),
-              let http = reply.1 as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let json = try? JSONSerialization.jsonObject(with: reply.0) as? [String: Any],
+        guard let reply = try? await URLSession.shared.data(for: request) else {
+            Trace.mark("history: player request failed for \(videoID)")
+            return nil
+        }
+        let code = (reply.1 as? HTTPURLResponse)?.statusCode ?? -1
+        let json = (try? JSONSerialization.jsonObject(with: reply.0) as? [String: Any]) ?? [:]
+        let playable = (json["playabilityStatus"] as? [String: Any])?["status"] as? String ?? "none"
+        guard (200..<300).contains(code),
               let tracking = json["playbackTracking"] as? [String: Any],
               let playback = baseURL(tracking["videostatsPlaybackUrl"])
-        else { return nil }
+        else {
+            // The reason YouTube gave, so the diagnostics log says what went wrong.
+            Trace.mark("history: player HTTP \(code), playability \(playable), tracking \(json["playbackTracking"] == nil ? "absent" : "present") for \(videoID)")
+            return nil
+        }
 
         let atrNode = tracking["atrUrl"] as? [String: Any]
         let after = (atrNode?["elapsedMediaTimeSeconds"] as? Int) ?? 5
