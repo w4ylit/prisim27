@@ -9,7 +9,6 @@ import Foundation
 /// so the caller can fall back to downloading it.
 ///
 /// Not wired into `LocalPlayer` yet. Until it is, nothing in the app uses it.
-@MainActor
 final class StreamingPlayback {
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
@@ -48,7 +47,7 @@ final class StreamingPlayback {
         player = newPlayer
         currentTime = max(0, time)
         started = false
-        startWatch = Task { [weak self] in
+        startWatch = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: Self.startLimit)
             guard !Task.isCancelled, let self, !self.started, self.item != nil else { return }
             self.isPlaying = false
