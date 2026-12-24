@@ -242,7 +242,10 @@ final class StreamCache: ObservableObject {
             bitrateKbps: bitrateFor(remote.id, nil),
             format: format,
             artworkData: artwork,
-            sizeBytes: size
+            sizeBytes: size,
+            albumID: remote.albumID,
+            videoID: remote.id,
+            youTubeArtwork: remote.artworkURL
         )
     }
 

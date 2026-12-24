@@ -67,7 +67,13 @@ final class PlayHistory {
         endPlay()
         generation += 1
         self.clock = clock
-        guard let videoID, !videoID.isEmpty, YouTubeAuth.isSignedIn else { return }
+        // Signed in means either the web sign-in or the device sign-in. Checking only the device
+        // sign-in left a web sign-in with no history at all, and nothing said so.
+        let signedIn = YouTubeSession.shared.isSignedIn || YouTubeAuth.isSignedIn
+        guard let videoID, !videoID.isEmpty, signedIn else {
+            Trace.mark("history: skipped (signed in: \(signedIn), video id: \(videoID == nil ? "none" : "yes"))")
+            return
+        }
         let current = generation
         Task { await self.open(videoID: videoID, generation: current) }
     }
