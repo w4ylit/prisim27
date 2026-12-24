@@ -223,16 +223,7 @@ struct TrackRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .contextMenu {
-            Button {
-                player.playNextOrStart(track)
-            } label: {
-                Label("Play next", systemImage: "arrow.turn.down.right")
-            }
-            Button {
-                showingInfo = true
-            } label: {
-                Label("Song info", systemImage: "info.circle")
-            }
+            TrackMenuItems(track: track, onInfo: { showingInfo = true })
         }
         .sheet(isPresented: $showingInfo) {
             SongInfoScreen(track: track)

@@ -145,6 +145,7 @@ struct DiscographyScreen: View {
                         }
                         .frame(width: 124, alignment: .leading)
                     }
+                    .collectionMenu(browseID: album.id, title: album.title)
                     .buttonStyle(.plain)
                 }
             }

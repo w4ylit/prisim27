@@ -556,21 +556,21 @@ private struct PlayerBody: View {
 
                     // No spacer: the line runs out to the like button, and its end blurs there.
                     RatingButton(
-                        symbol: ratings.isLiked(track.id) ? "hand.thumbsup.fill" : "hand.thumbsup",
-                        active: ratings.isLiked(track.id),
+                        symbol: ratings.isLiked(track) ? "hand.thumbsup.fill" : "hand.thumbsup",
+                        active: ratings.isLiked(track),
                         tint: accent,
                         accessibility: "Like"
                     ) {
-                        ratings.toggle(.like, for: track.id)
+                        ratings.rate(.like, for: track)
                     }
 
                     RatingButton(
-                        symbol: ratings.isDisliked(track.id) ? "hand.thumbsdown.fill" : "hand.thumbsdown",
-                        active: ratings.isDisliked(track.id),
+                        symbol: ratings.isDisliked(track) ? "hand.thumbsdown.fill" : "hand.thumbsdown",
+                        active: ratings.isDisliked(track),
                         tint: accent,
                         accessibility: "Dislike"
                     ) {
-                        let previous = ratings.toggle(.dislike, for: track.id)
+                        let previous = ratings.rate(.dislike, for: track)
                         if app.skipOnDislike && DislikeSkipPolicy.shouldSkip(
                             previous: previous,
                             targetID: track.id,

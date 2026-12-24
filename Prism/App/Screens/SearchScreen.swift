@@ -254,12 +254,13 @@ struct SearchScreen: View {
             .buttonStyle(.plain)
             .disabled(cache.isBusy(track.id))
             .opacity(cache.isBusy(track.id) ? 0.6 : 1)
-            .playNextMenu { player.playNextOrStart(remote: track) }
+            .remoteSongMenu(track)
         } else if let browseID = item.browseID {
             NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) {
                 catalogueRow(item)
             }
             .buttonStyle(.plain)
+            .collectionMenu(browseID: browseID, title: item.title)
         }
     }
 
@@ -338,6 +339,7 @@ struct SearchScreen: View {
                 topCardBody(result, showsChevron: true)
             }
             .buttonStyle(.plain)
+            .collectionMenu(browseID: browseID, title: result.title)
         } else if let videoID = result.videoID {
             Button {
                 play(RemoteTrack(

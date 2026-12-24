@@ -395,7 +395,7 @@ struct ArtistScreen: View {
         .buttonStyle(.plain)
         .disabled(cache.isBusy(track.id))
         .opacity(cache.isBusy(track.id) ? 0.6 : 1)
-        .playNextMenu { player.playNextOrStart(remote: track) }
+        .remoteSongMenu(track)
     }
 
     /// The same row for a song on the phone: the same sleeve, title and artist, drawn the same way.
@@ -422,7 +422,7 @@ struct ArtistScreen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .playNextMenu { player.playNextOrStart(track) }
+        .contextMenu { TrackMenuItems(track: track) }
     }
 
     /// A rail of records, drawn the way the reference draws them: large square sleeves, the
@@ -459,6 +459,7 @@ struct ArtistScreen: View {
                             .frame(width: 124, alignment: .leading)
                         }
                         .buttonStyle(.plain)
+                        .collectionMenu(browseID: album.id, title: album.title)
                     }
                 }
                 .padding(.vertical, 2)
@@ -523,6 +524,7 @@ struct ArtistScreen: View {
         // have had since the day they were added twice.
         if !force, let remembered = HomeFeed.shared.cachedArtist(browseID) {
             page = remembered
+            adoptAccountSubscription(remembered)
             Trace.mark("artist.cached \(remembered.topSongs.count)")
             Task { await loadHero(remembered.artworkURL) }
             return
@@ -536,6 +538,7 @@ struct ArtistScreen: View {
                 let found = try await YTArtist.page(browseID: browseID)
                 Trace.mark("artist page \(Int(Date().timeIntervalSince(started) * 1000)) ms")
                 page = found
+                adoptAccountSubscription(found)
                 HomeFeed.shared.remember(found, for: browseID)
                 await loadHero(found.artworkURL)
             } catch {
@@ -574,6 +577,19 @@ struct ArtistScreen: View {
         player.prepare(cache.placeholder(for: all[0]))
         app.showPlayer = true
         Task { await RemoteAutoplay.shared.play(all, startingAt: 0, player: player) }
+    }
+
+    /// The account's own answer about this artist, when there is an account. Anonymously the page
+    /// always says \"not subscribed\", so the local list stands in that case.
+    private func adoptAccountSubscription(_ artist: RemoteArtist) {
+        guard let state = artist.subscribed else { return }
+        Task {
+            guard await YouTubeWrite.hasAccount() else { return }
+            await MainActor.run {
+                subscribed = state
+                SubscribedChannels.remember(browseID, subscribed: state)
+            }
+        }
     }
 
     private func toggleSubscribe() {

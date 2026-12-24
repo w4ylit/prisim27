@@ -68,6 +68,10 @@ struct RemoteArtist: Hashable {
     /// The same for the albums rail: the whole discography of albums. Nil when the page does not
     /// offer it.
     var albumsMore: BrowseTarget? = nil
+    /// Whether the signed-in account subscribes to this artist, as the page's subscribe button says.
+    /// Nil when the page does not say. An anonymous page always says not subscribed, so the caller
+    /// believes it only when there is an account.
+    var subscribed: Bool? = nil
 
     /// The same page with a longer Top songs list. A `let` struct cannot be filled in after the
     /// first browse, and the second browse is a detail of how the page was fetched, not a
@@ -83,7 +87,8 @@ struct RemoteArtist: Hashable {
             albums: albums,
             singles: singles,
             singlesMore: singlesMore,
-            albumsMore: albumsMore
+            albumsMore: albumsMore,
+            subscribed: subscribed
         )
     }
 
@@ -282,8 +287,18 @@ enum YTArtist {
             albums: albumRail,
             singles: singleRail,
             singlesMore: singlesSeeAll(in: json),
-            albumsMore: albumsSeeAll(in: json)
+            albumsMore: albumsSeeAll(in: json),
+            subscribed: subscribedState(in: header)
         )
+    }
+
+    /// The subscribe button's own state. It is the account's answer only when the request carried
+    /// the account, which is why the caller checks for one first.
+    private static func subscribedState(in header: [String: Any]?) -> Bool? {
+        guard let button = (header?["subscriptionButton"] as? [String: Any])?["subscribeButtonRenderer"] as? [String: Any] else {
+            return nil
+        }
+        return button["subscribed"] as? Bool
     }
 
     // MARK: - Header

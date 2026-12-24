@@ -297,7 +297,7 @@ struct HomeScreen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .playNextMenu { player.playNextOrStart(track) }
+        .contextMenu { TrackMenuItems(track: track) }
     }
 
     /// Circles, because an artist is a person, and each one opens the artist's page through the
@@ -399,6 +399,7 @@ struct HomeScreen: View {
                 speedDialLabel(item)
             }
             .buttonStyle(RowPressStyle())
+            .homeItemMenu(item)
         } else {
             Button {
                 play(item)
@@ -406,6 +407,7 @@ struct HomeScreen: View {
                 speedDialLabel(item)
             }
             .buttonStyle(RowPressStyle())
+            .homeItemMenu(item)
         }
     }
 
@@ -529,6 +531,7 @@ struct HomeScreen: View {
                             card(item)
                         }
                         .buttonStyle(RowPressStyle())
+                        .homeItemMenu(item)
                     } else {
                         Button {
                             play(item)
@@ -536,6 +539,7 @@ struct HomeScreen: View {
                             card(item)
                         }
                         .buttonStyle(RowPressStyle())
+                        .homeItemMenu(item)
                     }
                 }
             }
@@ -589,7 +593,7 @@ struct HomeScreen: View {
                         .frame(width: 96, alignment: .leading)
                     }
                     .buttonStyle(.plain)
-                    .playNextMenu { player.playNextOrStart(track) }
+                    .contextMenu { TrackMenuItems(track: track) }
                 }
             }
             .padding(.vertical, 2)
@@ -853,16 +857,7 @@ struct AlbumDetailScreen: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    Button {
-                        player.playNextOrStart(track)
-                    } label: {
-                        Label("Play next", systemImage: "arrow.turn.down.right")
-                    }
-                    Button {
-                        infoTrack = track
-                    } label: {
-                        Label("Song info", systemImage: "info.circle")
-                    }
+                    TrackMenuItems(track: track, onInfo: { infoTrack = track })
                 }
                 Divider().background(Theme.edge).padding(.leading, 32)
             }

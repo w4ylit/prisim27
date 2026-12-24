@@ -14,14 +14,31 @@ extension LocalPlayer {
     }
 
     /// A YouTube Music song: the placeholder stands in until the engine resolves it, the same
-    /// way a tap on the row does.
+    /// way a tap on the row does. With nothing playing, the song starts with its radio, as a tap does.
     func playNextOrStart(remote: RemoteTrack) {
-        let placeholder = StreamCache.shared.placeholder(for: remote)
         if current == nil || queue.isEmpty {
-            prepare(placeholder)
-            play(placeholder, in: [placeholder])
+            prepare(StreamCache.shared.placeholder(for: remote))
+            Task { await RemoteAutoplay.shared.begin(remote, player: self) }
         } else {
-            playNext(placeholder)
+            playNext(RemoteAutoplay.shared.register(remote))
+        }
+    }
+
+    /// Add to queue: at the end of what is playing. With nothing playing, the song starts.
+    func addToQueueOrStart(remote: RemoteTrack) {
+        if current == nil || queue.isEmpty {
+            playNextOrStart(remote: remote)
+        } else {
+            enqueue([RemoteAutoplay.shared.register(remote)])
+        }
+    }
+
+    /// Add to queue for a song already on this phone.
+    func addToQueueOrStart(_ track: Track) {
+        if current == nil || queue.isEmpty {
+            play(track, in: [track])
+        } else {
+            enqueue([track])
         }
     }
 }

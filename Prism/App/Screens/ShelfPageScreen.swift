@@ -105,6 +105,7 @@ struct ShelfPageScreen: View {
                 cellLabel(item)
             }
             .buttonStyle(RowPressStyle())
+            .homeItemMenu(item)
         } else if item.videoID != nil {
             Button {
                 play(item)
@@ -112,6 +113,7 @@ struct ShelfPageScreen: View {
                 cellLabel(item)
             }
             .buttonStyle(RowPressStyle())
+            .homeItemMenu(item)
         }
     }
 

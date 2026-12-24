@@ -244,11 +244,8 @@ struct LibraryScreen: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button {
-                            player.playNextOrStart(track)
-                        } label: {
-                            Label("Play next", systemImage: "arrow.turn.down.right")
-                        }
+                        TrackMenuItems(track: track)
+                        Divider()
                         if downloads.isDownloaded(track) {
                             Button {
                                 downloads.remove(track)

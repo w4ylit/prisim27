@@ -218,6 +218,9 @@ enum YTMusicHome {
             throw InnerTubeError.malformed
         }
         VisitorData.remember(from: json)
+        if await YouTubeWrite.hasAccount() {
+            TrackRatings.adopt(YouTubeLikes.votes(in: json))
+        }
         return json
     }
 

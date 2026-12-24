@@ -1,9 +1,10 @@
 import Foundation
 
-/// A thumbs rating the listener gave a track on this phone.
+/// A thumbs rating the listener gave a track.
 ///
-/// Local only: the rating is kept in `UserDefaults` and changes nothing on YouTube Music.
-/// Sending it to the account waits for captured requests that verify the endpoints.
+/// Kept on the phone so the buttons answer at once, and sent to the account when there is one, so
+/// the likes and dislikes are the ones YouTube Music shows. A rating the account states on a page
+/// the listener opens is taken from it (`adopt`), so the phone and the account agree.
 enum LikeStatus: String, Codable {
     case like, dislike, indifferent
 }
@@ -21,38 +22,94 @@ final class TrackRatings: ObservableObject {
     static let shared = TrackRatings()
 
     @Published private(set) var ratings: [String: LikeStatus] = [:]
-    private let key = "prism.trackRatings"
+    /// Ratings whose push has not been answered yet. An older answer from the account must not undo
+    /// a tap that has not reached it.
+    private var pending: Set<String> = []
+    private let storageKey = "prism.trackRatings"
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: key),
+        if let data = UserDefaults.standard.data(forKey: storageKey),
            let decoded = try? JSONDecoder().decode([String: LikeStatus].self, from: data) {
             ratings = decoded
         }
+    }
+
+    /// The key a rating is kept under: the YouTube video id when there is one. A streamed song plays
+    /// first from a placeholder and then from a file, and only the video id is the same for both.
+    static func key(for track: Track) -> String {
+        track.videoID ?? track.id
     }
 
     func status(for trackID: String) -> LikeStatus {
         ratings[trackID] ?? .indifferent
     }
 
-    func isLiked(_ trackID: String) -> Bool { status(for: trackID) == .like }
-    func isDisliked(_ trackID: String) -> Bool { status(for: trackID) == .dislike }
+    func status(for track: Track) -> LikeStatus {
+        status(for: Self.key(for: track))
+    }
 
-    /// Tapping the rating a track already has clears it. Returns the rating it had before.
+    func isLiked(_ track: Track) -> Bool { status(for: track) == .like }
+    func isDisliked(_ track: Track) -> Bool { status(for: track) == .dislike }
+
+    /// Taps the rating a track already has to clear it. Returns the rating it had before.
+    ///
+    /// On an account the new rating is also sent to YouTube Music. If the account refuses, the tap
+    /// is undone, so the buttons never show a rating the account does not have.
     @discardableResult
-    func toggle(_ target: LikeStatus, for trackID: String) -> LikeStatus {
-        let previous = status(for: trackID)
+    func rate(_ target: LikeStatus, for track: Track) -> LikeStatus {
+        let key = Self.key(for: track)
+        let previous = status(for: key)
         let next: LikeStatus = previous == target ? .indifferent : target
-        if next == .indifferent {
-            ratings.removeValue(forKey: trackID)
+        write(next, for: key)
+
+        guard let videoID = track.videoID else { return previous }
+        pending.insert(videoID)
+        Task {
+            var failure: String?
+            if await YouTubeWrite.hasAccount() {
+                failure = await YouTubeLikes.push(next, videoID: videoID)
+            }
+            await MainActor.run {
+                self.pending.remove(videoID)
+                if let failure {
+                    Trace.mark("rating refused: \(failure)")
+                    if self.status(for: key) == next {
+                        self.write(previous, for: key)
+                    }
+                }
+            }
+        }
+        return previous
+    }
+
+    /// Takes the ratings YouTube Music states on a page the listener has opened. Nothing is sent
+    /// back, because this is the account's answer and not a tap. Safe from any thread.
+    static func adopt(_ votes: [String: LikeStatus]) {
+        guard !votes.isEmpty else { return }
+        DispatchQueue.main.async {
+            shared.applyRemote(votes)
+        }
+    }
+
+    private func applyRemote(_ votes: [String: LikeStatus]) {
+        for (id, remote) in votes where !pending.contains(id) {
+            if status(for: id) != remote {
+                write(remote, for: id)
+            }
+        }
+    }
+
+    private func write(_ value: LikeStatus, for key: String) {
+        if value == .indifferent {
+            ratings.removeValue(forKey: key)
         } else {
-            ratings[trackID] = next
+            ratings[key] = value
         }
         persist()
-        return previous
     }
 
     private func persist() {
         guard let data = try? JSONEncoder().encode(ratings) else { return }
-        UserDefaults.standard.set(data, forKey: key)
+        UserDefaults.standard.set(data, forKey: storageKey)
     }
 }

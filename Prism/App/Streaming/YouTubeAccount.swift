@@ -64,6 +64,10 @@ enum YouTubeAccount {
         Trace.mark("account.\(page.rawValue) \(found.count)")
         if found.isEmpty, isSignInWall(json) { throw AccountError.signedOut }
         if !found.isEmpty { AccountStore.shared.remember(found, for: page.rawValue) }
+        // Every song on the liked page is liked on the account, whatever the rows say.
+        if page == .songs, !found.isEmpty {
+            TrackRatings.adopt(Dictionary(found.map { ($0.id, LikeStatus.like) }, uniquingKeysWith: { first, _ in first }))
+        }
         return found
     }
 

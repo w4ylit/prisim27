@@ -25,6 +25,14 @@ final class RemoteAutoplay: ObservableObject {
 
     /// The YouTube Music song a playing track came from, if it came from one.
     func remote(forTrack id: String) -> RemoteTrack? { origin[id] }
+
+    /// The placeholder for a catalogue song, with its name remembered so the engine can resolve it
+    /// when it reaches it. A song queued from a menu needs this; without it the queue stays silent.
+    func register(_ remote: RemoteTrack) -> Track {
+        let placeholder = StreamCache.shared.placeholder(for: remote)
+        named[placeholder.id] = remote
+        return placeholder
+    }
     /// Audio already fetched, by video id.
     private var audio: [String: Track] = [:]
     /// Callers waiting on a fetch that is already in flight.
