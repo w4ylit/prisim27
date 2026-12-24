@@ -125,7 +125,7 @@ final class StreamCache: ObservableObject {
     /// The cover a streamed song should show under the current settings. Falls back to the other
     /// source when the chosen one has no picture for it. Nil for a song that has no streamed cover.
     func currentArtwork(for track: Track) async -> Data? {
-        let youTube = track.youTubeArtwork
+        let youTube = await TopicArtwork.url(title: track.title, artist: track.artist, fallback: track.youTubeArtwork)
         let jioSaavn = track.jioSaavnArtwork
         let url = ArtworkSource.current == .youTube ? (youTube ?? jioSaavn) : (jioSaavn ?? youTube)
         guard let url else { return nil }

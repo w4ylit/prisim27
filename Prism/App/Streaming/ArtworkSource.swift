@@ -28,12 +28,12 @@ enum ArtworkSource: String, CaseIterable, Identifiable {
     func coverURL(for remote: RemoteTrack) async -> URL? {
         switch self {
         case .youTube:
-            return remote.artworkURL
+            return await TopicArtwork.url(title: remote.title, artist: remote.artist, fallback: remote.artworkURL)
         case .jioSaavn:
             if let song = await SourceMatcher.bestMatch(for: remote), let url = song.artworkURL {
                 return url
             }
-            return remote.artworkURL
+            return await TopicArtwork.url(title: remote.title, artist: remote.artist, fallback: remote.artworkURL)
         }
     }
 }
