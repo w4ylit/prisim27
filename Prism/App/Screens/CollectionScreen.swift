@@ -35,7 +35,11 @@ struct CollectionScreen: View {
     private func playable(_ track: RemoteTrack) -> RemoteTrack {
         let artist = rowArtist(track)
         let album = track.album.isEmpty && (header?.isAlbum ?? false) ? (header?.title ?? "") : track.album
-        guard artist != track.artist || album != track.album else { return track }
+        // A song on a release's own page belongs to that page. A row whose link did not come
+        // through (common on a single's page) would otherwise have no album to open from the
+        // player, and the name search cannot find a single.
+        let albumID = track.albumID ?? (browseID.hasPrefix("MPRE") ? browseID : nil)
+        guard artist != track.artist || album != track.album || albumID != track.albumID else { return track }
         return RemoteTrack(
             id: track.id,
             title: track.title,
@@ -43,7 +47,7 @@ struct CollectionScreen: View {
             album: album,
             duration: track.duration,
             artworkURL: track.artworkURL,
-            albumID: track.albumID
+            albumID: albumID
         )
     }
 
