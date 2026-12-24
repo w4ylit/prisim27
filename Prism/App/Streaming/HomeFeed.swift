@@ -14,7 +14,6 @@ final class HomeFeed: ObservableObject {
     private let lifetime: TimeInterval = 600
     private var fetchedAt: Date?
     @Published private(set) var shelves: [HomeShelf] = []
-    @Published private(set) var chips: [HomeItem] = []
     @Published private(set) var isLoading = false
     @Published private(set) var error: String?
 
@@ -91,13 +90,10 @@ final class HomeFeed: ObservableObject {
 
         Task {
             do {
-                async let feed = YTMusicHome.feed()
-                async let moods = YTMusicHome.moods()
-                let (shelves, moodsFound) = try await (feed, moods)
+                let shelves = try await YTMusicHome.feed()
                 self.shelves = shelves
-                self.chips = Array(moodsFound.prefix(8))
                 self.fetchedAt = Date()
-                Trace.mark("home \(shelves.count) shelves, \(self.chips.count) chips")
+                Trace.mark("home \(shelves.count) shelves")
                 // What the account changes is visible here: the sign-in mode the request carried,
                 // and the first shelf titles it returned.
                 let mode = YouTubeAuth.isSignedIn ? "device" : (YouTubeSession.shared.isSignedIn ? "web" : "anonymous")

@@ -1046,6 +1046,16 @@ private struct PlayerBody: View {
         .bottomContentInset(.fullBleed, breath: 20)
     }
 
+    /// A queue drag in progress: the row being moved, where it would land, and how far it has moved.
+    private struct QueueDrag: Equatable {
+        var from: Int
+        var to: Int
+        var shift: CGFloat
+    }
+
+    @State private var queueDrag: QueueDrag?
+    @State private var queueRowHeight: CGFloat = 56
+
     private func queueRow(track: Track, index: Int) -> some View {
         let isCurrent = index == player.queueIndex
         return HStack(spacing: 10) {
@@ -1090,28 +1100,58 @@ private struct PlayerBody: View {
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .onTapGesture { player.jump(to: index) }
-        // Reorder: long-press a row to put it next, or nudge it up or down. The playing song is
-        // not offered these, since it is the one anchoring the list.
-        .contextMenu {
-            if !isCurrent {
-                Button { player.playNextFromQueue(at: index) } label: {
-                    Label("Play next", systemImage: "text.insert")
+        // Reorder: press and hold a row, then drag it up or down the upcoming songs, the way the
+        // Apple Music queue works. The playing song and the ones before it do not move.
+        .background(
+            GeometryReader { geo in
+                Color.clear.onAppear { queueRowHeight = max(geo.size.height, 1) }
+            }
+        )
+        .offset(y: queueShift(for: index))
+        .zIndex(queueDrag?.from == index ? 1 : 0)
+        .gesture(
+            queueReorder(index: index),
+            including: index > player.queueIndex && !isCurrent ? GestureMask.all : GestureMask.none
+        )
+    }
+
+    /// Where the row is while a drag is on: the dragged row follows the finger, and the rows it
+    /// passes step aside by one row.
+    private func queueShift(for index: Int) -> CGFloat {
+        guard let drag = queueDrag else { return 0 }
+        if index == drag.from { return drag.shift }
+        if drag.to > drag.from, index > drag.from, index <= drag.to { return -queueRowHeight }
+        if drag.to < drag.from, index < drag.from, index >= drag.to { return queueRowHeight }
+        return 0
+    }
+
+    private func queueReorder(index: Int) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.25)
+            .sequenced(before: DragGesture())
+            .onChanged { value in
+                guard case .second(true, let drag?) = value else { return }
+                let first = player.queueIndex + 1
+                let last = player.queue.count - 1
+                let steps = Int((drag.translation.height / queueRowHeight).rounded())
+                let target = min(max(index + steps, first), last)
+                queueDrag = QueueDrag(from: index, to: target, shift: drag.translation.height)
+            }
+            .onEnded { value in
+                guard case .second(true, let drag?) = value else {
+                    queueDrag = nil
+                    return
                 }
-                if index > player.queueIndex + 1 {
-                    Button { player.moveInQueue(at: index, by: -1) } label: {
-                        Label("Move up", systemImage: "arrow.up")
-                    }
+                let first = player.queueIndex + 1
+                let last = player.queue.count - 1
+                let steps = Int((drag.translation.height / queueRowHeight).rounded())
+                let target = min(max(index + steps, first), last)
+                withAnimation(.easeOut(duration: 0.18)) {
+                    queueDrag = nil
                 }
-                if index < player.queue.count - 1, index + 1 != player.queueIndex {
-                    Button { player.moveInQueue(at: index, by: 1) } label: {
-                        Label("Move down", systemImage: "arrow.down")
-                    }
-                }
-                Button(role: .destructive) { player.removeFromQueue(at: index) } label: {
-                    Label("Remove", systemImage: "trash")
+                if target != index {
+                    player.moveUpcoming(from: index, to: target)
                 }
             }
-        }
     }
 
     // MARK: - Grab

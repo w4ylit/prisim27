@@ -22,6 +22,9 @@ final class RemoteAutoplay: ObservableObject {
     private var named: [String: RemoteTrack] = [:]
     /// Which remote entry a resolved file came from — the chain's way back.
     private var origin: [String: RemoteTrack] = [:]
+
+    /// The YouTube Music song a playing track came from, if it came from one.
+    func remote(forTrack id: String) -> RemoteTrack? { origin[id] }
     /// Audio already fetched, by video id.
     private var audio: [String: Track] = [:]
     /// Callers waiting on a fetch that is already in flight.

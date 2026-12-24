@@ -310,6 +310,16 @@ final class LocalPlayer: ObservableObject {
 
     /// Swaps a queued song with its neighbour above or below. Neither the playing song nor
     /// the one it swaps with is the playing song, so the current position is kept.
+    /// Moves an upcoming song to another upcoming place. The playing song, and the ones before it,
+    /// stay where they are, so the index of the song playing now never changes.
+    func moveUpcoming(from index: Int, to target: Int) {
+        let first = queueIndex + 1
+        guard index != target, queue.indices.contains(index), queue.indices.contains(target),
+              index >= first, target >= first else { return }
+        let item = queue.remove(at: index)
+        queue.insert(item, at: target)
+    }
+
     func moveInQueue(at index: Int, by offset: Int) {
         let target = index + offset
         guard queue.indices.contains(index), queue.indices.contains(target),

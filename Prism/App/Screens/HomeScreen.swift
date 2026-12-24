@@ -320,14 +320,9 @@ struct HomeScreen: View {
 
     // MARK: - The online half (YouTube Music's feed)
 
-    /// BitChord's home shape: chips across the top, then the feed's own shelves,
-    /// with the local library kept underneath rather than replaced.
+    /// The feed's own shelves, with the local library kept underneath rather than replaced.
     @ViewBuilder
     private var onlineHalf: some View {
-        if !feed.chips.isEmpty {
-            chipsRow
-        }
-
         if let error = feed.error, feed.shelves.isEmpty {
             Button {
                 feed.reload()
@@ -376,26 +371,6 @@ struct HomeScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel(text: shelf.title)
                 shelfRow(shelf)
-            }
-        }
-    }
-
-    private var chipsRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(feed.chips) { chip in
-                    NavigationLink(destination: RemoteDestination(title: chip.title, browseID: chip.browseID ?? "")) {
-                        Text(chip.title.uppercased())
-                            .font(Theme.micro(10))
-                            .tracking(1.0)
-                            .foregroundColor(Theme.textSecondary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 7)
-                            .background(Theme.panel)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
             }
         }
     }

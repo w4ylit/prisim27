@@ -10,6 +10,7 @@ import SwiftUI
 struct SongInfoScreen: View {
     let track: Track
     @Environment(\.presentationMode) private var presentation
+    @State private var metadata: TrackMetadata?
 
     private var rows: [(String, String)] {
         var found: [(String, String)] = []
@@ -21,7 +22,14 @@ struct SongInfoScreen: View {
         found.append(("Size", Fmt.bytes(track.sizeBytes)))
         found.append(("Album", track.albumKey))
         found.append(("Location", track.url.lastPathComponent))
+        // The credits and release details YouTube Music publishes for the song, when this track
+        // came from there.
+        found.append(contentsOf: metadata?.rows ?? [])
         return found
+    }
+
+    private var videoID: String? {
+        RemoteAutoplay.shared.remote(forTrack: track.id)?.id
     }
 
     private var performers: [String] {
@@ -90,6 +98,10 @@ struct SongInfoScreen: View {
                     .padding(.top, 26)
                 }
                 .frame(maxWidth: .infinity)
+            }
+            .task(id: videoID) {
+                guard let videoID else { return }
+                metadata = await TrackMetadata.load(videoID: videoID)
             }
             .bottomContentInset(.underChrome, breath: 18)
             .background(Theme.background.ignoresSafeArea())
