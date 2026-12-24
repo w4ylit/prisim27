@@ -19,7 +19,6 @@ struct SettingsScreen: View {
     @State private var logFile: URL?
     @State private var logError: String?
     @ObservedObject private var dev = DevOptions.shared
-    @ObservedObject private var providers = ProviderPrefs.shared
     @ObservedObject private var session = YouTubeSession.shared
 
     var body: some View {
@@ -31,71 +30,54 @@ struct SettingsScreen: View {
                         .foregroundColor(Theme.textPrimary)
                         .padding(.top, 4)
 
-                    SectionLabel(text: "Account")
-                    accountCard
-
-                    SectionLabel(text: "Playback")
-                    playbackCard
-
-                    SectionLabel(text: "Lyrics")
-                    NavigationLink(destination: LyricsScreen()) {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Lyrics")
-                                    .font(Theme.title(15))
-                                    .foregroundColor(Theme.textPrimary)
-                                Text("Where lyrics come from, how they look, and how big they are.")
-                                    .font(Theme.body(12))
-                                    .foregroundColor(Theme.textSecondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                    // One row per page, most used first. Each opens its own page, the way
+                    // BitChord's settings do, rather than one long list to scroll through.
+                    VStack(spacing: 10) {
+                        hubLink("Account", "Sign in, and what your account brings.") {
+                            SettingsSubpage(title: "Account") {
+                                SectionLabel(text: "Account")
+                                accountCard
                             }
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Theme.textTertiary)
                         }
-                        .padding(Theme.cardPadding)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .panel(radius: Theme.corner)
-                    }
-                    .buttonStyle(RowPressStyle())
-
-                    SectionLabel(text: "Your music")
-                    yourMusicCard
-
-                    SectionLabel(text: "Appearance")
-                    appearanceCard
-
-                    SectionLabel(text: "Album covers")
-                    artworkCard
-
-                    SectionLabel(text: "Extra music sources")
-                    NavigationLink(destination: ProvidersScreen()) {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Providers")
-                                    .font(Theme.title(15))
-                                    .foregroundColor(Theme.textPrimary)
-                                Text("Turn each source on or off, and set the order they are tried in.")
-                                    .font(Theme.body(12))
-                                    .foregroundColor(Theme.textSecondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                        hubLink("Playback", "Shuffle, repeat, sound, and how songs start.") {
+                            SettingsSubpage(title: "Playback") {
+                                playbackCard
                             }
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Theme.textTertiary)
                         }
-                        .padding(Theme.cardPadding)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .panel(radius: Theme.corner)
+                        hubLink("Lyrics", "Where lyrics come from, how they look, and how big they are.") {
+                            LyricsScreen()
+                        }
+                        hubLink("Sources", "Turn each place songs come from on or off, and set their order.") {
+                            ProvidersScreen()
+                        }
+                        hubLink("Add-ons", "Add, remove and switch off the add-ons that find songs.") {
+                            SettingsSubpage(title: "Add-ons") {
+                                AddonSettingsPanel()
+                            }
+                        }
+                        hubLink("Your music", "The songs and folders on this phone.") {
+                            SettingsSubpage(title: "Your music") {
+                                yourMusicCard
+                            }
+                        }
+                        hubLink("Appearance", "How the app looks, where it opens, and how covers and the player look.") {
+                            SettingsSubpage(title: "Appearance") {
+                                appearanceCard
+                                SectionLabel(text: "Album covers")
+                                artworkCard
+                            }
+                        }
+                        hubLink("Diagnostics", "Recent problems and a log file to send if something goes wrong.") {
+                            SettingsSubpage(title: "Diagnostics") {
+                                troubleshootingCard
+                            }
+                        }
+                        hubLink("About", "The version, and what Prism is.") {
+                            SettingsSubpage(title: "About") {
+                                aboutCard
+                            }
+                        }
                     }
-                    .buttonStyle(RowPressStyle())
-
-                    AddonSettingsPanel()
-
-                    SectionLabel(text: "Diagnostics")
-                    troubleshootingCard
 
                     if dev.workbenchOpen {
                         SectionLabel(text: "Workbench")
@@ -103,9 +85,6 @@ struct SettingsScreen: View {
                             .padding(Theme.cardPadding)
                             .panel(radius: Theme.corner)
                     }
-
-                    SectionLabel(text: "About")
-                    aboutCard
                 }
                 .padding(.horizontal, Theme.gutter)
                 .background(StickyScrollTracker(space: "settings"))
@@ -128,6 +107,31 @@ struct SettingsScreen: View {
                 if !urls.isEmpty { library.importFiles(urls) }
             }
         }
+    }
+
+    /// A row on the Settings hub: its name and a plain line, with a chevron, that opens a page.
+    private func hubLink<Destination: View>(_ title: String, _ detail: String, @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink(destination: destination()) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(Theme.title(15))
+                        .foregroundColor(Theme.textPrimary)
+                    Text(detail)
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.textTertiary)
+            }
+            .padding(Theme.cardPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .panel(radius: Theme.corner)
+        }
+        .buttonStyle(RowPressStyle())
     }
 
     // MARK: - Account
@@ -259,12 +263,6 @@ struct SettingsScreen: View {
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }
-            divider
-            settingRow("Data saver", "Uses only JioSaavn and YouTube Music, and skips your add-ons, so less is fetched from the other sources.", value: providers.dataSaverOn ? "On" : "Off") {
-                Toggle("", isOn: Binding(get: { providers.dataSaverOn }, set: { providers.dataSaverOn = $0 }))
-                    .labelsHidden()
-                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-            }
         }
         .padding(.vertical, 4)
         .panel(radius: Theme.corner)
@@ -327,6 +325,16 @@ struct SettingsScreen: View {
 
     private var appearanceCard: some View {
         VStack(spacing: 0) {
+            settingRow("Start screen", "The tab the app opens on.", value: app.startTab.title) {
+                Menu {
+                    ForEach([ShellTab.home, .library, .search], id: \.rawValue) { tab in
+                        Button(tab.title) { app.startTab = tab }
+                    }
+                } label: {
+                    changeLabel
+                }
+            }
+            divider
             settingRow("See-through panels", "Lets the album art show faintly through the panels. Turn off for solid panels that are lighter on the phone.") {
                 Toggle("", isOn: $app.glassEnabled)
                     .labelsHidden()
@@ -549,5 +557,49 @@ struct SettingsScreen: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 11)
+    }
+}
+
+/// One Settings page: a back chevron, its name, and the cards for that topic. Matches the
+/// Providers and Lyrics pages, so every page in Settings is laid out the same way.
+private struct SettingsSubpage<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: () -> Content
+    @Environment(\.presentationMode) private var presentation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Button {
+                    presentation.wrappedValue.dismiss()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressShrinkStyle())
+                .accessibilityLabel("Back")
+
+                Text(title)
+                    .font(Theme.display(28))
+                    .foregroundColor(Theme.textPrimary)
+                Spacer(minLength: 0)
+            }
+            .padding(.top, 4)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: Theme.sectionGap) {
+                    content()
+                }
+                .padding(.bottom, 8)
+            }
+            .bottomContentInset()
+        }
+        .padding(.horizontal, Theme.gutter)
+        .padding(.top, 4)
+        .background(Theme.background.ignoresSafeArea())
+        .navigationBarHidden(true)
     }
 }

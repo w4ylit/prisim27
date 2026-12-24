@@ -43,6 +43,15 @@ struct ProvidersScreen: View {
                         .foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
 
+                    SectionLabel(text: "Data saver")
+                    card {
+                        switchRow(
+                            title: "Data saver",
+                            detail: "Uses only JioSaavn and YouTube Music, and skips your add-ons. Less is fetched from the other sources.",
+                            isOn: Binding(get: { prefs.dataSaverOn }, set: { prefs.dataSaverOn = $0 })
+                        )
+                    }
+
                     HStack(alignment: .center, spacing: 10) {
                         SectionLabel(text: "Add-ons")
                         Spacer(minLength: 0)

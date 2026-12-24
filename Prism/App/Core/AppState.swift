@@ -3,7 +3,11 @@ import SwiftUI
 /// App-wide UI state and the numbers Home shows. Playback and the library are
 /// separate objects so a change in one never re-renders the other.
 final class AppState: ObservableObject {
-    @Published var selectedTab: ShellTab = .home
+    @Published var selectedTab: ShellTab
+    /// The tab the app opens on. Settings is not offered, so it is never a start screen.
+    @Published var startTab: ShellTab {
+        didSet { defaults.set(startTab.rawValue, forKey: Keys.startTab) }
+    }
     @Published var showPlayer = false
     /// Translucent surfaces everywhere, or solid panels. Mirrored into `Glass`
     /// so `panel()` — applied by most views in the app — can read it without an
@@ -99,6 +103,7 @@ final class AppState: ObservableObject {
 
     private enum Keys {
         static let listening = "prism.listeningSeconds"
+        static let startTab = "prism.startTab.v1"
         static let plays = "prism.playCount"
         static let recent = "prism.recentTrackIDs"
         static let pinned = "prism.pinnedAlbumKey"
@@ -114,6 +119,10 @@ final class AppState: ObservableObject {
     }
 
     init() {
+        let start = ShellTab(rawValue: defaults.string(forKey: Keys.startTab) ?? "") ?? .home
+        let opening: ShellTab = start == .settings ? .home : start
+        startTab = opening
+        selectedTab = opening
         listeningSeconds = defaults.double(forKey: Keys.listening)
         playCount = defaults.integer(forKey: Keys.plays)
         recentTrackIDs = defaults.stringArray(forKey: Keys.recent) ?? []

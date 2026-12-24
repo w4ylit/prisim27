@@ -7,8 +7,39 @@ import SwiftUI
 /// current line is bold. None of it belongs in the main settings — it is a workbench,
 /// revealed by long-pressing the version number, and every value is persisted so a
 /// tuning session survives a rebuild.
+/// Where a song's audio comes from when it plays. Download saves the whole song first, which is
+/// what the app does today. Streaming and Mixed are the planned faster paths: they are stored
+/// here so they can be tried, but they are not active yet, so they still download.
+enum SongSource: String, CaseIterable, Identifiable {
+    case download
+    case streaming
+    case mixed
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .download: return "Download"
+        case .streaming: return "Streaming"
+        case .mixed: return "Mixed"
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .download: return "Each song is saved to the phone before it plays. This is what the app does now."
+        case .streaming, .mixed: return "Not active yet. Songs are still saved to the phone before they play."
+        }
+    }
+}
+
 final class DevOptions: ObservableObject {
     static let shared = DevOptions()
+
+    /// Download, Streaming or Mixed. See `SongSource`.
+    @Published var songSource: SongSource {
+        didSet { defaults.set(songSource.rawValue, forKey: Keys.songSource) }
+    }
 
     /// Multiplier on the colour field's travel. 1.0 is the shape as written.
     @Published var motion: Double { didSet { save() } }
@@ -118,6 +149,7 @@ final class DevOptions: ObservableObject {
         static let waveDelay = "prism.dev.lyricsWaveDelay.v1"
         static let waveBounce = "prism.dev.lyricsWaveBounce.v1"
         static let waveJump = "prism.dev.lyricsWaveJump.v1"
+        static let songSource = "prism.dev.songSource.v1"
     }
 
     private init() {
@@ -132,6 +164,7 @@ final class DevOptions: ObservableObject {
         // radius costs a single pass, not a frame. The owner's call.
         backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 60
         fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 1
+        songSource = SongSource(rawValue: d.string(forKey: Keys.songSource) ?? "") ?? .download
         sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
         showFPS = d.object(forKey: Keys.fps) as? Bool ?? false
         lyricsScaleDown = d.object(forKey: Keys.lyricsScaleDown) as? Double ?? 1.0
@@ -219,6 +252,22 @@ struct DevSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Song source")
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textPrimary)
+                Picker("Song source", selection: Binding(get: { dev.songSource }, set: { dev.songSource = $0 })) {
+                    ForEach(SongSource.allCases) { source in
+                        Text(source.title).tag(source)
+                    }
+                }
+                .pickerStyle(SegmentedPickerStyle())
+                Text(dev.songSource.note)
+                    .font(Theme.micro(10))
+                    .foregroundColor(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             row("Backdrop travel", value: dev.motion, range: 0...3, suffix: "×") { dev.motion = $0 }
             row("Slider spring", value: dev.scrubSpeed, range: 0.4...2.5, suffix: "×") { dev.scrubSpeed = $0 }
             row("Lyrics recede", value: dev.lyricsScaleDown, range: 0.80...1.0, suffix: "×") { dev.lyricsScaleDown = $0 }
