@@ -19,7 +19,31 @@ enum RemoteLyrics {
     private static let base = "https://lrclib.net/api"
     private static let deadline: TimeInterval = 12
 
+    /// The lyrics for a song. A song found before is read from the cache; a miss is not kept.
     static func fetch(
+        title: String,
+        artist: String,
+        album: String,
+        duration: TimeInterval,
+        videoID: String? = nil,
+        provider: OnlineLyricsProvider = .auto
+    ) async -> LyricsDocument? {
+        let key = LyricsCache.key(
+            provider: provider, title: title, artist: artist, album: album, duration: duration, videoID: videoID
+        )
+        if let kept = await LyricsCache.shared.lookup(key) {
+            return kept
+        }
+        let found = await fetchFromSource(
+            title: title, artist: artist, album: album, duration: duration, videoID: videoID, provider: provider
+        )
+        if let found {
+            await LyricsCache.shared.store(found, key: key)
+        }
+        return found
+    }
+
+    private static func fetchFromSource(
         title: String,
         artist: String,
         album: String,
