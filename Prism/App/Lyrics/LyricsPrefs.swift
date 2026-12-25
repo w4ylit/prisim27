@@ -6,6 +6,9 @@ import Foundation
 enum LyricsStyle: String, CaseIterable, Identifiable {
     case plain
     case apple
+    /// The focus look from Trop: the sung line bold and white, the lines around it stepping down by
+    /// distance. Drawn in the app's own palette, not the cover's.
+    case trop
 
     var id: String { rawValue }
 
@@ -13,6 +16,7 @@ enum LyricsStyle: String, CaseIterable, Identifiable {
         switch self {
         case .plain: return "Plain"
         case .apple: return "Apple Music"
+        case .trop: return "Trop"
         }
     }
 }

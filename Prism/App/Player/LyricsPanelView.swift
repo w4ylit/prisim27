@@ -83,7 +83,7 @@ struct LyricsPanelView: View {
     /// The lines as the chosen style shows them. Plain drops word timings, so it always reads the
     /// line times; Apple keeps them for the word-by-word painting.
     private var shownLines: [LyricLine] {
-        guard prefs.style == .plain else { return document.lines }
+        guard prefs.style == .plain || prefs.style == .trop else { return document.lines }
         return document.lines.map { line in
             var copy = line
             copy.words = []
@@ -206,6 +206,53 @@ struct LyricsPanelView: View {
             plainRow(line: line, index: index)
         case .apple:
             appleRow(line: line, index: index)
+        case .trop:
+            tropRow(line: line, index: index)
+        }
+    }
+
+    /// The Trop look, in the app's own colours: the sung line is bold and white, and the lines around
+    /// it step down in size and light by their distance from it. Far lines sit back in grey.
+    private func tropRow(line: LyricLine, index: Int) -> some View {
+        let active = index == liveFocus
+        let distance = abs(index - (liveFocus ?? 0))
+
+        return Text(line.text)
+            .font(.system(
+                size: prefs.size.points * CGFloat(dev.lyricScale),
+                weight: active ? .bold : .semibold
+            ))
+            .foregroundColor(active ? Theme.textPrimary : Theme.textSecondary)
+            .opacity(Self.tropOpacity(distance))
+            .scaleEffect(active ? 1 : Self.tropScale(distance), anchor: .leading)
+            .lineSpacing(4)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard line.isTimed else { return }
+                onSeek(line.time)
+            }
+            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
+            .animation(Motion.standard, value: distance)
+    }
+
+    /// Trop style: how far a line away from the sung one is dimmed.
+    static func tropOpacity(_ distance: Int) -> Double {
+        switch distance {
+        case 0: return 1
+        case 1: return 0.7
+        case 2: return 0.5
+        default: return 0.32
+        }
+    }
+
+    /// Trop style: how far a line away from the sung one is shrunk.
+    static func tropScale(_ distance: Int) -> CGFloat {
+        switch distance {
+        case 0, 1: return 0.96
+        case 2: return 0.92
+        default: return 0.88
         }
     }
 
