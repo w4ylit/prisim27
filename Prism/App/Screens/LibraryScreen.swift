@@ -307,6 +307,9 @@ struct LibraryScreen: View {
                     .foregroundColor(Theme.textSecondary)
             }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .panel(radius: Theme.corner)
     }
 
     private var albumGrid: some View {

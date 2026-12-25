@@ -104,6 +104,8 @@ struct DownloadsScreen: View {
                     ProgressView(value: Double(downloads.done), total: Double(max(downloads.total, 1)))
                         .tint(Theme.accent)
                 }
+                .padding(12)
+                .panel(radius: Theme.corner)
             }
             HStack(spacing: 10) {
                 PillButton(title: "Play", systemImage: "play.fill", prominent: true) {

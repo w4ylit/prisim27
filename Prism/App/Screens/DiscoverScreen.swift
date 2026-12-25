@@ -108,6 +108,10 @@ struct DiscoverScreen: View {
                         row(item)
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .panel(radius: Theme.corner)
             }
         }
     }
