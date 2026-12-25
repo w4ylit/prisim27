@@ -43,45 +43,6 @@ struct HomeScreen: View {
         NavigationView {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    // The greeting, the way the reference home opens: a large title that is
-                    // about the person rather than the screen, with the little circle on the
-                    // right. The gear is the only permanent piece of chrome on the tab.
-                    HStack(alignment: .center, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(greeting)
-                                .font(Theme.display(30))
-                                .foregroundColor(Theme.textPrimary)
-                            Text(Fmt.count(library.tracks.count, "song") + " on this phone")
-                                .font(Theme.micro(9))
-                                .tracking(0.6)
-                                .foregroundColor(Theme.textTertiary)
-                        }
-                        Spacer(minLength: 0)
-                        // Refreshes the feed the same way pulling down does, for when the pull does not.
-                        Button {
-                            Task { await feed.refreshNow() }
-                        } label: {
-                            Group {
-                                if feed.isLoading {
-                                    ProgressView()
-                                        .scaleEffect(0.7)
-                                } else {
-                                    Image(systemName: "arrow.clockwise")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(Theme.textSecondary)
-                                }
-                            }
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(Theme.panel))
-                            .overlay(Circle().strokeBorder(Theme.edge, lineWidth: 1))
-                        }
-                        .buttonStyle(PressShrinkStyle())
-                        .disabled(feed.isLoading)
-                        .accessibilityLabel("Refresh")
-                        SettingsGear(size: 34)
-                    }
-                    .padding(.top, 4)
-
                     // YouTube Music's Speed Dial when the feed has one, as Metrolist shows it; the
                     // album Speed Dial stays as the fallback until the feed arrives.
                     if !feed.speedDial.isEmpty {
@@ -105,7 +66,7 @@ struct HomeScreen: View {
                     }
 
                     if let pinned {
-                        SectionLabel(text: "Pinned")
+                        ShelfTitle(text: "Pinned")
                         NavigationLink(destination: AlbumDetailScreen(group: pinned)) {
                             HStack(spacing: 12) {
                                 ArtworkView(image: pinned.artwork, size: 64, radius: 10)
@@ -135,17 +96,17 @@ struct HomeScreen: View {
                     }
 
                     if !recent.isEmpty {
-                        SectionLabel(text: "Listen again")
+                        ShelfTitle(text: "Listen again")
                         recentShelf(recent)
                     }
 
                     if !library.albums.isEmpty {
-                        SectionLabel(text: "Albums")
+                        ShelfTitle(text: "Albums")
                         albumShelf
                     }
 
                     if !artistGroups.isEmpty {
-                        SectionLabel(text: "Artists")
+                        ShelfTitle(text: "Artists")
                         artistRail
                     }
 
@@ -154,8 +115,6 @@ struct HomeScreen: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                // The tab's own bar reads this to know when the greeting has scrolled away.
-                .background(StickyScrollTracker(space: "home"))
             }
             .bottomContentInset()
             .background(PendingPageLink(tab: .home))
@@ -163,9 +122,34 @@ struct HomeScreen: View {
             // Pull down to ask YouTube Music again and re-read the account. It belongs on the
             // scroll view itself: on the navigation view around it, the pull did nothing.
             .refreshable { await feed.refreshNow() }
-            .prismStickyTabHeader(title: ShellTab.home.title, space: "home")
-            .navigationBarHidden(true)
-            .keepsSwipeBack()
+            // The system's large title and toolbar, as Trop's Home has them: the title scrolls
+            // into the bar, and the two controls sit at the trailing edge.
+            .navigationTitle(ShellTab.home.title)
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    // Refreshes the feed the same way pulling down does, for when the pull does not.
+                    Button {
+                        Task { await feed.refreshNow() }
+                    } label: {
+                        if feed.isLoading {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                    .disabled(feed.isLoading)
+                    .accessibilityLabel("Refresh")
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        app.showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Settings")
+                }
+            }
         }
         .navigationViewStyle(.stack)
         // Without this the feed is never asked for, and Home shows only its
@@ -258,7 +242,7 @@ struct HomeScreen: View {
     /// see, not a rail you scroll to find the tile you wanted.
     private var speedDial: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Speed dial")
+            ShelfTitle(text: "Speed dial")
             LazyVGrid(
                 columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
                 spacing: 8
@@ -278,7 +262,7 @@ struct HomeScreen: View {
     private func fourRowPager(title: String, tracks: [Track]) -> some View {
         let rows = columns(of: tracks)
         return VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: title)
+            ShelfTitle(text: title)
             GeometryReader { geo in
                 SnapColumnRail(
                     width: geo.size.width,
@@ -365,7 +349,7 @@ struct HomeScreen: View {
                 destination: ShelfPageScreen(title: shelf.title, browseID: browseID, params: shelf.moreParams)
             ) {
                 HStack(spacing: 6) {
-                    SectionLabel(text: shelf.title)
+                    ShelfTitle(text: shelf.title)
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
@@ -374,7 +358,7 @@ struct HomeScreen: View {
             }
             .buttonStyle(.plain)
         } else {
-            SectionLabel(text: shelf.title)
+            ShelfTitle(text: shelf.title)
         }
     }
 
@@ -387,7 +371,7 @@ struct HomeScreen: View {
     /// the next one shows at the edge on the smallest iPhone and says there is more.
     private var youTubeSpeedDial: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Speed dial")
+            ShelfTitle(text: "Speed dial")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 16) {
                     ForEach(speedDialPages.indices, id: \.self) { pageIndex in
@@ -649,7 +633,7 @@ struct HomeScreen: View {
     /// Songs under a plain title, in the same columns.
     private func songColumns(title: String, items: [HomeItem]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: title)
+            ShelfTitle(text: title)
             columnRail(items)
         }
     }
@@ -992,7 +976,7 @@ struct AlbumDetailScreen: View {
 
     private var rows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel(text: "Songs")
+            ShelfTitle(text: "Songs")
             ForEach(Array(group.tracks.enumerated()), id: \.element.id) { index, track in
                 Button {
                     player.play(track, in: group.tracks)
@@ -1096,5 +1080,22 @@ private struct SpeedDialTile: View {
                     .padding(4)
             }
             .clipShape(RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous))
+    }
+}
+
+/// A shelf's header, in the bold title size Trop's Home uses above each shelf. Same text as the
+/// section label it replaces; only the type changes.
+struct ShelfTitle: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 21, weight: .bold))
+            .foregroundColor(Theme.textPrimary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 14)
+            .padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
     }
 }
