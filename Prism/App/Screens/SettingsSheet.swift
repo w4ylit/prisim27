@@ -130,9 +130,9 @@ struct SettingsSheet: View {
 
     // MARK: - Pages
 
-    /// The listening numbers, pushed within this sheet.
+    /// The Listening page: the recap and the chips, pushed as a page within this sheet.
     private var listeningLink: some View {
-        NavigationLink(destination: StatsScreen()) {
+        NavigationLink(destination: ListeningScreen()) {
             linkRow(
                 icon: "chart.bar.xaxis",
                 title: "Listening",

@@ -137,7 +137,9 @@ enum YouTubeLikes {
 
     /// Every rating an answer states, keyed by video id. A like button names its own target; a
     /// button without one takes the video of the list row it sits in.
-    static func votes(in root: Any) -> [String: LikeStatus] {
+    /// `defaultVideo` names the video an answer is about when a like button sits outside any list row:
+    /// the song that is playing, on the radio answer. Its own button then still counts.
+    static func votes(in root: Any, defaultVideo: String? = nil) -> [String: LikeStatus] {
         var found: [String: LikeStatus] = [:]
 
         func visit(_ node: Any, row: String?) {
@@ -163,7 +165,7 @@ enum YouTubeLikes {
             }
         }
 
-        visit(root, row: nil)
+        visit(root, row: defaultVideo)
         Trace.mark("likes: \(found.count) states, \(countKey("likeButtonRenderer", in: root)) like buttons, \(countKey("toggleButtonRenderer", in: root)) toggles")
         return found
     }

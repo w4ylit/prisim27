@@ -217,7 +217,7 @@ final class RemoteAutoplay: ObservableObject {
             Trace.mark("upnext \(list.count) for \(remote.title.prefix(18)) \(YouTubeAuth.isSignedIn ? "account" : "signed out")")
             // The radio is the account's own, so its like states are the account's: they replace
             // whatever this phone guessed, except a rating whose push is still on its way.
-            TrackRatings.adopt(YouTubeLikes.votes(in: answer.json))
+            TrackRatings.adopt(YouTubeLikes.votes(in: answer.json, defaultVideo: remote.id))
             radioToken = InnerTube.radioContinuation(in: answer.json)
             canLoadMore = radioToken != nil
             StreamCache.shared.prefetchArtwork(for: list)

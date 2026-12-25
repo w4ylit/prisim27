@@ -16,6 +16,11 @@ struct PlayEvent: Codable, Identifiable {
     let artist: String
     let album: String
     var seconds: Double
+    /// Where the cover, artist and album came from, when the song was streamed. Older plays, and
+    /// local files, have none; the pages fall back to a plain panel for them.
+    var artwork: String? = nil
+    var artistID: String? = nil
+    var albumID: String? = nil
 }
 
 /// The play log, and the sums over it.
@@ -55,7 +60,10 @@ final class PlayLog: ObservableObject {
                 title: track.title,
                 artist: track.artistKey,
                 album: track.albumKey,
-                seconds: 0
+                seconds: 0,
+                artwork: track.youTubeArtwork?.absoluteString,
+                artistID: track.artistID,
+                albumID: track.albumID
             ),
             at: 0
         )

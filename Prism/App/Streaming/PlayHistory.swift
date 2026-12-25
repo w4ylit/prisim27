@@ -87,7 +87,7 @@ final class PlayHistory {
     }
 
     /// The YouTube id for a track: its own, else the id in its YouTube cover URL (`/vi/<id>/`).
-    static func videoID(for track: Track) -> String? {
+    nonisolated static func videoID(for track: Track) -> String? {
         if let id = track.videoID, !id.isEmpty { return id }
         guard let url = track.youTubeArtwork else { return nil }
         let parts = url.pathComponents

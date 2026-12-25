@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What the phone knows about your listening.
+/// The Recap: what the phone knows about your listening. Shown first on the Listening page.
 ///
 /// The owner asked for a stats page behind the little circle at the top, for monthly rewinds
 /// and later a quarterly one. Everything here is computed on the phone from `PlayLog`. Nothing
@@ -10,6 +10,8 @@ import SwiftUI
 /// Drawn plain on purpose: flat panels, white and grey, no gradients, blur or shadows, so the
 /// numbers are what you look at.
 struct StatsScreen: View {
+    /// Shown inside the Listening page, under its chips, rather than as a page of its own.
+    var embedded = false
     @ObservedObject private var log = PlayLog.shared
 
     private var summary: PlayLog.Summary { log.summary() }
@@ -30,34 +32,42 @@ struct StatsScreen: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                headline
-
-                if usesHistory {
-                    historyBody
-                } else if log.events.isEmpty {
-                    emptyState
-                } else {
-                    hero
-                    HStack(alignment: .top, spacing: 12) {
-                        monthRewind
-                        quarterLine
-                    }
-                    thirtyDays
-                    hoursOfDay
-                    topList("Top artists", summary.artists)
-                    topList("Top albums", summary.albums)
-                    topList("Top songs", summary.songs)
-                }
+        if embedded {
+            content
+        } else {
+            ScrollView(showsIndicators: false) {
+                content
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 6)
+            .bottomContentInset(breath: 20)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Recap")
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .bottomContentInset(breath: 20)
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Listening")
-        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            headline
+
+            if usesHistory {
+                historyBody
+            } else if log.events.isEmpty {
+                emptyState
+            } else {
+                hero
+                HStack(alignment: .top, spacing: 12) {
+                    monthRewind
+                    quarterLine
+                }
+                thirtyDays
+                hoursOfDay
+                topList("Top artists", summary.artists)
+                topList("Top albums", summary.albums)
+                topList("Top songs", summary.songs)
+            }
+        }
+        .padding(.horizontal, Theme.gutter)
+        .padding(.top, 6)
     }
 
     // MARK: - Headline
@@ -261,8 +271,6 @@ struct StatsScreen: View {
 
     // MARK: - Top lists
 
-    /// The top five, each with its rank and a bar sized against the first place.
-    @ViewBuilder
     /// Reads the YouTube Music history when the page opens, and again once the last read is ten
     /// minutes old. Does nothing when signed out or offline.
     private func loadHistory() async {
@@ -327,6 +335,7 @@ struct StatsScreen: View {
         .task(id: network.isOnline) { await loadHistory() }
     }
 
+    /// The top five, each with its rank and a bar sized against the first place.
     @ViewBuilder
     private func topList(_ title: String, _ tallies: [PlayLog.Tally]) -> some View {
         if !tallies.isEmpty {
@@ -382,24 +391,5 @@ struct StatsScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.cardPadding)
             .panel(radius: Theme.corner)
-    }
-}
-
-/// The analytics page, opened straight from the chart circle on Home and Library.
-struct AnalyticsSheet: View {
-    @Environment(\.presentationMode) private var presentation
-
-    var body: some View {
-        NavigationView {
-            StatsScreen()
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Done") { presentation.wrappedValue.dismiss() }
-                            .font(Theme.detail(13))
-                            .foregroundColor(Theme.accent)
-                    }
-                }
-        }
-        .navigationViewStyle(.stack)
     }
 }

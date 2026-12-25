@@ -127,9 +127,6 @@ struct RootShell: View {
         .onChange(of: scenePhase) { phase in
             if phase != .active { player.persistPosition() }
         }
-        .sheet(isPresented: $app.showAnalytics) {
-            AnalyticsSheet()
-        }
         .sheet(isPresented: $app.showSettings) {
             SettingsSheet()
         }

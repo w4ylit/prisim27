@@ -37,15 +37,19 @@ final class TrackRatings: ObservableObject {
     /// The key a rating is kept under: the YouTube video id when there is one. A streamed song plays
     /// first from a placeholder and then from a file, and only the video id is the same for both.
     static func key(for track: Track) -> String {
-        track.videoID ?? track.id
+        PlayHistory.videoID(for: track) ?? track.id
     }
 
     func status(for trackID: String) -> LikeStatus {
         ratings[trackID] ?? .indifferent
     }
 
+    /// A track's rating. The video id is tried first, then the track's own id, which is where a
+    /// rating from before the video id was known was kept. Without this, a song the account already
+    /// liked showed as not liked when it started.
     func status(for track: Track) -> LikeStatus {
-        status(for: Self.key(for: track))
+        if let known = ratings[Self.key(for: track)] { return known }
+        return ratings[track.id] ?? .indifferent
     }
 
     func isLiked(_ track: Track) -> Bool { status(for: track) == .like }
@@ -62,7 +66,7 @@ final class TrackRatings: ObservableObject {
         let next: LikeStatus = previous == target ? .indifferent : target
         write(next, for: key)
 
-        guard let videoID = track.videoID else { return previous }
+        guard let videoID = PlayHistory.videoID(for: track) else { return previous }
         pending.insert(videoID)
         Task {
             var failure: String?
