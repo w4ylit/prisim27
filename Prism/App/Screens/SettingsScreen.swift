@@ -20,6 +20,7 @@ struct SettingsScreen: View {
     @State private var logError: String?
     @ObservedObject private var dev = DevOptions.shared
     @AppStorage(SponsorBlockSettings.key) private var sponsorBlockOn = false
+    @AppStorage(DiscoverSettings.key) private var discoverOn = true
     @ObservedObject private var session = YouTubeSession.shared
     @ObservedObject private var providers = ProviderPrefs.shared
 
@@ -339,6 +340,12 @@ struct SettingsScreen: View {
 
     private var appearanceCard: some View {
         VStack(spacing: 0) {
+            settingRow("Discover tab", "Shows the Discover tab between Library and Search. It reads YouTube Music's Explore page, which needs SwiftyTube on in the Workbench.", value: discoverOn ? "On" : "Off") {
+                Toggle("", isOn: $discoverOn)
+                    .labelsHidden()
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            }
+            divider
             settingRow("Start screen", "The tab the app opens on.", value: app.startTab.title) {
                 Menu {
                     ForEach([ShellTab.home, .library, .search], id: \.rawValue) { tab in

@@ -6,6 +6,7 @@ import SwiftUI
 /// No `TabView`: a custom bar keeps the 320pt width under control and lets the
 /// dock sit exactly where it does in the reference apps.
 struct RootShell: View {
+    @AppStorage(DiscoverSettings.key) private var discoverOn = true
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
@@ -193,7 +194,15 @@ struct RootShell: View {
         ZStack {
             tab(HomeScreen(), .home)
             tab(LibraryScreen(), .library)
+            if discoverOn {
+                tab(DiscoverScreen(), .discover)
+            }
             tab(SearchScreen(), .search)
+        }
+        .onChange(of: discoverOn) { on in
+            if !on, app.selectedTab == .discover {
+                app.selectedTab = .home
+            }
         }
     }
 
@@ -240,13 +249,14 @@ struct Measure: View {
 }
 
 struct TabBar: View {
+    @AppStorage(DiscoverSettings.key) private var discoverOn = true
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var network: NetworkStatus
 
     var body: some View {
         HStack(spacing: 0) {
             // Settings is not a tab any more: it opens from the key at the top of each screen.
-            ForEach(ShellTab.allCases.filter { $0 != .settings && ($0 != .home || network.isOnline) }) { tab in
+            ForEach(ShellTab.allCases.filter { $0 != .settings && ($0 != .home || network.isOnline) && ($0 != .discover || discoverOn) }) { tab in
                 let selected = app.selectedTab == tab
                 Button(action: {
                     if selected { return }

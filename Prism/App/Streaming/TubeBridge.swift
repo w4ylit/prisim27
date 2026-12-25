@@ -31,7 +31,18 @@ enum TubeBridge {
         }
     }
 
-    private static func row(_ item: YouTubeMusicItem) -> RemoteSearchItem? {
+    /// The Explore page through SwiftyTube. Mood tiles are left out for now: they have no screen yet.
+    static func discoverSections() async throws -> [DiscoverSection] {
+        let sections = try await PrismMusicExplore.sections()
+        return sections.enumerated().compactMap { index, section -> DiscoverSection? in
+            guard section.kind != .moods else { return nil }
+            let items = section.items.compactMap(row)
+            guard !items.isEmpty else { return nil }
+            return DiscoverSection(id: "\(index)", title: section.title, isCards: section.kind == .cards, items: items)
+        }
+    }
+
+    static func row(_ item: YouTubeMusicItem) -> RemoteSearchItem? {
         switch item {
         case .song(let song):
             let artist = song.artists.map(\.name).joined(separator: ", ")

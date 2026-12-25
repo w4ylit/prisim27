@@ -10,3 +10,4 @@ Changes made for Prism's iOS 15 floor (the upstream manifests say iOS 17):
 
 Nothing else was edited. Upstream tests and project files were not vendored.
 - `Music/Client/PrismMusicSearch.swift` (added): `PrismMusicSearch.items(query:filter:)`, the one public search call Prism uses. It wraps the internal `musicSearchNode` and the shelf and item parsers.
+- `Music/Client/PrismMusicExplore.swift` (added): `PrismMusicExplore.sections()`, the Explore page's shelves for Prism's Discover tab.
