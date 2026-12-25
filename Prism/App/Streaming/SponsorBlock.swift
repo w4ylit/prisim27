@@ -95,9 +95,9 @@ final class SponsorBlockSkipper {
         guard let url = components?.url else { return [] }
         var request = URLRequest(url: url)
         request.timeoutInterval = 2.5
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let videos = try? JSONDecoder().decode([VideoSegments].self, from: data),
+        guard let reply = try? await URLSession.shared.data(for: request),
+              (reply.1 as? HTTPURLResponse)?.statusCode == 200,
+              let videos = try? JSONDecoder().decode([VideoSegments].self, from: reply.0),
               let video = videos.first(where: { $0.videoID == videoID }) else { return [] }
         return video.segments
             .filter {
