@@ -15,6 +15,8 @@ struct LibraryScreen: View {
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @State private var mode: Mode = .songs
+    @AppStorage("prism.library.albumSort.v1") private var albumSortRaw = LibraryAlbumSort.name.rawValue
+    @AppStorage("prism.library.albumColumns.v1") private var albumColumns = 2
     @State private var showImporter = false
     @State private var importNote: String?
     @EnvironmentObject private var session: YouTubeSession
@@ -106,6 +108,7 @@ struct LibraryScreen: View {
                     case .songs:
                         songList
                     case .albums:
+                        albumControls
                         albumGrid
                     case .artists:
                         artistList
@@ -268,12 +271,53 @@ struct LibraryScreen: View {
         }
     }
 
+    private var sortedAlbums: [TrackGroup] {
+        let albums = library.albums
+        switch LibraryAlbumSort(rawValue: albumSortRaw) ?? .name {
+        case .name:
+            return albums.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case .nameDescending:
+            return albums.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
+        case .artist:
+            return albums.sorted { $0.subtitle.localizedCaseInsensitiveCompare($1.subtitle) == .orderedAscending }
+        }
+    }
+
+    /// Sort and column count for the albums grid. Both are remembered.
+    private var albumControls: some View {
+        let sort = LibraryAlbumSort(rawValue: albumSortRaw) ?? .name
+        return HStack(spacing: 10) {
+            Menu {
+                ForEach(LibraryAlbumSort.allCases) { choice in
+                    Button(choice.title) { albumSortRaw = choice.rawValue }
+                }
+            } label: {
+                Label("Sort: \(sort.title)", systemImage: "arrow.up.arrow.down")
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textSecondary)
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Button("2 columns") { albumColumns = 2 }
+                Button("3 columns") { albumColumns = 3 }
+            } label: {
+                Label(albumColumns == 3 ? "3 columns" : "2 columns",
+                      systemImage: albumColumns == 3 ? "square.grid.3x3" : "square.grid.2x2")
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textSecondary)
+            }
+        }
+    }
+
     private var albumGrid: some View {
         LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+            columns: Array(
+                repeating: GridItem(.flexible(), spacing: albumColumns >= 3 ? 10 : 12),
+                count: albumColumns >= 3 ? 3 : 2
+            ),
             spacing: 16
         ) {
-            ForEach(library.albums) { album in
+            ForEach(sortedAlbums) { album in
                 NavigationLink(destination: AlbumDetailScreen(group: album)) {
                     GroupCard(group: album)
                 }
@@ -309,6 +353,21 @@ struct LibraryScreen: View {
                 .buttonStyle(.plain)
                 Divider().background(Theme.edge).padding(.leading, 58)
             }
+        }
+    }
+}
+
+/// How the albums grid is ordered. Remembered in Library's controls.
+enum LibraryAlbumSort: String, CaseIterable, Identifiable {
+    case name, nameDescending, artist
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .name: return "Name"
+        case .nameDescending: return "Name, Z to A"
+        case .artist: return "Artist"
         }
     }
 }

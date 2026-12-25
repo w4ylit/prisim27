@@ -49,6 +49,11 @@ struct LyricsScreen: View {
                         }
                     }
 
+                    SectionLabel(text: "Auto order")
+                    card {
+                        AutoOrderList()
+                    }
+
                     SectionLabel(text: "On the player")
                     card {
                         settingRow(

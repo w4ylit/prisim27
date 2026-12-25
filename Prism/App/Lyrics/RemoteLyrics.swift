@@ -56,17 +56,31 @@ enum RemoteLyrics {
         case .genius:
             return await TropGenius.lyrics(title: title, artist: artist)
         case .auto:
-            if let document = await BetterLyricsSource.fetch(title: title, artist: artist, album: album, duration: duration) {
-                return document
+            // The order is the one set in Settings > Lyrics. The video-keyed sources are skipped
+            // for a song that has no video id, as they always were.
+            for source in LyricsAutoOrder.shared.order {
+                switch source {
+                case .betterLyrics:
+                    if let document = await BetterLyricsSource.fetch(title: title, artist: artist, album: album, duration: duration) {
+                        return document
+                    }
+                case .lrclib:
+                    if let document = await lrclib(title: title, artist: artist, duration: duration) {
+                        return document
+                    }
+                case .simpMusic:
+                    if let videoID = videoID, let document = await SimpMusicLyrics.fetch(videoID: videoID, duration: duration) {
+                        return document
+                    }
+                case .limusic:
+                    if let videoID = videoID, let document = await LimusicLyrics.fetch(videoID: videoID) {
+                        return document
+                    }
+                default:
+                    continue
+                }
             }
-            if let document = await lrclib(title: title, artist: artist, duration: duration) {
-                return document
-            }
-            guard let videoID else { return nil }
-            if let document = await SimpMusicLyrics.fetch(videoID: videoID, duration: duration) {
-                return document
-            }
-            return await LimusicLyrics.fetch(videoID: videoID)
+            return nil
         }
     }
 
