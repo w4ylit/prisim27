@@ -1404,6 +1404,9 @@ private struct NowPlayingLyricLine: View {
 
 /// One lyric line, drawn in the accent up to the sung part and grey after it. A line wider than the
 /// pill scrolls sideways as the line is sung, so its end comes into view by the time it finishes.
+///
+/// The box takes the pill's width and no more. The text is laid out over the box at its full width, so it
+/// never pushes the pill wider; the box cuts off what runs past its edge.
 private struct ScrollingLyricText: View {
     let text: String
     let fraction: Double
@@ -1414,28 +1417,32 @@ private struct ScrollingLyricText: View {
 
     var body: some View {
         let overflow = max(0, textWidth - boxWidth)
-        ZStack(alignment: .leading) {
-            Text(text)
-                .foregroundColor(Color.white.opacity(0.6))
-            Text(text)
-                .foregroundColor(accent)
-                .mask(alignment: .leading) {
-                    Rectangle().frame(width: textWidth * CGFloat(fraction))
+        Color.clear
+            .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: LyricBoxWidthKey.self, value: geo.size.width)
+            })
+            .overlay(alignment: .leading) {
+                ZStack(alignment: .leading) {
+                    Text(text)
+                        .foregroundColor(Color.white.opacity(0.6))
+                    Text(text)
+                        .foregroundColor(accent)
+                        .mask(alignment: .leading) {
+                            Rectangle().frame(width: textWidth * CGFloat(fraction))
+                        }
                 }
-        }
-        .font(.system(size: 12, weight: .semibold))
-        .lineLimit(1)
-        .fixedSize()
-        .background(GeometryReader { geo in
-            Color.clear.preference(key: LyricTextWidthKey.self, value: geo.size.width)
-        })
-        .onPreferenceChange(LyricTextWidthKey.self) { textWidth = $0 }
-        .offset(x: -overflow * CGFloat(fraction))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(GeometryReader { geo in
-            Color.clear.preference(key: LyricBoxWidthKey.self, value: geo.size.width)
-        })
-        .onPreferenceChange(LyricBoxWidthKey.self) { boxWidth = $0 }
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: LyricTextWidthKey.self, value: geo.size.width)
+                })
+                .offset(x: -overflow * CGFloat(fraction))
+            }
+            .clipped()
+            .onPreferenceChange(LyricTextWidthKey.self) { textWidth = $0 }
+            .onPreferenceChange(LyricBoxWidthKey.self) { boxWidth = $0 }
     }
 }
 

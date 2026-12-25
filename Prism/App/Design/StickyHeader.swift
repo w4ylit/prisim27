@@ -246,18 +246,50 @@ private final class PopGate: NSObject, UIGestureRecognizerDelegate {
 }
 
 struct PopGestureEnabler: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> UIViewController {
-        let controller = UIViewController()
-        controller.view.backgroundColor = .clear
-        DispatchQueue.main.async {
-            guard let navigation = controller.navigationController else { return }
-            navigation.interactivePopGestureRecognizer?.delegate = PopGate.shared
-            navigation.interactivePopGestureRecognizer?.isEnabled = true
-        }
-        return controller
+    func makeUIViewController(context: Context) -> PopGestureController {
+        PopGestureController()
     }
 
-    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+    func updateUIViewController(_ controller: PopGestureController, context: Context) {
+        controller.enableSwipeBack()
+    }
+}
+
+/// Hands the navigation controller its swipe-back gesture. Set once, on the first build, it was lost when
+/// the page was not yet in the stack, or when the stack reset the gesture afterwards. So it is set again
+/// whenever the page appears or moves.
+final class PopGestureController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+    }
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        enableSwipeBack()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        enableSwipeBack()
+    }
+
+    func enableSwipeBack() {
+        if !attach() {
+            // Not in the stack yet: try again once the stack has settled.
+            DispatchQueue.main.async { [weak self] in _ = self?.attach() }
+        }
+    }
+
+    @discardableResult
+    private func attach() -> Bool {
+        guard let navigation = navigationController ?? parent?.navigationController,
+              let gesture = navigation.interactivePopGestureRecognizer else { return false }
+        gesture.delegate = PopGate.shared
+        gesture.isEnabled = true
+        return true
+    }
 }
 
 extension View {

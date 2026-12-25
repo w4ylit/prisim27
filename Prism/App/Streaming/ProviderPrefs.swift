@@ -51,7 +51,7 @@ final class ProviderPrefs: ObservableObject {
         addonsOff = Set(defaults.stringArray(forKey: Keys.addonsOff) ?? [])
         dataSaverOn = defaults.object(forKey: Keys.dataSaver) as? Bool ?? false
         fasterLoadingOn = defaults.object(forKey: Keys.fasterLoading) as? Bool ?? false
-        autoUpgradeOn = defaults.object(forKey: Keys.autoUpgrade) as? Bool ?? true
+        autoUpgradeOn = defaults.object(forKey: Keys.autoUpgrade) as? Bool ?? false
     }
 
     func isAddonOn(_ base: String) -> Bool {

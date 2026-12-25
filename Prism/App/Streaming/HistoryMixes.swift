@@ -33,24 +33,45 @@ enum HistoryReader {
     /// Up to this many pages of history. Each page is a long list, so this covers years of listening.
     private static let pageLimit = 15
 
-    /// `progress` is told how far through the pages the read is, from 0 to 1. A cancelled read stops
-    /// between pages and throws.
+    /// `progress` is told how far through the pages the read is, from 0 to 1. A cancelled read throws.
+    ///
+    /// The first page must load, or there is nothing to show. A later page that fails ends the read and
+    /// keeps every page before it: one bad page used to throw the whole history away, so the listening
+    /// pages fell back to the phone's own small log.
     static func fetch(progress: (@Sendable (Double) -> Void)? = nil) async throws -> [HistorySection] {
         var sections: [HistorySection] = []
         var json = try await YouTubeAccount.browse(extra: ["browseId": YouTubeAccount.Page.history.browseID])
         var label = ""
+        var songs = 0
         for page in 0..<pageLimit {
-            try Task.checkCancellation()
+            try checkCancelled()
             progress?(Double(page) / Double(pageLimit))
-            for (title, tracks) in shelves(in: json) {
+            let found = shelves(in: json)
+            let pageSongs = found.reduce(0) { $0 + $1.1.count }
+            songs += pageSongs
+            for (title, tracks) in found {
                 if let title, !title.isEmpty { label = title }
                 if !tracks.isEmpty { sections.append(HistorySection(label: label, tracks: tracks)) }
             }
-            guard page < pageLimit - 1, let token = continuation(in: json) else { break }
-            json = try await YouTubeAccount.browse(extra: ["continuation": token])
+            let token = continuation(in: json)
+            Trace.mark("history: page \(page + 1), \(pageSongs) songs in \(found.count) shelves, next: \(token == nil ? "none" : "yes")")
+            guard page < pageLimit - 1, let token else { break }
+            do {
+                json = try await YouTubeAccount.browse(extra: ["continuation": token])
+            } catch {
+                try checkCancelled()
+                Trace.mark("history: page \(page + 2) failed, keeping \(songs) songs: \(error.localizedDescription.prefix(80))")
+                break
+            }
         }
-        Trace.mark("history: \(sections.count) sections, labels \(sections.map(\.label).prefix(8).joined(separator: " | "))")
+        Trace.mark("history: \(sections.count) sections, \(songs) songs, labels \(sections.map(\.label).prefix(8).joined(separator: " | "))")
         return sections
+    }
+
+    /// Throws when the read has been cancelled. A cancelled request reports as a network error, so this is
+    /// checked explicitly rather than trusting the error.
+    private static func checkCancelled() throws {
+        if Task.isCancelled { throw CancellationError() }
     }
 
     /// Each shelf with its title. Continuation pages carry no title, so the caller keeps the last one.
