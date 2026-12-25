@@ -33,11 +33,15 @@ enum HistoryReader {
     /// Up to this many pages of history. Each page is a long list, so this covers years of listening.
     private static let pageLimit = 15
 
-    static func fetch() async throws -> [HistorySection] {
+    /// `progress` is told how far through the pages the read is, from 0 to 1. A cancelled read stops
+    /// between pages and throws.
+    static func fetch(progress: (@Sendable (Double) -> Void)? = nil) async throws -> [HistorySection] {
         var sections: [HistorySection] = []
         var json = try await YouTubeAccount.browse(extra: ["browseId": YouTubeAccount.Page.history.browseID])
         var label = ""
         for page in 0..<pageLimit {
+            try Task.checkCancellation()
+            progress?(Double(page) / Double(pageLimit))
             for (title, tracks) in shelves(in: json) {
                 if let title, !title.isEmpty { label = title }
                 if !tracks.isEmpty { sections.append(HistorySection(label: label, tracks: tracks)) }

@@ -52,12 +52,14 @@ enum ListeningFacts {
 
     /// The card for a chip. Returns the held card while it is under a day old; otherwise draws a new
     /// one and holds that. nil when the log has nothing for the chip yet.
-    static func fact(for chip: ListeningChip, events: [PlayEvent], now: Date = Date()) async -> ListeningFact? {
+    /// `plays` is what the chip ranks; `dated` is the phone's own log, the only part that knows the days,
+    /// which the streak facts need.
+    static func fact(for chip: ListeningChip, plays: [ListeningPlay], dated: [ListeningPlay], now: Date = Date()) async -> ListeningFact? {
         guard chip != .recap else { return nil }
         if let held = held(chip), now.timeIntervalSince(held.madeAt) < lifetime {
             return held.fact
         }
-        guard let pick = candidates(for: chip, events: events).randomElement() else { return nil }
+        guard let pick = candidates(for: chip, plays: plays, dated: dated).randomElement() else { return nil }
 
         var fact = pick.fact
         // The artist's own photograph, when the page of the artist can be read. The cover is the fallback.
@@ -73,8 +75,8 @@ enum ListeningFacts {
     // MARK: - The top five
 
     /// The most played entries for a chip, most played first.
-    static func top(_ chip: ListeningChip, events: [PlayEvent], limit: Int = 5) -> [Entry] {
-        let groups = grouped(chip, events: events)
+    static func top(_ chip: ListeningChip, plays: [ListeningPlay], limit: Int = 5) -> [Entry] {
+        let groups = grouped(chip, plays: plays)
         return Array(groups.prefix(limit)).map { $0.entry }
     }
 
@@ -85,15 +87,16 @@ enum ListeningFacts {
         var artistID: String? = nil
     }
 
-    private static func candidates(for chip: ListeningChip, events: [PlayEvent]) -> [Candidate] {
-        let groups = grouped(chip, events: events)
+    private static func candidates(for chip: ListeningChip, plays: [ListeningPlay], dated: [ListeningPlay]) -> [Candidate] {
+        let groups = grouped(chip, plays: plays)
         guard let first = groups.first else { return [] }
         let calendar = Calendar.current
-        let total = max(events.count, 1)
+        let total = max(plays.count, 1)
         var result: [Candidate] = []
 
         // Streaks: the longest run of days in a row, for the artists, songs or albums that have one.
-        let streaks = groups
+        // Only the phone's own log has days, so only it can make these.
+        let streaks = grouped(chip, plays: dated)
             .map { (group: $0, run: longestRun($0.days, calendar: calendar)) }
             .filter { $0.run >= 2 }
             .sorted { $0.run != $1.run ? $0.run > $1.run : $0.group.entry.name < $1.group.entry.name }
@@ -122,7 +125,7 @@ enum ListeningFacts {
             fact: ListeningFact(
                 kicker: "YOUR NUMBER ONE",
                 headline: "\(first.entry.name) took \(share)% of your plays",
-                detail: "\(first.entry.plays) of \(total) plays since \(shortDate(first.firstPlay)).",
+                detail: "\(first.entry.plays) of \(total) plays\(sinceClause(first.firstPlay)).",
                 imageURL: first.entry.artwork
             ),
             artistID: chip == .artists ? first.entry.artistID : nil
@@ -134,7 +137,7 @@ enum ListeningFacts {
                 fact: ListeningFact(
                     kicker: "COMEBACK",
                     headline: "You came back to \(back.entry.name) on \(back.days.count) different days",
-                    detail: "\(Fmt.count(back.entry.plays, "play")) in all, since \(shortDate(back.firstPlay)).",
+                    detail: "\(Fmt.count(back.entry.plays, "play")) in all\(sinceClause(back.firstPlay)).",
                     imageURL: back.entry.artwork
                 ),
                 artistID: chip == .artists ? back.entry.artistID : nil
@@ -172,27 +175,28 @@ enum ListeningFacts {
     }
 
     /// Plays grouped for a chip, most played first, then by name.
-    private static func grouped(_ chip: ListeningChip, events: [PlayEvent]) -> [Group] {
+    private static func grouped(_ chip: ListeningChip, plays: [ListeningPlay]) -> [Group] {
         guard chip != .recap else { return [] }
         let calendar = Calendar.current
         var table: [String: Group] = [:]
-        // Oldest first, so the first play and the latest artwork are the ones a group keeps.
-        for event in events.sorted(by: { $0.at < $1.at }) {
-            let (key, name, subtitle) = label(for: event, chip: chip)
-            let day = calendar.startOfDay(for: event.at)
+        for play in plays {
+            let (key, name, subtitle) = label(for: play, chip: chip)
             var group = table[key] ?? Group(
                 entry: Entry(id: key, name: name, subtitle: subtitle, plays: 0, artwork: nil, artistID: nil),
-                firstPlay: event.at
+                firstPlay: play.day ?? .distantFuture
             )
             group.entry = Entry(
                 id: key,
                 name: name,
                 subtitle: subtitle,
                 plays: group.entry.plays + 1,
-                artwork: event.artwork ?? group.entry.artwork,
-                artistID: event.artistID ?? group.entry.artistID
+                artwork: play.artwork ?? group.entry.artwork,
+                artistID: play.artistID ?? group.entry.artistID
             )
-            group.days.insert(day)
+            if let day = play.day {
+                group.days.insert(calendar.startOfDay(for: day))
+                group.firstPlay = min(group.firstPlay, day)
+            }
             table[key] = group
         }
         return table.values.sorted {
@@ -202,14 +206,14 @@ enum ListeningFacts {
         }
     }
 
-    private static func label(for event: PlayEvent, chip: ListeningChip) -> (key: String, name: String, subtitle: String) {
+    private static func label(for play: ListeningPlay, chip: ListeningChip) -> (key: String, name: String, subtitle: String) {
         switch chip {
         case .albums:
-            return (event.album + "\u{1}" + event.artist, event.album, event.artist)
+            return (play.album + "\u{1}" + play.artist, play.album, play.artist)
         case .songs:
-            return (event.title + "\u{1}" + event.artist, event.title, event.artist)
+            return (play.title + "\u{1}" + play.artist, play.title, play.artist)
         default:
-            return (event.artist, event.artist, "")
+            return (play.artist, play.artist, "")
         }
     }
 
@@ -228,6 +232,11 @@ enum ListeningFacts {
             previous = day
         }
         return best
+    }
+
+    /// " since 3 March 2026", or nothing when the plays have no day (YouTube's history gives periods).
+    private static func sinceClause(_ date: Date) -> String {
+        date == .distantFuture ? "" : " since " + shortDate(date)
     }
 
     private static func shortDate(_ date: Date) -> String {

@@ -1,10 +1,32 @@
 import SwiftUI
 
-/// The Listening page, opened from Settings. Chips across the top: Recap is the whole picture; Songs,
-/// Albums and Artists each show one card of fun facts, then their top five with their covers.
+/// The Listening page, opened from Settings. Chips across the top: Recap is the whole picture, with a
+/// recap story made from any day you choose; Songs, Albums and Artists each show one card of fun facts,
+/// then their top five with their covers.
 struct ListeningScreen: View {
     @ObservedObject private var log = PlayLog.shared
+    @ObservedObject private var history = ListeningHistory.shared
     @State private var chip: ListeningChip = .recap
+    /// The history has been asked for at least once, so a page that waits on it can start.
+    @State private var attempted = false
+
+    @State private var pickerOpen = false
+    @State private var building = false
+    /// How far the build is, when the history is not what is being read.
+    @State private var buildFraction: Double = 0
+    @State private var buildTask: Task<Void, Never>?
+    @State private var story: Recap?
+    @State private var noRecap = false
+
+    /// The phone's own log, as plays. Only it knows the day of each play.
+    private var dated: [ListeningPlay] { log.events.map { ListeningPlay(event: $0) } }
+    /// What the chips rank: the YouTube Music history when it is there, else the phone's own log.
+    private var plays: [ListeningPlay] {
+        ListeningHistory.signedIn && !history.periods.isEmpty ? history.allPlays : dated
+    }
+    /// Signed out, the chips can start at once. Signed in, they wait for the history to be asked for.
+    private var ready: Bool { !ListeningHistory.signedIn || attempted }
+    private var earliest: Date? { history.earliest }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -13,9 +35,10 @@ struct ListeningScreen: View {
 
                 if chip == .recap {
                     StatsScreen(embedded: true)
+                    recapCard
                 } else {
                     // Keyed by the chip, so a card is drawn for each chip and not carried over.
-                    ChipPage(chip: chip, events: log.events)
+                    ChipPage(chip: chip, plays: plays, dated: dated, ready: ready)
                         .id(chip)
                 }
             }
@@ -26,6 +49,27 @@ struct ListeningScreen: View {
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Listening")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await history.refresh()
+            attempted = true
+        }
+        .overlay {
+            if building { loadingLayer }
+        }
+        .sheet(isPresented: $pickerOpen) {
+            RecapPicker(earliest: earliest ?? Date(), onMake: { start in
+                pickerOpen = false
+                makeRecap(from: start)
+            })
+        }
+        .fullScreenCover(item: $story) { recap in
+            RecapStory(recap: recap, onClose: { story = nil })
+        }
+        .alert("No recap", isPresented: $noRecap) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("There is nothing to recap from that day.")
+        }
     }
 
     private var chipBar: some View {
@@ -50,19 +94,199 @@ struct ListeningScreen: View {
             }
         }
     }
+
+    // MARK: - The recap
+
+    private var recapCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("MAKE A RECAP")
+                .font(Theme.micro(9))
+                .tracking(0.9)
+                .foregroundColor(Theme.textSecondary)
+            Text("Your story, from a day you choose")
+                .font(Theme.title(18))
+                .foregroundColor(Theme.textPrimary)
+            Text(recapNote)
+                .font(Theme.micro(10))
+                .foregroundColor(Theme.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: openPicker) {
+                Text(history.isReading ? "Reading your history…" : "Choose a start day")
+                    .font(Theme.detail(14))
+                    .foregroundColor(Theme.background)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
+                    .background(Capsule().fill(Theme.textPrimary))
+            }
+            .buttonStyle(.plain)
+            .disabled(earliest == nil || history.isReading || building)
+            .opacity(earliest == nil ? 0.5 : 1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.cardPadding)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.corner, style: .continuous).fill(Theme.panel)
+        )
+    }
+
+    private var recapNote: String {
+        if earliest == nil {
+            return "Play something first. The recap starts from your first listen."
+        }
+        if ListeningHistory.signedIn {
+            return "Built from your YouTube Music history. YouTube keeps older listening by month, so an earlier start day counts its whole month."
+        }
+        return "Built from the plays on this phone."
+    }
+
+    private func openPicker() {
+        Task {
+            await history.refresh()
+            pickerOpen = true
+        }
+    }
+
+    /// Reads the history, builds the recap from the chosen day to today, then shows it as a story. The
+    /// page dims while it works, and can be cancelled.
+    private func makeRecap(from start: Date) {
+        buildTask?.cancel()
+        buildFraction = 0.02
+        building = true
+        buildTask = Task {
+            await history.refresh()
+            if Task.isCancelled { return }
+            buildFraction = 0.95
+            let now = Date()
+            let (picked, wholeMonth) = history.plays(from: start, to: now)
+            let made = RecapBuilder.make(start: start, end: now, plays: picked, wholeMonth: wholeMonth)
+            buildFraction = 1
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if Task.isCancelled { return }
+            building = false
+            if let made {
+                story = made
+            } else {
+                noRecap = true
+            }
+        }
+    }
+
+    private func cancelBuild() {
+        buildTask?.cancel()
+        buildTask = nil
+        building = false
+    }
+
+    /// The dimmed page with the build's bar, a blinking title and percentage, and a cancel beneath.
+    /// Nothing blinks down to black: the lowest opacity is half.
+    private var loadingLayer: some View {
+        let shown = history.isReading ? 0.02 + history.progress * 0.9 : buildFraction
+        return ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: 22) {
+                TimelineView(.animation) { context in
+                    let pulse = (sin(context.date.timeIntervalSinceReferenceDate * 3.2) + 1) / 2
+                    VStack(spacing: 14) {
+                        Text("Building your recap")
+                            .font(Theme.title(20))
+                            .foregroundColor(.white.opacity(0.5 + 0.5 * pulse))
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color.white.opacity(0.16))
+                            Capsule()
+                                .fill(Theme.accent.opacity(0.55 + 0.45 * pulse))
+                                .frame(width: 260 * CGFloat(shown))
+                        }
+                        .frame(width: 260, height: 8)
+                        Text("\(Int(shown * 100))%")
+                            .font(Theme.mono(12))
+                            .foregroundColor(.white.opacity(0.6 + 0.4 * pulse))
+                    }
+                }
+                Button(action: cancelBuild) {
+                    Text("Cancel")
+                        .font(Theme.detail(14))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 9)
+                        .background(Capsule().fill(Theme.panelLift))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
 }
 
-/// One chip's page: its fact card, then the top five.
+/// The date the recap starts from: a day picker, limited to when the listening began and to today.
+struct RecapPicker: View {
+    let earliest: Date
+    let onMake: (Date) -> Void
+
+    @State private var day: Date
+
+    init(earliest: Date, onMake: @escaping (Date) -> Void) {
+        self.earliest = earliest
+        self.onMake = onMake
+        // A year back, or the first listen if that is later.
+        let year = Calendar.current.date(byAdding: .year, value: -1, to: Date()) ?? earliest
+        _day = State(initialValue: max(earliest, year))
+    }
+
+    var body: some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Start your recap on")
+                    .font(Theme.title(20))
+                    .foregroundColor(Theme.textPrimary)
+                Text("From that day to today. The first listen was \(RecapPicker.format(earliest)).")
+                    .font(Theme.micro(10))
+                    .foregroundColor(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                DatePicker("Start day", selection: $day, in: earliest...Date(), displayedComponents: .date)
+                    .datePickerStyle(.wheel)
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                Button {
+                    onMake(day)
+                } label: {
+                    Text("Make recap")
+                        .font(Theme.detail(15))
+                        .foregroundColor(Theme.background)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 13)
+                        .background(Capsule().fill(Theme.textPrimary))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(Theme.gutter)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Recap")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private static func format(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .long
+        formatter.timeStyle = .none
+        return formatter.string(from: date)
+    }
+}
+
+/// One chip's page: its fact card, then the top five. Waits until `ready`, so the card is made from
+/// the history and not from an empty list.
 private struct ChipPage: View {
     let chip: ListeningChip
-    let events: [PlayEvent]
+    let plays: [ListeningPlay]
+    let dated: [ListeningPlay]
+    let ready: Bool
 
     @State private var fact: ListeningFact?
     @State private var photo: UIImage?
     @State private var backdrop: UIImage?
     @State private var loaded = false
 
-    private var top: [ListeningFacts.Entry] { ListeningFacts.top(chip, events: events) }
+    private var top: [ListeningFacts.Entry] { ListeningFacts.top(chip, plays: plays) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -81,7 +305,10 @@ private struct ChipPage: View {
                 topList
             }
         }
-        .task { await load() }
+        .task(id: ready) {
+            guard ready else { return }
+            await load()
+        }
     }
 
     private var emptyCard: some View {
@@ -125,7 +352,7 @@ private struct ChipPage: View {
     /// The card for this chip, then its picture, blurred for the back. The card is drawn first, so a
     /// slow picture never holds the text back.
     private func load() async {
-        let made = await ListeningFacts.fact(for: chip, events: events)
+        let made = await ListeningFacts.fact(for: chip, plays: plays, dated: dated)
         fact = made
         loaded = true
         guard let made, let link = made.imageURL, let url = URL(string: link) else { return }
