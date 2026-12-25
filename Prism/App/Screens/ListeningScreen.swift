@@ -57,9 +57,9 @@ struct ListeningScreen: View {
             if building { loadingLayer }
         }
         .sheet(isPresented: $pickerOpen) {
-            RecapPicker(earliest: earliest ?? Date(), onMake: { start in
+            RecapPicker(earliest: earliest ?? Date(), onMake: { start, end in
                 pickerOpen = false
-                makeRecap(from: start)
+                makeRecap(from: start, through: end)
             })
         }
         .fullScreenCover(item: $story) { recap in
@@ -148,7 +148,8 @@ struct ListeningScreen: View {
 
     /// Reads the history, builds the recap from the chosen day to today, then shows it as a story. The
     /// page dims while it works, and can be cancelled.
-    private func makeRecap(from start: Date) {
+    /// `through` is the last day counted; nil counts until today.
+    private func makeRecap(from start: Date, through last: Date?) {
         buildTask?.cancel()
         buildFraction = 0.02
         building = true
@@ -156,9 +157,12 @@ struct ListeningScreen: View {
             await history.refresh()
             if Task.isCancelled { return }
             buildFraction = 0.95
+            let calendar = Calendar.current
             let now = Date()
-            let (picked, wholeMonth) = history.plays(from: start, to: now)
-            let made = RecapBuilder.make(start: start, end: now, plays: picked, wholeMonth: wholeMonth)
+            // The end is exclusive: the day after the last day picked, or now when counting until today.
+            let upper = last.flatMap { calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: $0)) } ?? now
+            let (picked, wholeMonth) = history.plays(from: start, to: upper)
+            let made = RecapBuilder.make(start: start, end: last ?? now, plays: picked, wholeMonth: wholeMonth)
             buildFraction = 1
             try? await Task.sleep(nanoseconds: 400_000_000)
             if Task.isCancelled { return }
@@ -216,48 +220,79 @@ struct ListeningScreen: View {
     }
 }
 
-/// The date the recap starts from: a day picker, limited to when the listening began and to today.
+/// The days the recap covers: a start day, limited to the first listen on the YouTube Music history, and
+/// an end day that is optional. Left off, the recap counts until today.
 struct RecapPicker: View {
     let earliest: Date
-    let onMake: (Date) -> Void
+    let onMake: (Date, Date?) -> Void
 
-    @State private var day: Date
+    @State private var start: Date
+    @State private var endsOn = false
+    @State private var end: Date
 
-    init(earliest: Date, onMake: @escaping (Date) -> Void) {
+    init(earliest: Date, onMake: @escaping (Date, Date?) -> Void) {
         self.earliest = earliest
         self.onMake = onMake
         // A year back, or the first listen if that is later.
         let year = Calendar.current.date(byAdding: .year, value: -1, to: Date()) ?? earliest
-        _day = State(initialValue: max(earliest, year))
+        let first = max(earliest, year)
+        _start = State(initialValue: first)
+        _end = State(initialValue: Date())
     }
 
     var body: some View {
         NavigationView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Start your recap on")
-                    .font(Theme.title(20))
-                    .foregroundColor(Theme.textPrimary)
-                Text("From that day to today. The first listen was \(RecapPicker.format(earliest)).")
-                    .font(Theme.micro(10))
-                    .foregroundColor(Theme.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                DatePicker("Start day", selection: $day, in: earliest...Date(), displayedComponents: .date)
-                    .datePickerStyle(.wheel)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-                Button {
-                    onMake(day)
-                } label: {
-                    Text("Make recap")
-                        .font(Theme.detail(15))
-                        .foregroundColor(Theme.background)
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("Your recap runs from")
+                        .font(Theme.title(20))
+                        .foregroundColor(Theme.textPrimary)
+                    Text("The first listen on your YouTube Music history was \(RecapPicker.format(earliest)). YouTube dates older listening by month, so the start counts from the first day of that period.")
+                        .font(Theme.micro(10))
+                        .foregroundColor(Theme.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    DatePicker("Start day", selection: $start, in: earliest...Date(), displayedComponents: .date)
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 13)
-                        .background(Capsule().fill(Theme.textPrimary))
+                        .onChange(of: start) { newStart in
+                            if end < newStart { end = newStart }
+                        }
+
+                    Toggle(isOn: $endsOn) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Pick an end day")
+                                .font(Theme.title(15))
+                                .foregroundColor(Theme.textPrimary)
+                            Text(endsOn ? "Counts up to \(RecapPicker.format(end))." : "Off: counts until today.")
+                                .font(Theme.micro(10))
+                                .foregroundColor(Theme.textTertiary)
+                        }
+                    }
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                    if endsOn {
+                        DatePicker("End day", selection: $end, in: start...Date(), displayedComponents: .date)
+                            .datePickerStyle(.wheel)
+                            .labelsHidden()
+                            .frame(maxWidth: .infinity)
+                    }
+
+                    Button {
+                        onMake(start, endsOn ? end : nil)
+                    } label: {
+                        Text("Make recap")
+                            .font(Theme.detail(15))
+                            .foregroundColor(Theme.background)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(Capsule().fill(Theme.textPrimary))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
+                .padding(Theme.gutter)
             }
-            .padding(Theme.gutter)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Recap")
             .navigationBarTitleDisplayMode(.inline)

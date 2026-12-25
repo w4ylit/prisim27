@@ -97,17 +97,18 @@ final class ListeningHistory: ObservableObject {
         periods.flatMap(\.plays)
     }
 
-    /// The first day the listening goes back to. The recap cannot start before it.
+    /// The first listen on the account's YouTube Music history. A recap cannot start before it.
+    ///
+    /// YouTube dates older listening only by month or year, so this is the first day of the oldest period
+    /// that has a date. Signed out, it is the first play in the phone's own log.
     var earliest: Date? {
-        let calendar = Calendar.current
-        var days = periods.filter(\.dated).map(\.start)
-        if let oldest = PlayLog.shared.events.last?.at {
-            days.append(calendar.startOfDay(for: oldest))
+        if Self.signedIn, !periods.isEmpty {
+            return periods.filter(\.dated).map(\.start).min()
         }
-        return days.min()
+        return PlayLog.shared.events.last.map { Calendar.current.startOfDay(for: $0.at) }
     }
 
-    /// The plays from `start` (its whole day) up to `end`.
+    /// The plays from `start` (its whole day) up to but not including `end`.
     ///
     /// Signed in, this is the history. A period that starts before `start` is cut at the day when the
     /// phone's own log reaches back that far; otherwise the whole period is counted, and `wholeMonth`
@@ -118,14 +119,14 @@ final class ListeningHistory: ObservableObject {
         let logged = PlayLog.shared.events
 
         guard Self.signedIn, !periods.isEmpty else {
-            let plays = logged.filter { $0.at >= from && $0.at <= end }.map { ListeningPlay(event: $0) }
+            let plays = logged.filter { $0.at >= from && $0.at < end }.map { ListeningPlay(event: $0) }
             return (plays, false)
         }
 
         let logCovers = (logged.last?.at ?? .distantFuture) <= from
         var plays: [ListeningPlay] = []
         var wholeMonth = false
-        for period in periods where period.dated && period.end > from && period.start <= end {
+        for period in periods where period.dated && period.end > from && period.start < end {
             if period.start < from {
                 if logCovers {
                     plays += logged
