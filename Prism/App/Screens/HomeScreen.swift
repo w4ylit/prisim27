@@ -539,15 +539,7 @@ struct HomeScreen: View {
         }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(mix.title)
-                        .font(Theme.title(22))
-                        .foregroundColor(Theme.textPrimary)
-                        .lineLimit(2)
-                    Text(mix.subtitle)
-                        .font(Theme.micro(10))
-                        .foregroundColor(Theme.textTertiary)
-                }
+                SectionLabel(text: mix.title)
                 Spacer(minLength: 8)
                 Button {
                     playMix(mix, from: 0)
@@ -565,18 +557,19 @@ struct HomeScreen: View {
             GeometryReader { geo in
                 SnapColumnRail(
                     width: geo.size.width,
-                    height: CGFloat(4 * 56 + 3 * 12),
+                    height: CGFloat(4 * 40 + 3 * 10),
                     columnCount: columns.count,
-                    peek: 28
+                    spacing: 14,
+                    peek: 20
                 ) { column in
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
                         ForEach(columns[column], id: \.self) { position in
                             historySongRow(mix, position)
                         }
                     }
                 }
             }
-            .frame(height: CGFloat(4 * 56 + 3 * 12))
+            .frame(height: CGFloat(4 * 40 + 3 * 10))
         }
     }
 
@@ -586,21 +579,20 @@ struct HomeScreen: View {
         return Button {
             playMix(mix, from: index)
         } label: {
-            HStack(spacing: 12) {
-                RemoteArtwork(url: item.artworkURL, size: 56, radius: 4)
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 10) {
+                RemoteArtwork(url: item.artworkURL, size: 40, radius: 6)
+                VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(Theme.body(13))
                         .foregroundColor(Theme.textPrimary)
                         .lineLimit(1)
                     Text(item.subtitle)
-                        .font(.system(size: 12, weight: .medium))
+                        .font(Theme.micro(10))
                         .foregroundColor(Theme.textTertiary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
-            .frame(height: 56)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
