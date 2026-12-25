@@ -20,6 +20,7 @@ struct SettingsScreen: View {
     @State private var logError: String?
     @ObservedObject private var dev = DevOptions.shared
     @ObservedObject private var session = YouTubeSession.shared
+    @ObservedObject private var providers = ProviderPrefs.shared
 
     var body: some View {
         NavigationView {
@@ -204,6 +205,12 @@ struct SettingsScreen: View {
         VStack(spacing: 0) {
             settingRow("Shuffle", "Play the songs in a random order.", value: player.shuffle ? "On" : "Off") {
                 Toggle("", isOn: Binding(get: { player.shuffle }, set: { player.shuffle = $0 }))
+                    .labelsHidden()
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            }
+            divider
+            settingRow("Faster loading", "Asks every source at once and plays the first one that answers. Uses more data while a song starts.", value: ProviderPrefs.shared.fasterLoadingOn ? "On" : "Off") {
+                Toggle("", isOn: $providers.fasterLoadingOn)
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }

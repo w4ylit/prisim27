@@ -189,6 +189,11 @@ final class StreamCache: ObservableObject {
     /// the order the download path uses: the add-ons, then JioSaavn, then YouTube Music. The first
     /// address that answers is used. nil when none does, and the caller downloads instead.
     func streamTrack(for remote: RemoteTrack) async -> Track? {
+        if ProviderPrefs.shared.fasterLoadingOn {
+            let raced = await firstStreamTrack(for: remote)
+            if let raced { streamedTracks[remote.id] = raced }
+            return raced
+        }
         let found: Track?
         var step = Date()
         func lap(_ name: String, _ hit: Bool) {
@@ -246,6 +251,18 @@ final class StreamCache: ObservableObject {
     }
 
     /// An add-on's address, for the streamed song. DASH is not played, as in the download path.
+    /// Asks the add-ons, JioSaavn and YouTube Music at once, and returns the first address that
+    /// answers. The sources that are switched off return nil without a request. The others finish
+    /// in the background and their answers are dropped.
+    private func firstStreamTrack(for remote: RemoteTrack) async -> Track? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Track?, Never>) in
+            let gate = FirstAnswer(continuation, sources: 3)
+            Task { gate.offer(await self.addonStreamTrack(for: remote)) }
+            Task { gate.offer(await self.saavnStreamTrack(for: remote)) }
+            Task { gate.offer(await self.youTubeStreamTrack(for: remote)) }
+        }
+    }
+
     private func addonStreamTrack(for remote: RemoteTrack) async -> Track? {
         let addons = await MainActor.run { AddonStore.shared.addons }
         for addon in addons {
@@ -696,5 +713,31 @@ final class StreamCache: ObservableObject {
         guard let url, let jpeg = await ArtworkSquare.fetch(url) else { return nil }
         artworkMemory[key] = jpeg
         return jpeg
+    }
+}
+
+/// Hands the first usable answer to a waiting caller, and nil once every source has said no.
+private final class FirstAnswer {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Track?, Never>?
+    private var pending: Int
+
+    init(_ continuation: CheckedContinuation<Track?, Never>, sources: Int) {
+        self.continuation = continuation
+        pending = sources
+    }
+
+    func offer(_ track: Track?) {
+        lock.lock()
+        defer { lock.unlock() }
+        pending -= 1
+        guard let waiting = continuation else { return }
+        if let track {
+            continuation = nil
+            waiting.resume(returning: track)
+        } else if pending == 0 {
+            continuation = nil
+            waiting.resume(returning: nil)
+        }
     }
 }

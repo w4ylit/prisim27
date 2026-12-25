@@ -19,6 +19,12 @@ final class ProviderPrefs: ObservableObject {
         didSet { defaults.set(dataSaverOn, forKey: Keys.dataSaver) }
     }
 
+    /// Faster loading: every source is asked at once and the first address that answers is played.
+    /// Off by default, so the order of the sources stays as it was. Only sources that are on are asked.
+    @Published var fasterLoadingOn: Bool {
+        didSet { defaults.set(fasterLoadingOn, forKey: Keys.fasterLoading) }
+    }
+
     /// Addon addresses that are switched off.
     @Published private(set) var addonsOff: Set<String> {
         didSet { defaults.set(Array(addonsOff), forKey: Keys.addonsOff) }
@@ -30,12 +36,14 @@ final class ProviderPrefs: ObservableObject {
         static let jioSaavn = "prism.providers.jiosaavn.v1"
         static let addonsOff = "prism.providers.addonsOff.v1"
         static let dataSaver = "prism.providers.dataSaver.v1"
+        static let fasterLoading = "prism.providers.fasterLoading.v1"
     }
 
     private init() {
         jioSaavnOn = defaults.object(forKey: Keys.jioSaavn) as? Bool ?? true
         addonsOff = Set(defaults.stringArray(forKey: Keys.addonsOff) ?? [])
         dataSaverOn = defaults.object(forKey: Keys.dataSaver) as? Bool ?? false
+        fasterLoadingOn = defaults.object(forKey: Keys.fasterLoading) as? Bool ?? false
     }
 
     func isAddonOn(_ base: String) -> Bool {
