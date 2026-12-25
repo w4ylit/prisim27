@@ -4,32 +4,11 @@ import SwiftUI
 /// Settings, the same way Providers is. The developer sliders are not here; they stay in the
 /// Workbench.
 struct LyricsScreen: View {
-    @Environment(\.presentationMode) private var presentation
     @ObservedObject private var prefs = LyricsPrefs.shared
     @EnvironmentObject private var player: LocalPlayer
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Button {
-                    presentation.wrappedValue.dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Theme.textPrimary)
-                        .frame(width: 34, height: 34)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressShrinkStyle())
-                .accessibilityLabel("Back")
-
-                Text("Lyrics")
-                    .font(Theme.display(28))
-                    .foregroundColor(Theme.textPrimary)
-                Spacer(minLength: 0)
-            }
-            .padding(.top, 4)
-
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: Theme.sectionGap) {
                     Text("Choose where lyrics come from, how they look, and how big they are. Changes show on the player straight away.")
@@ -106,10 +85,10 @@ struct LyricsScreen: View {
             .bottomContentInset()
         }
         .padding(.horizontal, Theme.gutter)
-        .padding(.top, 4)
+        .padding(.top, 12)
         .background(Theme.background.ignoresSafeArea())
-        .navigationBarHidden(true)
-        .keepsSwipeBack()
+        .navigationTitle("Lyrics")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     // MARK: - Pieces

@@ -26,11 +26,6 @@ struct SettingsScreen: View {
         NavigationView {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("Settings")
-                        .font(Theme.display(30))
-                        .foregroundColor(Theme.textPrimary)
-                        .padding(.top, 4)
-
                     // One row per page, most used first. Each opens its own page, the way
                     // BitChord's settings do, rather than one long list to scroll through.
                     VStack(spacing: 10) {
@@ -82,14 +77,12 @@ struct SettingsScreen: View {
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .background(StickyScrollTracker(space: "settings"))
             }
             .bottomContentInset()
             .background(PendingPageLink(tab: .settings))
             .background(Theme.background.ignoresSafeArea())
-            .prismStickyTabHeader(title: ShellTab.settings.title, space: "settings")
-            .navigationBarHidden(true)
-            .keepsSwipeBack()
+            .navigationTitle(ShellTab.settings.title)
+            .navigationBarTitleDisplayMode(.large)
         }
         .navigationViewStyle(.stack)
         .sheet(isPresented: $showTokenSignIn) {
@@ -574,35 +567,24 @@ struct SettingsScreen: View {
     }
 }
 
-/// One Settings page: a back chevron, its name, and the cards for that topic. Matches the
-/// Providers and Lyrics pages, so every page in Settings is laid out the same way.
+/// One Settings page. It is pushed from the Settings hub, so the system navigation bar gives it the
+/// back button, the swipe back, and an inline title, the same as every other pushed page in iOS.
 private struct SettingsSubpage<Content: View>: View {
     let title: String
     @ViewBuilder let content: () -> Content
 
-    /// The scroll space this page's sticky bar reads: one per page.
-    private var space: String { "settings.\(title)" }
-
     var body: some View {
-        // The same parts as an artist or album page: the detail bar with its own way back, a
-        // scroll tracker inside the content, and the name set large at the top of the page. The bar
-        // does not repeat the name while it is off (`StickyTitles`), so the name is not drawn twice.
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: Theme.sectionGap) {
-                Text(title)
-                    .font(Theme.display(30))
-                    .foregroundColor(Theme.textPrimary)
                 content()
             }
             .padding(.horizontal, Theme.gutter)
-            .padding(.top, 60)
+            .padding(.top, 12)
             .padding(.bottom, 8)
-            .background(StickyScrollTracker(space: space))
         }
         .bottomContentInset()
         .background(Theme.background.ignoresSafeArea())
-        .prismStickyHeader(title: title, space: space)
-        .navigationBarHidden(true)
-        .keepsSwipeBack()
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

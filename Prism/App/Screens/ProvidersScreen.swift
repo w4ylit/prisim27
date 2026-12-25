@@ -7,7 +7,6 @@ import SwiftUI
 /// on, because its versions of songs can differ. Add-ons are tried first, in the order shown, and
 /// the arrows change that order.
 struct ProvidersScreen: View {
-    @Environment(\.presentationMode) private var presentation
     @ObservedObject private var prefs = ProviderPrefs.shared
     @ObservedObject private var store = AddonStore.shared
     @State private var confirmingJioSaavn = false
@@ -16,26 +15,6 @@ struct ProvidersScreen: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Button {
-                    presentation.wrappedValue.dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Theme.textPrimary)
-                        .frame(width: 34, height: 34)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressShrinkStyle())
-                .accessibilityLabel("Back")
-
-                Text("Sources")
-                    .font(Theme.display(28))
-                    .foregroundColor(Theme.textPrimary)
-                Spacer(minLength: 0)
-            }
-            .padding(.top, 4)
-
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: Theme.sectionGap) {
                     Text("A song is looked for in this order, from top to bottom. A place that is off is skipped.")
@@ -105,10 +84,10 @@ struct ProvidersScreen: View {
             .bottomContentInset()
         }
         .padding(.horizontal, Theme.gutter)
-        .padding(.top, 4)
+        .padding(.top, 12)
         .background(Theme.background.ignoresSafeArea())
-        .navigationBarHidden(true)
-        .keepsSwipeBack()
+        .navigationTitle("Sources")
+        .navigationBarTitleDisplayMode(.inline)
         .alert(isPresented: $confirmingJioSaavn) {
             Alert(
                 title: Text("Turn on JioSaavn?"),
