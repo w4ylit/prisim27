@@ -1360,25 +1360,62 @@ private struct NowPlayingLyricLine: View {
             let end = lyrics.lines.indices.contains(index + 1) ? lyrics.lines[index + 1].time : player.duration
             let span = max(0.5, end - line.time)
             let fraction = min(1, max(0, (player.currentTime - line.time) / span))
-            ZStack(alignment: .leading) {
-                Text(line.text)
-                    .foregroundColor(Color.white.opacity(0.6))
-                Text(line.text)
-                    .foregroundColor(accent)
-                    .mask(
-                        GeometryReader { geo in
-                            HStack(spacing: 0) {
-                                Rectangle().frame(width: geo.size.width * fraction)
-                                Spacer(minLength: 0)
-                            }
-                        }
-                    )
-            }
-            .font(.system(size: 12, weight: .semibold))
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollingLyricText(text: line.text, fraction: fraction, accent: accent)
+                .id(index)
+                .transition(dev.showLineAnimation ? .opacity.combined(with: .move(edge: .bottom)) : .identity)
+                .animation(dev.showLineAnimation ? .easeOut(duration: 0.3) : nil, value: index)
+                // The line never leaves the pill: everything past its width is cut here.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
         } else {
             Color.clear
         }
     }
+}
+
+/// One lyric line, drawn in the accent up to the sung part and grey after it. A line wider than the
+/// pill scrolls sideways as the line is sung, so its end comes into view by the time it finishes.
+private struct ScrollingLyricText: View {
+    let text: String
+    let fraction: Double
+    let accent: Color
+
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+
+    var body: some View {
+        let overflow = max(0, textWidth - boxWidth)
+        ZStack(alignment: .leading) {
+            Text(text)
+                .foregroundColor(Color.white.opacity(0.6))
+            Text(text)
+                .foregroundColor(accent)
+                .mask(alignment: .leading) {
+                    Rectangle().frame(width: textWidth * CGFloat(fraction))
+                }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .lineLimit(1)
+        .fixedSize()
+        .background(GeometryReader { geo in
+            Color.clear.preference(key: LyricTextWidthKey.self, value: geo.size.width)
+        })
+        .onPreferenceChange(LyricTextWidthKey.self) { textWidth = $0 }
+        .offset(x: -overflow * CGFloat(fraction))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GeometryReader { geo in
+            Color.clear.preference(key: LyricBoxWidthKey.self, value: geo.size.width)
+        })
+        .onPreferenceChange(LyricBoxWidthKey.self) { boxWidth = $0 }
+    }
+}
+
+private struct LyricTextWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct LyricBoxWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
