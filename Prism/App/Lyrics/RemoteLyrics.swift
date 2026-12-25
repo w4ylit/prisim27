@@ -45,6 +45,10 @@ enum RemoteLyrics {
             return await TropSources.lrcRed(title: title, artist: artist, duration: duration)
         case .unison:
             return await TropSources.unison(title: title, artist: artist, album: album, duration: duration, videoID: videoID)
+        case .paxsenix:
+            return await TropPaxsenix.lyrics(title: title, artist: artist)
+        case .musixmatch:
+            return await TropMusixmatch.lyrics(title: title, artist: artist, album: album, duration: duration)
         case .auto:
             if let document = await BetterLyricsSource.fetch(title: title, artist: artist, album: album, duration: duration) {
                 return document

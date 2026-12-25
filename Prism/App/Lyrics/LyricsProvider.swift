@@ -13,6 +13,8 @@ struct LyricsDocument {
         case youTubeMusic = "YouTube Music"
         case lrcRed = "lrc.red"
         case unison = "Unison"
+        case paxsenix = "Paxsenix"
+        case musixmatch = "Musixmatch"
     }
 
     let lines: [LyricLine]

@@ -58,6 +58,8 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
     case youTubeMusic
     case lrcRed
     case unison
+    case paxsenix
+    case musixmatch
 
     var id: String { rawValue }
 
@@ -71,6 +73,8 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
         case .youTubeMusic: return "YouTube Music"
         case .lrcRed: return "lrc.red"
         case .unison: return "Unison"
+        case .paxsenix: return "Paxsenix"
+        case .musixmatch: return "Musixmatch"
         }
     }
 }
