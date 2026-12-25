@@ -1043,6 +1043,11 @@ final class LocalPlayer: ObservableObject {
         let delta = now - lastTick
         lastTick = now
 
+        // SponsorBlock: skips off-topic music segments of YouTube songs when the Playback setting is on.
+        SponsorBlockSkipper.shared.observe(videoID: current?.videoID, position: currentTime, isPlaying: isPlaying) { [weak self] time in
+            self?.seek(to: time)
+        }
+
         if isPlaying {
             let next: TimeInterval
             if fallback.isLoaded {

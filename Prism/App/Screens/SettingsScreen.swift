@@ -19,6 +19,7 @@ struct SettingsScreen: View {
     @State private var logFile: URL?
     @State private var logError: String?
     @ObservedObject private var dev = DevOptions.shared
+    @AppStorage(SponsorBlockSettings.key) private var sponsorBlockOn = false
     @ObservedObject private var session = YouTubeSession.shared
     @ObservedObject private var providers = ProviderPrefs.shared
 
@@ -211,6 +212,12 @@ struct SettingsScreen: View {
             divider
             settingRow("Upgrade quality automatically", "A few seconds into a streamed song, looks at every source and switches to a higher-quality one if there is one. Uses more data.", value: providers.autoUpgradeOn ? "On" : "Off") {
                 Toggle("", isOn: $providers.autoUpgradeOn)
+                    .labelsHidden()
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            }
+            divider
+            settingRow("Skip sponsored segments", "Skips the off-topic music parts of YouTube songs that SponsorBlock's community has marked. Uses the network for each song.", value: sponsorBlockOn ? "On" : "Off") {
+                Toggle("", isOn: $sponsorBlockOn)
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }
