@@ -633,39 +633,39 @@ struct HomeScreen: View {
         return GeometryReader { geo in
             SnapColumnRail(
                 width: geo.size.width,
-                height: CGFloat(4 * 40 + 3 * 10),
+                height: CGFloat(4 * 56 + 3 * 12),
                 columnCount: columns.count,
-                spacing: 14,
-                peek: 20
+                peek: 28
             ) { index in
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 12) {
                     ForEach(columns[index]) { item in
                         shelfSongRow(item)
                     }
                 }
             }
         }
-        .frame(height: CGFloat(4 * 40 + 3 * 10))
+        .frame(height: CGFloat(4 * 56 + 3 * 12))
     }
 
     private func shelfSongRow(_ item: HomeItem) -> some View {
         Button {
             play(item)
         } label: {
-            HStack(spacing: 10) {
-                RemoteArtwork(url: item.artworkURL, size: 40, radius: 6)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 12) {
+                RemoteArtwork(url: item.artworkURL, size: 56, radius: 4)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(item.title)
-                        .font(Theme.body(13))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Theme.textPrimary)
                         .lineLimit(1)
                     Text(item.subtitle)
-                        .font(Theme.micro(10))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundColor(Theme.textTertiary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
+            .frame(height: 56)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
