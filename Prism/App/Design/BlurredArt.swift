@@ -86,7 +86,7 @@ struct SlowDrift: ViewModifier {
             .animation(
                 active
                     ? .easeInOut(duration: 22).repeatForever(autoreverses: true)
-                    : .easeOut(duration: 0.4),
+                    : Motion.standard,
                 value: drift
             )
             .onAppear { drift = active }
