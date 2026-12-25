@@ -251,6 +251,16 @@ final class StreamCache: ObservableObject {
     }
 
     /// An add-on's address, for the streamed song. DASH is not played, as in the download path.
+    /// Asks every source for the song at once and returns the one with the highest bitrate. nil when
+    /// none answers. A source that is switched off is not asked.
+    func highestStreamTrack(for remote: RemoteTrack) async -> Track? {
+        async let addon = addonStreamTrack(for: remote)
+        async let saavn = saavnStreamTrack(for: remote)
+        async let youtube = youTubeStreamTrack(for: remote)
+        let answers = [await addon, await saavn, await youtube].compactMap { $0 }
+        return answers.max { $0.bitrateKbps < $1.bitrateKbps }
+    }
+
     /// Asks the add-ons, JioSaavn and YouTube Music at once, and returns the first address that
     /// answers. The sources that are switched off return nil without a request. The others finish
     /// in the background and their answers are dropped.

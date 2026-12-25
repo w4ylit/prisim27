@@ -254,6 +254,21 @@ final class LocalPlayer: ObservableObject {
         lastError = message
     }
 
+    /// Puts the same song from a better source in place of the one playing, and returns to the same
+    /// moment in it. The queue keeps its order and its position.
+    func upgradeCurrent(to track: Track) {
+        guard queue.indices.contains(queueIndex) else { return }
+        let resume = currentTime
+        let wasPlaying = isPlaying
+        var tracks = queue
+        tracks[queueIndex] = track
+        // Loading the new stream is what changes the sound; the seek then puts it back in place.
+        play(track, in: tracks)
+        seek(to: resume)
+        if !wasPlaying { pause() }
+        Trace.mark("quality: now playing \(track.bitrateKbps) kbps")
+    }
+
     func play(_ track: Track, in tracks: [Track]) {
         guard !tracks.isEmpty else { return }
         isPreparing = false

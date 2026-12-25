@@ -489,6 +489,30 @@ private struct PlayerBody: View {
     ///
     /// A collaboration is one string in the metadata — "A, B" — and it used to be one link, so
     /// pressing B opened A. Each name is its own button now, and each one asks for its own page.
+    /// Asks every source for this song at once and plays the highest-quality one, keeping the place
+    /// in the song. Nothing changes when no source has a better one.
+    private func upgradeQuality(_ track: Track) {
+        guard let remote = RemoteAutoplay.shared.remote(forTrack: track.id) else {
+            Trace.mark("quality: no source for \(track.title.prefix(18))")
+            return
+        }
+        Trace.mark("quality: asking all sources for \(track.title.prefix(18))")
+        Task {
+            guard let best = await StreamCache.shared.highestStreamTrack(for: remote) else {
+                Trace.mark("quality: no source answered for \(track.title.prefix(18))")
+                return
+            }
+            await MainActor.run {
+                guard best.bitrateKbps > track.bitrateKbps else {
+                    Trace.mark("quality: \(track.bitrateKbps) kbps is already the best")
+                    return
+                }
+                Trace.mark("quality: \(track.bitrateKbps) -> \(best.bitrateKbps) kbps")
+                player.upgradeCurrent(to: best)
+            }
+        }
+    }
+
     private func openArtist(named name: String, id: String? = nil) {
         // The channel the song's row links to, when it is the name that was pressed. Otherwise
         // the name is asked for, as before.
@@ -751,6 +775,11 @@ private struct PlayerBody: View {
                         showingInfo = true
                     } label: {
                         Label("Song info", systemImage: "info.circle")
+                    }
+                    Button {
+                        upgradeQuality(track)
+                    } label: {
+                        Label("Upgrade quality", systemImage: "arrow.up.circle")
                     }
                 }
                 Menu("Equalizer") {
