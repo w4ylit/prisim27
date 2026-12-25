@@ -67,6 +67,8 @@ struct ContinuousClock {
             Duration(nanoseconds: Int64(lhs.nanos) - Int64(rhs.nanos))
         }
 
+        func duration(to other: Instant) -> Duration { other - self }
+
         static func + (lhs: Instant, rhs: Duration) -> Instant {
             Instant(nanos: UInt64(max(0, Int64(lhs.nanos) + rhs.nanoseconds)))
         }
@@ -81,5 +83,21 @@ extension Task where Success == Never, Failure == Never {
     /// `Task.sleep(for:)` from iOS 16, on the nanosecond form iOS 15 has.
     static func sleep(for duration: Duration) async throws {
         try await Task<Never, Never>.sleep(nanoseconds: UInt64(max(0, duration.nanoseconds)))
+    }
+}
+
+/// `OSAllocatedUnfairLock` from iOS 16, on an `NSLock`, with the same `withLock` shape.
+final class OSAllocatedUnfairLock<State>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var state: State
+
+    init(initialState: State) {
+        state = initialState
+    }
+
+    func withLock<R>(_ body: (inout State) throws -> R) rethrows -> R {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body(&state)
     }
 }

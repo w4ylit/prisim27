@@ -36,13 +36,14 @@ public enum PlayerLandmarks {
             let start = utf8.index(utf8.startIndex, offsetBy: max(0, alr - 120))
             let end = utf8.index(utf8.startIndex, offsetBy: min(utf8.count, alr + 200))
             let window = String(source[start..<end])
-            guard let classMatch = window.firstMatch(
-                of: #/new\s+g\.([A-Za-z0-9$_]{1,12})\s*\([^,()]+,\s*!0\s*\)\s*;\s*[A-Za-z0-9$_]+\.set\("alr","yes"\)/#
+            guard let classMatch = TextPattern.firstMatch(
+                #"new\s+g\.([A-Za-z0-9$_]{1,12})\s*\([^,()]+,\s*!0\s*\)\s*;\s*[A-Za-z0-9$_]+\.set\("alr","yes"\)"#,
+                in: window
             ) else { continue }
             let tail = window[classMatch.range.upperBound...].prefix(160)
             let signature = signatureCall(in: tail)
             if derived.nClass == nil || signature != nil {
-                derived.nClass = String(classMatch.1)
+                derived.nClass = classMatch.groups[1]
                 derived.signatureExpression = signature
             }
             if signature != nil { break }
@@ -52,12 +53,14 @@ public enum PlayerLandmarks {
 
     /// `c&&(c=Ea(8,1544,Fa(1,7463,c)),...` or older `c&&(c=Xy(decodeURIComponent(c)),...`
     private static func signatureCall(in tail: Substring) -> String? {
-        let dispatcher = #/^;?\s*[A-Za-z0-9$_]+&&\([A-Za-z0-9$_]+=([A-Za-z0-9$_]{1,12})\((\d+),(\d+),\s*[A-Za-z0-9$_]{1,12}\(\d+,\d+,/#
-        if let match = tail.firstMatch(of: dispatcher) {
-            return "\(match.1)(\(match.2),\(match.3),INPUT)"
+        let text = String(tail)
+        let dispatcher = #"^;?\s*[A-Za-z0-9$_]+&&\([A-Za-z0-9$_]+=([A-Za-z0-9$_]{1,12})\((\d+),(\d+),\s*[A-Za-z0-9$_]{1,12}\(\d+,\d+,"#
+        if let match = TextPattern.firstMatch(dispatcher, in: text) {
+            return "\(match.groups[1])(\(match.groups[2]),\(match.groups[3]),INPUT)"
         }
-        if let match = tail.firstMatch(of: #/^;?\s*[A-Za-z0-9$_]+&&\([A-Za-z0-9$_]+=([A-Za-z0-9$_]{1,12})\(decodeURIComponent\(/#) {
-            return "\(match.1)(INPUT)"
+        let decode = #"^;?\s*[A-Za-z0-9$_]+&&\([A-Za-z0-9$_]+=([A-Za-z0-9$_]{1,12})\(decodeURIComponent\("#
+        if let match = TextPattern.firstMatch(decode, in: text) {
+            return "\(match.groups[1])(INPUT)"
         }
         return nil
     }
@@ -69,8 +72,8 @@ public enum PlayerLandmarks {
             let utf8 = source.utf8
             let from = utf8.index(utf8.startIndex, offsetBy: offset)
             let to = utf8.index(from, offsetBy: min(48, utf8.distance(from: from, to: utf8.endIndex)))
-            if let match = source[from..<to].firstMatch(of: #/signatureTimestamp["':\s]+(\d{4,6})/#) {
-                return Int(match.1)
+            if let match = TextPattern.firstMatch(#"signatureTimestamp["':\s]+(\d{4,6})"#, in: String(source[from..<to])) {
+                return Int(match.groups[1])
             }
         }
         return nil

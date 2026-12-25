@@ -48,10 +48,10 @@ public struct PlayerHints: Sendable, Hashable, Codable {
 
     /// Expressions and class names run as code, so only the shapes YouTube uses are allowed
     static func isSafeExpression(_ expression: String) -> Bool {
-        expression.wholeMatch(of: #/[A-Za-z0-9$_]{1,12}\((?:-?\d{1,6},){0,4}INPUT(?:,-?\d{1,6}){0,4}\)/#) != nil
+        TextPattern.isWhole(#"[A-Za-z0-9$_]{1,12}\((?:-?\d{1,6},){0,4}INPUT(?:,-?\d{1,6}){0,4}\)"#, in: expression)
     }
 
     static func isSafeIdentifier(_ name: String) -> Bool {
-        name.wholeMatch(of: #/[A-Za-z$_][A-Za-z0-9$_]{0,11}/#) != nil
+        TextPattern.isWhole(#"[A-Za-z$_][A-Za-z0-9$_]{0,11}"#, in: name)
     }
 }

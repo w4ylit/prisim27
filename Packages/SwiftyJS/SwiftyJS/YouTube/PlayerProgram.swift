@@ -388,7 +388,7 @@ public final class PlayerProgram: @unchecked Sendable {
 
     static func isValidN(_ output: String, input: String) -> Bool {
         output != input && !output.hasPrefix("enhanced_except")
-            && output.wholeMatch(of: #/[A-Za-z0-9_-]{5,}/#) != nil
+            && TextPattern.isWhole(#"[A-Za-z0-9_-]{5,}"#, in: output)
     }
 
     // MARK: - Transforms

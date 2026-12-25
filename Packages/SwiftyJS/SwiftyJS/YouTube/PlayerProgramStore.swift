@@ -321,7 +321,7 @@ public actor PlayerProgramStore {
     private func scheduleRetirement() {
         guard let retireAfter, retirement == nil,
               let oldest = order.dropLast().compactMap({ lastUsed[$0] }).min() else { return }
-        let wait = max(.zero, oldest + .seconds(retireAfter) - .now)
+        let wait = max(Duration.zero, oldest + Duration.seconds(retireAfter) - ContinuousClock.now)
         retirement = Task(priority: .utility) { [weak self] in
             do { try await Task.sleep(for: wait) } catch { return }
             await self?.retireIdle()
@@ -332,7 +332,7 @@ public actor PlayerProgramStore {
     private func retireIdle() {
         retirement = nil
         guard let retireAfter else { return }
-        let due = ContinuousClock.now - .seconds(retireAfter) + .milliseconds(5)
+        let due = ContinuousClock.now - Duration.seconds(retireAfter) + Duration.milliseconds(5)
         for hash in order.dropLast() where (lastUsed[hash] ?? due) <= due {
             SwiftyJS.log(.info, "player \(hash) retired after \(Int(retireAfter))s unused")
             drop(hash)
