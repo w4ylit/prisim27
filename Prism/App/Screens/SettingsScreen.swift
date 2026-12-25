@@ -215,6 +215,13 @@ struct SettingsScreen: View {
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }
             divider
+            divider
+            settingRow("Upgrade quality automatically", "A few seconds into a streamed song, looks at every source and switches to a higher-quality one if there is one. Uses more data.", value: providers.autoUpgradeOn ? "On" : "Off") {
+                Toggle("", isOn: $providers.autoUpgradeOn)
+                    .labelsHidden()
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            }
+            divider
             settingRow("Repeat", "Repeat the whole queue, one song, or not at all.", value: player.repeatMode.rawValue.capitalized) {
                 Menu {
                     ForEach(repeatModes, id: \.rawValue) { mode in

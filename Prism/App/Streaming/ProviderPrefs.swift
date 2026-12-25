@@ -25,6 +25,12 @@ final class ProviderPrefs: ObservableObject {
         didSet { defaults.set(fasterLoadingOn, forKey: Keys.fasterLoading) }
     }
 
+    /// Upgrade quality automatically: a few seconds after a streamed song starts, the other sources are
+    /// asked and the song is swapped for a higher-bitrate one. On by default.
+    @Published var autoUpgradeOn: Bool {
+        didSet { defaults.set(autoUpgradeOn, forKey: Keys.autoUpgrade) }
+    }
+
     /// Addon addresses that are switched off.
     @Published private(set) var addonsOff: Set<String> {
         didSet { defaults.set(Array(addonsOff), forKey: Keys.addonsOff) }
@@ -37,6 +43,7 @@ final class ProviderPrefs: ObservableObject {
         static let addonsOff = "prism.providers.addonsOff.v1"
         static let dataSaver = "prism.providers.dataSaver.v1"
         static let fasterLoading = "prism.providers.fasterLoading.v1"
+        static let autoUpgrade = "prism.providers.autoUpgrade.v1"
     }
 
     private init() {
@@ -44,6 +51,7 @@ final class ProviderPrefs: ObservableObject {
         addonsOff = Set(defaults.stringArray(forKey: Keys.addonsOff) ?? [])
         dataSaverOn = defaults.object(forKey: Keys.dataSaver) as? Bool ?? false
         fasterLoadingOn = defaults.object(forKey: Keys.fasterLoading) as? Bool ?? false
+        autoUpgradeOn = defaults.object(forKey: Keys.autoUpgrade) as? Bool ?? true
     }
 
     func isAddonOn(_ base: String) -> Bool {

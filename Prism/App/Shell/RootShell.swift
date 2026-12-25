@@ -93,6 +93,7 @@ struct RootShell: View {
         .onChange(of: player.current?.id) { _ in
             // A new track started: fold it into Home's numbers and history.
             if let track = player.current {
+                QualityUpgrade.trackStarted(track, player: player)
                 app.recordPlay(track)
                 // Signed in, the play goes to the account's YouTube Music history.
                 PlayHistory.shared.trackStarted(videoID: PlayHistory.videoID(for: track)) {
