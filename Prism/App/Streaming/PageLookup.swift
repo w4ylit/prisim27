@@ -25,7 +25,7 @@ enum PageLookup {
             id = browseID
         }
         if id == nil,
-           let items = try? await InnerTube.searchItems(trimmed, filter: InnerTube.artistFilter),
+           let items = try? await TubeBridge.rows(trimmed, kind: .artist, prismFilter: InnerTube.artistFilter),
            let first = items.first(where: { $0.kind == .artist })?.browseID {
             id = first
         }
@@ -53,7 +53,7 @@ enum PageLookup {
             id = browseID
         }
         if id == nil,
-           let items = try? await InnerTube.searchItems(query, filter: InnerTube.albumFilter),
+           let items = try? await TubeBridge.rows(query, kind: .album, prismFilter: InnerTube.albumFilter),
            let first = items.first(where: { $0.kind == .album && sameTitle($0.title, album) })?.browseID {
             id = first
         }

@@ -9,3 +9,4 @@ Changes made for Prism's iOS 15 floor (the upstream manifests say iOS 17):
 - `Shared/Client/InnerTubeClient+Notifications.swift`: `Data.firstRange(of:)` (iOS 16) changed to `Data.range(of:)`.
 
 Nothing else was edited. Upstream tests and project files were not vendored.
+- `Music/Client/PrismMusicSearch.swift` (added): `PrismMusicSearch.items(query:filter:)`, the one public search call Prism uses. It wraps the internal `musicSearchNode` and the shelf and item parsers.

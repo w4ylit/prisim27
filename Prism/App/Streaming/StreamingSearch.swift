@@ -66,7 +66,7 @@ final class StreamingSearch: ObservableObject {
             do {
                 // The catalogue is YouTube Music: that is what the owner wants
                 // to browse. Playback is a separate step — see SourceMatcher.
-                var items = try await InnerTube.searchItems(trimmed, filter: filter)
+                var items = try await TubeBridge.rows(trimmed, kind: kind, prismFilter: filter)
                 // The scope is enforced here as well as on the wire. A filter YouTube Music
                 // ignores still returns *something*, and in the Albums tab that something
                 // was a list of songs — which is exactly what "the tabs do not work" looked
@@ -76,8 +76,8 @@ final class StreamingSearch: ObservableObject {
                 }
                 // And if the filtered answer came back with nothing of the right kind, it is
                 // asked again without the filter and narrowed here.
-                if items.isEmpty, filter != nil {
-                    let unfiltered = try await InnerTube.searchItems(trimmed, filter: nil)
+                if items.isEmpty, filter != nil, !TubeBridge.isOn {
+                    let unfiltered = try await TubeBridge.rows(trimmed, kind: kind, prismFilter: nil)
                     items = kind.map { wanted in unfiltered.filter { $0.kind == wanted } } ?? unfiltered
                 }
                 let card = await cardTask?.value ?? nil
