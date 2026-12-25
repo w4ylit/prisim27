@@ -33,7 +33,27 @@ struct PlayEvent: Codable, Identifiable {
 final class PlayLog: ObservableObject {
     static let shared = PlayLog()
 
-    @Published private(set) var events: [PlayEvent] = []
+    @Published private(set) var events: [PlayEvent] = [] {
+        // A change to the log invalidates every sum made from it.
+        didSet { memo.removeAll() }
+    }
+
+    /// Sums made from the log, kept until the log changes or the day does. The stats pages read the same
+    /// sums several times a render, and each one walks the whole log.
+    private var memo: [String: Any] = [:]
+    private var memoDay: Date?
+
+    private func memoized<T>(_ key: String, _ make: () -> T) -> T {
+        let day = Calendar.current.startOfDay(for: Date())
+        if memoDay != day {
+            memo.removeAll()
+            memoDay = day
+        }
+        if let hit = memo[key] as? T { return hit }
+        let value = make()
+        memo[key] = value
+        return value
+    }
 
     private let limit = 2000
     private let folder: URL
@@ -117,6 +137,10 @@ final class PlayLog: ObservableObject {
 
     /// The whole log.
     func summary() -> Summary {
+        memoized("summary") { computeSummary() }
+    }
+
+    private func computeSummary() -> Summary {
         var result = Summary()
         result.totalSeconds = events.reduce(0) { $0 + $1.seconds }
         result.plays = events.count
@@ -131,6 +155,10 @@ final class PlayLog: ObservableObject {
 
     /// This calendar month, which is the unit a "rewind" is written in.
     func thisMonth(calendar: Calendar = .current) -> (events: [PlayEvent], summary: Summary) {
+        memoized("month") { computeThisMonth(calendar: calendar) }
+    }
+
+    private func computeThisMonth(calendar: Calendar) -> (events: [PlayEvent], summary: Summary) {
         let now = Date()
         let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         let month = events.filter { $0.at >= start }
@@ -147,6 +175,10 @@ final class PlayLog: ObservableObject {
 
     /// A named quarter — "this season", for the rewind the owner wants after the monthly one.
     func thisQuarter(calendar: Calendar = .current) -> (title: String, summary: Summary) {
+        memoized("quarter") { computeThisQuarter(calendar: calendar) }
+    }
+
+    private func computeThisQuarter(calendar: Calendar) -> (title: String, summary: Summary) {
         let now = Date()
         let month = calendar.component(.month, from: now)
         let quarter = (month - 1) / 3

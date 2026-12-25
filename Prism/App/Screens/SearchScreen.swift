@@ -97,7 +97,7 @@ struct SearchScreen: View {
                 }
 
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 14) {
+                    ListStack(alignment: .leading, spacing: 14) {
                         if trimmed.isEmpty {
                             EmptyNote(
                                 icon: "magnifyingglass",
@@ -153,7 +153,7 @@ struct SearchScreen: View {
                         }
                     }
                     .reportsScrollDepth(.search)
-                    .animation(.easeOut(duration: 0.22), value: streaming.results.count)
+                    .animation(Motion.standard, value: streaming.results.count)
                 }
                 .bottomContentInset()
             }

@@ -114,7 +114,7 @@ struct StickyTabBar: View {
                 .opacity(shown)
         }
         .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.18), value: shown)
+        .animation(Motion.quick, value: shown)
     }
 }
 

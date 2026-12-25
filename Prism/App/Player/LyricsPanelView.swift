@@ -19,7 +19,7 @@ struct LyricsPenButton: View {
 
     var body: some View {
         Button {
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(Motion.quick) {
                 open.toggle()
             }
         } label: {
@@ -114,7 +114,7 @@ struct LyricsPanelView: View {
                 // Plain: one curve for the whole column. Apple: each line has its own delayed
                 // spring (see `appleRow`), so the column itself does not animate.
                 .animation(
-                    prefs.style == .apple ? nil : .easeOut(duration: 0.3),
+                    prefs.style == .apple ? nil : Motion.standard,
                     value: liveFocus
                 )
             }

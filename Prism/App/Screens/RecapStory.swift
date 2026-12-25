@@ -41,7 +41,7 @@ struct RecapStory: View {
             .padding(.top, 12)
         }
         .background(Color.black.ignoresSafeArea())
-        .animation(.easeInOut(duration: 0.35), value: index)
+        .animation(Motion.gentle, value: index)
         .task(id: index) { await run() }
         .task {
             if let link = recap.artists.first?.artwork, let url = URL(string: link),
@@ -461,7 +461,7 @@ private struct RankGrowRow: View {
             }
         }
         .onAppear {
-            withAnimation(.easeOut(duration: 0.8).delay(growDelay)) { grown = true }
+            withAnimation(Motion.gentle.delay(growDelay)) { grown = true }
         }
         .task {
             guard let link = entry.artwork, let url = URL(string: link),

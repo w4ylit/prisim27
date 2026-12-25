@@ -94,7 +94,7 @@ struct CollectionScreen: View {
                         .blur(radius: creditsOpen ? 8 : 0)
                         .opacity(creditsOpen ? 0.45 : 1)
                         .allowsHitTesting(!creditsOpen)
-                        .animation(.easeOut(duration: 0.2), value: creditsOpen)
+                        .animation(Motion.quick, value: creditsOpen)
                 }
 
                 rows
@@ -227,7 +227,7 @@ struct CollectionScreen: View {
     private func creditsPill(_ artists: [String]) -> some View {
         VStack(spacing: 12) {
             Button {
-                withAnimation(.easeOut(duration: 0.2)) { creditsOpen.toggle() }
+                withAnimation(Motion.quick) { creditsOpen.toggle() }
             } label: {
                 HStack(spacing: 8) {
                     Text("Multiple artists")
@@ -346,7 +346,7 @@ struct CollectionScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 8)
         } else {
-            VStack(spacing: 0) {
+            ListStack(spacing: 0) {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                     Button {
                         play(from: index)
@@ -521,8 +521,8 @@ struct CollectionDownloadKey: View {
             .contentShape(Circle())
         }
         .buttonStyle(PressShrinkStyle())
-        .animation(.easeInOut(duration: 0.22), value: saved)
-        .animation(.easeInOut(duration: 0.18), value: saving)
+        .animation(Motion.quick, value: saved)
+        .animation(Motion.quick, value: saving)
         .accessibilityLabel(saved ? "Downloaded" : "Download album")
         .disabled(saving || saved)
     }

@@ -35,6 +35,25 @@ enum SongSource: String, CaseIterable, Identifiable {
     }
 }
 
+/// Whether long lists lay out their rows lazily. Its own object, because `DevOptions` publishes on every
+/// layout measurement and the rows observing it should not hear about those.
+final class ListLayout: ObservableObject {
+    static let shared = ListLayout()
+
+    /// Off: every row is laid out up front, as before. On: only the rows on screen are laid out.
+    @Published var virtualized: Bool {
+        didSet { UserDefaults.standard.set(virtualized, forKey: Keys.virtualized) }
+    }
+
+    private enum Keys {
+        static let virtualized = "prism.dev.lazyLists.v1"
+    }
+
+    private init() {
+        virtualized = UserDefaults.standard.object(forKey: Keys.virtualized) as? Bool ?? false
+    }
+}
+
 final class DevOptions: ObservableObject {
     static let shared = DevOptions()
 
@@ -248,6 +267,7 @@ final class DevOptions: ObservableObject {
 /// The workbench itself.
 struct DevSection: View {
     @ObservedObject private var dev = DevOptions.shared
+    @ObservedObject private var layout = ListLayout.shared
     /// The backdrop's blur is a switch in Settings, and off it draws nothing — which made
     /// the radius row here look broken. Both belong in the same place.
     @EnvironmentObject private var app: AppState
@@ -360,6 +380,11 @@ struct DevSection: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Toggle("Volume pill", isOn: $dev.volumePill)
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textPrimary)
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+            Toggle("Lazy lists", isOn: $layout.virtualized)
                 .font(Theme.body(13))
                 .foregroundColor(Theme.textPrimary)
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))

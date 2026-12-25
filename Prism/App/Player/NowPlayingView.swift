@@ -106,7 +106,7 @@ private struct PlayerBody: View {
                             .zIndex(2)
                     }
                 }
-                .animation(.easeOut(duration: 0.16), value: chooser.question?.id)
+                .animation(Motion.quick, value: chooser.question?.id)
         } else {
             Color.clear
         }
@@ -142,7 +142,7 @@ private struct PlayerBody: View {
                     // Blurring fades the edges of the layer to transparent, and the page underneath
                     // showed through the top and bottom. An opaque floor under it keeps the player whole.
                     .background(Theme.background)
-                    .animation(.easeInOut(duration: 0.35), value: route == .lyrics)
+                    .animation(Motion.gentle, value: route == .lyrics)
                 if let track = player.current {
                     // Nothing here is given a fixed height except the grab band,
                     // and the cover is an aspect-ratio image inside a maximum.
@@ -1195,7 +1195,7 @@ private struct PlayerBody: View {
                 let last = player.queue.count - 1
                 let steps = Int((drag.translation.height / queueRowHeight).rounded())
                 let target = min(max(index + steps, first), last)
-                withAnimation(.easeOut(duration: 0.18)) {
+                withAnimation(Motion.quick) {
                     queueDrag = nil
                 }
                 if target != index {
@@ -1392,7 +1392,7 @@ private struct NowPlayingLyricLine: View {
             ScrollingLyricText(text: line.text, fraction: fraction, accent: accent)
                 .id(index)
                 .transition(dev.showLineAnimation ? .opacity.combined(with: .move(edge: .bottom)) : .identity)
-                .animation(dev.showLineAnimation ? .easeOut(duration: 0.3) : nil, value: index)
+                .animation(dev.showLineAnimation ? Motion.standard : nil, value: index)
                 // The line never leaves the pill: everything past its width is cut here.
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .clipped()

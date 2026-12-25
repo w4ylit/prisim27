@@ -128,7 +128,7 @@ struct ArtistScreen: View {
         .sheet(isPresented: $showingLibrary) {
             NavigationView {
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
+                    ListStack(alignment: .leading, spacing: 0) {
                         ForEach(libraryTracks) { track in
                             Button {
                                 player.play(track, in: libraryTracks)
@@ -626,7 +626,7 @@ struct BigPlayKey: View {
                 .foregroundColor(Theme.background)
                 .frame(width: 50, height: 50)
                 .background(Circle().fill(isPlaying ? tint : Color.white))
-                .animation(.easeInOut(duration: 0.25), value: isPlaying)
+                .animation(Motion.standard, value: isPlaying)
         }
         .buttonStyle(PressShrinkStyle())
         .accessibilityLabel("Play")

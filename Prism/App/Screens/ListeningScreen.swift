@@ -18,12 +18,11 @@ struct ListeningScreen: View {
     @State private var story: Recap?
     @State private var noRecap = false
 
-    /// The phone's own log, as plays. Only it knows the day of each play.
-    private var dated: [ListeningPlay] { log.events.map { ListeningPlay(event: $0) } }
+    /// The phone's own log, as plays. Only it knows the day of each play. Derived when the log changes,
+    /// not on every render.
+    @State private var dated: [ListeningPlay] = []
     /// What the chips rank: the YouTube Music history when it is there, else the phone's own log.
-    private var plays: [ListeningPlay] {
-        ListeningHistory.signedIn && !history.periods.isEmpty ? history.allPlays : dated
-    }
+    @State private var plays: [ListeningPlay] = []
     /// Signed out, the chips can start at once. Signed in, they wait for the history to be asked for.
     private var ready: Bool { !ListeningHistory.signedIn || attempted }
     private var earliest: Date? { history.earliest }
@@ -50,9 +49,13 @@ struct ListeningScreen: View {
         .navigationTitle("Listening")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            derivePlays(from: log.events)
             await history.refresh()
             attempted = true
+            derivePlays(from: log.events)
         }
+        .onReceive(log.$events) { events in derivePlays(from: events) }
+        .onChange(of: history.periods.count) { _ in derivePlays(from: log.events) }
         .overlay {
             if building { loadingLayer }
         }
@@ -77,7 +80,7 @@ struct ListeningScreen: View {
             HStack(spacing: 8) {
                 ForEach(ListeningChip.allCases) { option in
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { chip = option }
+                        withAnimation(Motion.quick) { chip = option }
                     } label: {
                         Text(option.title)
                             .font(Theme.detail(13))
@@ -137,6 +140,11 @@ struct ListeningScreen: View {
             return "Built from your YouTube Music history. YouTube keeps older listening by month, so an earlier start day counts its whole month."
         }
         return "Built from the plays on this phone."
+    }
+
+    private func derivePlays(from events: [PlayEvent]) {
+        dated = events.map { ListeningPlay(event: $0) }
+        plays = ListeningHistory.signedIn && !history.periods.isEmpty ? history.allPlays : dated
     }
 
     private func openPicker() {
@@ -321,7 +329,8 @@ private struct ChipPage: View {
     @State private var backdrop: UIImage?
     @State private var loaded = false
 
-    private var top: [ListeningFacts.Entry] { ListeningFacts.top(chip, plays: plays) }
+    /// The ranking, made when the page loads and when the plays change.
+    @State private var top: [ListeningFacts.Entry] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -341,9 +350,11 @@ private struct ChipPage: View {
             }
         }
         .task(id: ready) {
+            top = ListeningFacts.top(chip, plays: plays)
             guard ready else { return }
             await load()
         }
+        .onChange(of: plays.count) { _ in top = ListeningFacts.top(chip, plays: plays) }
     }
 
     private var emptyCard: some View {
