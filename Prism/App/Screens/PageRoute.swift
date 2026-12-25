@@ -187,6 +187,8 @@ struct PageDestination: View {
     let request: PageRequest
 
     var body: some View {
+        // Every page a link opens gets the swipe back, whatever screen it is.
+        Group {
         if let browseID = request.browseID {
             RemoteDestination(title: request.title, browseID: browseID, artworkData: request.artworkData)
         } else if request.lookup != nil {
@@ -198,5 +200,7 @@ struct PageDestination: View {
                 .font(Theme.body(13))
                 .foregroundColor(Theme.textTertiary)
         }
+        }
+        .keepsSwipeBack()
     }
 }

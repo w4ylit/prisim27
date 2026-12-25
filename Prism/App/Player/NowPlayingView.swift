@@ -604,8 +604,9 @@ private struct PlayerBody: View {
                                     .foregroundColor(ink.tertiary)
                             }
                             pageLink(name, size: creditSize, tone: ink.secondary) {
-                                let primary = name == ArtistCredits.primary(in: track.artistKey)
-                                openArtist(named: name, id: primary ? track.artistID : nil)
+                                // Each artist on the song opens its own channel, the main one and the featured ones.
+                                let linked = track.artistLinks[name] ?? (name == ArtistCredits.primary(in: track.artistKey) ? track.artistID : nil)
+                                openArtist(named: name, id: linked)
                             }
                         }
                         if !track.album.isEmpty {

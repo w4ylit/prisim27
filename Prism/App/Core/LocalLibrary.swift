@@ -28,6 +28,8 @@ struct Track: Identifiable, Hashable, Codable {
     var albumID: String? = nil
     /// The first artist's channel page, for a streamed song. The player opens the artist from it.
     var artistID: String? = nil
+    /// The channel of each artist on the song, by name, for the main and the featured artists.
+    var artistLinks: [String: String] = [:]
     /// The YouTube video id of a streamed song. Online lyrics that are keyed by video read it.
     var videoID: String? = nil
     /// The covers a streamed song can show, one per source. The player reads the one the

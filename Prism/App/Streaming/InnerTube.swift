@@ -15,6 +15,8 @@ struct RemoteTrack: Identifiable, Hashable {
     /// The artist's channel page (`UC…`) for the first artist on the row. Opening an artist from the
     /// player goes straight to this page, as Metrolist does, instead of searching for the name.
     var artistID: String? = nil
+    /// Every artist link on the row, by name: the main artist and the featured ones, each to its channel.
+    var artistLinks: [String: String] = [:]
     /// YouTube Music marks explicit songs with a badge on the row. The listener sees it; the
     /// matcher never reads it.
     var isExplicit: Bool = false
@@ -428,6 +430,7 @@ enum InnerTube {
             artworkURL: largestThumbnail(in: render),
             albumID: albumBrowseID(in: render),
             artistID: artistBrowseID(in: render),
+            artistLinks: artistLinks(in: render),
             isExplicit: hasExplicitBadge(render)
         )
     }
@@ -448,6 +451,27 @@ enum InnerTube {
 
     /// The album a song row links to: the browse ID on the link in its details line. Only a
     /// release's own page (`MPRE…`) counts, so an artist or a playlist link is never taken for one.
+    /// Every channel link on the row's details line, by the name the link shows.
+    private static func artistLinks(in render: [String: Any]) -> [String: String] {
+        guard let raw = render["flexColumns"] as? [Any], raw.count > 1,
+              let column = raw[1] as? [String: Any],
+              let flex = column["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any],
+              let text = flex["text"] as? [String: Any],
+              let runs = text["runs"] as? [[String: Any]]
+        else { return [:] }
+        var links: [String: String] = [:]
+        for run in runs {
+            guard let endpoint = run["navigationEndpoint"] as? [String: Any],
+                  let browse = endpoint["browseEndpoint"] as? [String: Any],
+                  let id = browse["browseId"] as? String,
+                  id.hasPrefix("UC"),
+                  let name = run["text"] as? String, !name.isEmpty
+            else { continue }
+            links[name] = links[name] ?? id
+        }
+        return links
+    }
+
     /// The first artist link on the row's details line: the channel id of the first artist.
     private static func artistBrowseID(in render: [String: Any]) -> String? {
         guard let raw = render["flexColumns"] as? [Any], raw.count > 1,
