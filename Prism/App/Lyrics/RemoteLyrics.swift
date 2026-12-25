@@ -38,6 +38,13 @@ enum RemoteLyrics {
         case .limusic:
             guard let videoID else { return nil }
             return await LimusicLyrics.fetch(videoID: videoID)
+        case .youTubeMusic:
+            guard let videoID else { return nil }
+            return await TropSources.youTubeMusic(videoID: videoID)
+        case .lrcRed:
+            return await TropSources.lrcRed(title: title, artist: artist, duration: duration)
+        case .unison:
+            return await TropSources.unison(title: title, artist: artist, album: album, duration: duration, videoID: videoID)
         case .auto:
             if let document = await BetterLyricsSource.fetch(title: title, artist: artist, album: album, duration: duration) {
                 return document

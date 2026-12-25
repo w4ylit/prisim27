@@ -54,6 +54,10 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
     case lrclib
     case simpMusic
     case limusic
+    /// Ported from Trop; needs the SwiftyTube switch in Dev settings.
+    case youTubeMusic
+    case lrcRed
+    case unison
 
     var id: String { rawValue }
 
@@ -64,6 +68,9 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
         case .lrclib: return "LRCLIB"
         case .simpMusic: return "SimpMusic"
         case .limusic: return "Limusic"
+        case .youTubeMusic: return "YouTube Music"
+        case .lrcRed: return "lrc.red"
+        case .unison: return "Unison"
         }
     }
 }
