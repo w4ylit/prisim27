@@ -278,9 +278,9 @@ struct SettingsGear: View {
 
     var body: some View {
         Button {
-            app.showAnalytics = true
+            app.showSettings = true
         } label: {
-            Image(systemName: "chart.bar.xaxis")
+            Image(systemName: "gearshape")
                 .font(.system(size: size * 0.44, weight: .semibold))
                 .foregroundColor(Theme.textSecondary)
                 .frame(width: size, height: size)
@@ -288,7 +288,7 @@ struct SettingsGear: View {
                 .overlay(Circle().strokeBorder(Theme.edge, lineWidth: 1))
         }
         .buttonStyle(PressShrinkStyle())
-        .accessibilityLabel("Listening")
+        .accessibilityLabel("Settings")
     }
 }
 

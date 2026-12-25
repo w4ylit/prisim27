@@ -130,7 +130,14 @@ struct RootShell: View {
         .sheet(isPresented: $app.showAnalytics) {
             AnalyticsSheet()
         }
-        .onAppear { chrome.focus(app.selectedTab) }
+        .sheet(isPresented: $app.showSettings) {
+            SettingsSheet()
+        }
+        .onAppear {
+            // The Settings tab is gone; a start on it lands on Home instead.
+            if app.selectedTab == .settings { app.selectedTab = .home }
+            chrome.focus(app.selectedTab)
+        }
         .onChange(of: app.selectedTab) { tab in
             chrome.focus(tab)
         }
@@ -190,7 +197,6 @@ struct RootShell: View {
             tab(HomeScreen(), .home)
             tab(LibraryScreen(), .library)
             tab(SearchScreen(), .search)
-            tab(SettingsScreen(), .settings)
         }
     }
 
@@ -242,7 +248,8 @@ struct TabBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ForEach(ShellTab.allCases.filter { $0 != .home || network.isOnline }) { tab in
+            // Settings is not a tab any more: it opens from the key at the top of each screen.
+            ForEach(ShellTab.allCases.filter { $0 != .settings && ($0 != .home || network.isOnline) }) { tab in
                 let selected = app.selectedTab == tab
                 Button(action: {
                     if selected { return }

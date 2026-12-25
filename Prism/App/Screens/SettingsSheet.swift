@@ -1,24 +1,24 @@
 import SwiftUI
 
-/// The circle at the top of every screen.
-///
-/// The owner's note: the reference app puts a small settings key on the top of the home screen,
-/// and that is where a stats page belongs. This is that key's sheet — the few looks people
-/// actually change while listening, the way into the numbers, and a door to the full Settings
-/// tab for everything else.
+/// The settings key at the top of every screen. The quick sheet: the account, the few things people
+/// change while listening, the listening numbers, and the full Settings page below them.
 struct SettingsSheet: View {
-    @EnvironmentObject private var app: AppState
     @Environment(\.presentationMode) private var presentation
+    @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var session = YouTubeSession.shared
+    @ObservedObject private var providers = ProviderPrefs.shared
     @ObservedObject private var log = PlayLog.shared
+    @State private var showSignIn = false
+    @State private var showFullSettings = false
 
     var body: some View {
         NavigationView {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    listeningCard
-                    accentCard
-                    looksCard
-                    allSettings
+                    accountCard
+                    quickCard
+                    listeningLink
+                    fullSettingsButton
                 }
                 .padding(.horizontal, Theme.gutter)
                 .padding(.top, 8)
@@ -34,158 +34,152 @@ struct SettingsSheet: View {
                         .foregroundColor(Theme.accent)
                 }
             }
+            .sheet(isPresented: $showSignIn) {
+                SignInView()
+            }
+            .sheet(isPresented: $showFullSettings) {
+                SettingsScreen()
+            }
         }
         .navigationViewStyle(.stack)
     }
 
-    // MARK: - The numbers
+    // MARK: - Account
 
-    private var listeningCard: some View {
-        NavigationLink(destination: StatsScreen()) {
+    private var accountCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
+                Circle()
+                    .fill(Theme.panel)
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        Text(initial)
+                            .font(Theme.title(17))
+                            .foregroundColor(Theme.textPrimary)
+                    )
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Your listening")
+                    Text(session.isSignedIn ? (session.accountLabel ?? "YouTube Music") : "Not signed in")
                         .font(Theme.title(15))
                         .foregroundColor(Theme.textPrimary)
-                    Text(log.events.isEmpty
-                         ? "The month's rewind, once something has played"
-                         : Fmt.listening(log.summary().totalSeconds) + " · " + Fmt.count(log.events.count, "play"))
+                        .lineLimit(1)
+                    Text(session.isSignedIn
+                         ? "Your playlists, library and history come from this account."
+                         : "Sign in to add your playlists, library and history.")
                         .font(Theme.micro(10))
                         .foregroundColor(Theme.textTertiary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chart.bar.xaxis")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(Theme.accent)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Theme.textTertiary)
             }
-            .padding(13)
-            .panel(radius: Theme.corner)
-        }
-        .buttonStyle(.plain)
-    }
-
-    // MARK: - The accent
-
-    /// Lily's "make it yours", reduced to the part that changes the whole app at a glance:
-    /// one colour, picked from nine, and everything that was the app's red follows it.
-    private var accentCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Accent")
-                .font(Theme.micro(9))
-                .tracking(0.9)
-                .foregroundColor(Theme.textTertiary)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(Theme.accentChoices, id: \.name) { choice in
-                        let selected = app.accentName == choice.name
-                        Button {
-                            app.accentName = choice.name
-                        } label: {
-                            Circle()
-                                .fill(Color(themeHex: choice.hex))
-                                .frame(width: 30, height: 30)
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            selected ? Theme.textPrimary : Color.clear,
-                                            lineWidth: 2
-                                        )
-                                )
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-                                )
-                                .accessibilityLabel(choice.name)
-                        }
-                        .buttonStyle(PressShrinkStyle())
-                    }
+            if session.isSignedIn {
+                Button("Sign out") {
+                    Task { await YouTubeAuth.signOut() }
                 }
-                .padding(.vertical, 2)
+                .font(Theme.detail(13))
+                .foregroundColor(Theme.accent)
+            } else {
+                Button("Add account") {
+                    showSignIn = true
+                }
+                .font(Theme.detail(13))
+                .foregroundColor(Theme.accent)
             }
         }
+        .padding(Theme.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(13)
         .panel(radius: Theme.corner)
     }
 
-    // MARK: - Looks
+    private var initial: String {
+        String((session.accountLabel ?? "Y").prefix(1)).uppercased()
+    }
 
-    /// The three switches that change what the app looks like while it plays. The full
-    /// Settings tab has the rest; these are the ones worth a tap away from the player.
-    private var looksCard: some View {
-        VStack(spacing: 0) {
-            toggle(
-                "Translucent surfaces",
-                "Glass panels instead of solid fills",
-                Binding(get: { app.glassEnabled }, set: { app.glassEnabled = $0 })
-            )
-            Divider().background(Theme.edge)
-            toggle(
-                "Colour from the cover",
-                "Buttons and accents follow the artwork",
-                Binding(get: { app.coverAccentEnabled }, set: { app.coverAccentEnabled = $0 })
-            )
-            Divider().background(Theme.edge)
-            toggle(
-                "Blurred player backdrop",
-                "The sleeve behind the player",
-                Binding(get: { app.playerBackdropBlur }, set: { app.playerBackdropBlur = $0 })
-            )
-            Divider().background(Theme.edge)
-            // The fallback: one switch, the plainest version of the app. It clears the four
-            // above rather than sitting beside them, so there is no state where "plain" and
-            // "blurred" are both true.
-            toggle(
-                "Plain player",
-                "Solid, still and cheap — no glass, no blur, no artwork colours",
-                Binding(get: { app.plainLook }, set: { app.plainLook = $0 })
-            )
+    // MARK: - Quick settings
+
+    private var quickCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            quickRow("Shuffle", "Play the songs in a random order.", isOn: Binding(
+                get: { player.shuffle },
+                set: { player.shuffle = $0 }
+            ))
+            quickRow("Faster loading", "Asks every source at once and plays the first one that answers.", isOn: $providers.fasterLoadingOn)
+            quickRow("Upgrade quality automatically", "Switches a streamed song to a higher-quality source. Uses more data.", isOn: $providers.autoUpgradeOn)
         }
-        .padding(.horizontal, 13)
+        .padding(Theme.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .panel(radius: Theme.corner)
     }
 
-    private func toggle(_ title: String, _ detail: String, _ binding: Binding<Bool>) -> some View {
-        Toggle(isOn: binding) {
-            VStack(alignment: .leading, spacing: 1) {
+    private func quickRow(_ title: String, _ detail: String, isOn: Binding<Bool>) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(Theme.body(13))
+                    .font(Theme.title(15))
                     .foregroundColor(Theme.textPrimary)
                 Text(detail)
-                    .font(Theme.micro(9))
+                    .font(Theme.micro(10))
                     .foregroundColor(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            Spacer(minLength: 8)
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
         }
-        .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-        .padding(.vertical, 9)
     }
 
-    // MARK: - The rest
+    // MARK: - Pages
 
-    private var allSettings: some View {
-        Button {
-            presentation.wrappedValue.dismiss()
-            app.selectedTab = .settings
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 12, weight: .semibold))
-                Text("All settings")
-                    .font(Theme.body(13))
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Theme.textTertiary)
-            }
-            .foregroundColor(Theme.textPrimary)
-            .padding(13)
-            .panel(radius: Theme.corner)
+    /// The listening numbers, pushed within this sheet.
+    private var listeningLink: some View {
+        NavigationLink(destination: StatsScreen()) {
+            linkRow(
+                icon: "chart.bar.xaxis",
+                title: "Listening",
+                detail: log.events.isEmpty
+                    ? "The numbers, once something has played"
+                    : Fmt.listening(log.summary().totalSeconds) + " · " + Fmt.count(log.events.count, "play")
+            )
         }
         .buttonStyle(.plain)
+    }
+
+    /// The whole Settings page, opened over this sheet.
+    private var fullSettingsButton: some View {
+        Button {
+            showFullSettings = true
+        } label: {
+            linkRow(
+                icon: "slider.horizontal.3",
+                title: "All settings",
+                detail: "Playback, sources, lyrics, appearance and more."
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func linkRow(icon: String, title: String, detail: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundColor(Theme.accent)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(Theme.title(15))
+                    .foregroundColor(Theme.textPrimary)
+                Text(detail)
+                    .font(Theme.micro(10))
+                    .foregroundColor(Theme.textTertiary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.textTertiary)
+        }
+        .padding(Theme.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .panel(radius: Theme.corner)
     }
 }
