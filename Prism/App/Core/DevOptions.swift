@@ -54,6 +54,25 @@ final class ListLayout: ObservableObject {
     }
 }
 
+/// Whether the ported SwiftyTube client (YouTube Music data: search, artist and album pages, discovery,
+/// Discord) is used. Off by default, so a failure in the port cannot reach the screens that work today.
+/// Its own object, for the same reason as `ListLayout`.
+final class PortSwitches: ObservableObject {
+    static let shared = PortSwitches()
+
+    @Published var swiftyTube: Bool {
+        didSet { UserDefaults.standard.set(swiftyTube, forKey: Keys.swiftyTube) }
+    }
+
+    private enum Keys {
+        static let swiftyTube = "prism.dev.swiftyTube.v1"
+    }
+
+    private init() {
+        swiftyTube = UserDefaults.standard.object(forKey: Keys.swiftyTube) as? Bool ?? false
+    }
+}
+
 final class DevOptions: ObservableObject {
     static let shared = DevOptions()
 
@@ -268,6 +287,7 @@ final class DevOptions: ObservableObject {
 struct DevSection: View {
     @ObservedObject private var dev = DevOptions.shared
     @ObservedObject private var layout = ListLayout.shared
+    @ObservedObject private var ports = PortSwitches.shared
     /// The backdrop's blur is a switch in Settings, and off it draws nothing — which made
     /// the radius row here look broken. Both belong in the same place.
     @EnvironmentObject private var app: AppState
@@ -385,6 +405,11 @@ struct DevSection: View {
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
 
             Toggle("Lazy lists", isOn: $layout.virtualized)
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textPrimary)
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+            Toggle("SwiftyTube (YouTube Music data)", isOn: $ports.swiftyTube)
                 .font(Theme.body(13))
                 .foregroundColor(Theme.textPrimary)
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
