@@ -57,6 +57,27 @@ struct HomeScreen: View {
                                 .foregroundColor(Theme.textTertiary)
                         }
                         Spacer(minLength: 0)
+                        // Refreshes the feed the same way pulling down does, for when the pull does not.
+                        Button {
+                            Task { await feed.refreshNow() }
+                        } label: {
+                            Group {
+                                if feed.isLoading {
+                                    ProgressView()
+                                        .scaleEffect(0.7)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundColor(Theme.textSecondary)
+                                }
+                            }
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(Theme.panel))
+                            .overlay(Circle().strokeBorder(Theme.edge, lineWidth: 1))
+                        }
+                        .buttonStyle(PressShrinkStyle())
+                        .disabled(feed.isLoading)
+                        .accessibilityLabel("Refresh")
                         SettingsGear(size: 34)
                     }
                     .padding(.top, 4)
