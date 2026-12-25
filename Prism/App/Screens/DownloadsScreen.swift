@@ -26,6 +26,15 @@ struct DownloadsScreen: View {
     @State private var selecting = false
     @State private var picked: Set<String> = []
 
+    /// "Keeping Title · 3 of 12", or the count alone between songs.
+    private var activeLine: String {
+        if let title = downloads.currentTitle {
+            let position = min(downloads.done + 1, max(downloads.total, 1))
+            return "Keeping \(title) · \(position) of \(downloads.total)"
+        }
+        return "Keeping \(downloads.done) of \(downloads.total)"
+    }
+
     private var totalBytes: Int64 {
         downloads.tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }
     }
@@ -83,11 +92,17 @@ struct DownloadsScreen: View {
                 Spacer(minLength: 0)
             }
             if downloads.isBusy {
-                HStack(spacing: 8) {
-                    ProgressView().scaleEffect(0.7)
-                    Text("Keeping \(downloads.done) of \(downloads.total)")
-                        .font(Theme.micro(10))
-                        .foregroundColor(Theme.textTertiary)
+                // The active row: the song being kept, and how far through the set it is.
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) {
+                        ProgressView().scaleEffect(0.7)
+                        Text(activeLine)
+                            .font(Theme.micro(10))
+                            .foregroundColor(Theme.textTertiary)
+                            .lineLimit(1)
+                    }
+                    ProgressView(value: Double(downloads.done), total: Double(max(downloads.total, 1)))
+                        .tint(Theme.accent)
                 }
             }
             HStack(spacing: 10) {

@@ -20,6 +20,8 @@ final class DownloadStore: ObservableObject {
     /// Progress for the UI: done / total, zero when idle.
     @Published private(set) var done = 0
     @Published private(set) var total = 0
+    /// The song being kept right now. Shown on the Downloads screen as the active row.
+    @Published private(set) var currentTitle: String?
 
     var isBusy: Bool { total > 0 }
 
@@ -121,6 +123,7 @@ final class DownloadStore: ObservableObject {
 
         Task {
             for track in todo {
+                currentTitle = track.title
                 busyIDs.insert(track.id)
                 if let entry = await keep(track) {
                     archive.entries.append(entry)
@@ -139,6 +142,7 @@ final class DownloadStore: ObservableObject {
             Trace.mark("download.done \(archive.entries.count) kept")
             done = 0
             total = 0
+            currentTitle = nil
         }
     }
 
