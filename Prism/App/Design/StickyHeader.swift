@@ -76,46 +76,41 @@ extension View {
 
 /// The strip over Search, for as long as Search's title sits outside its scroll view.
 ///
-/// Transparent at rest — so the screens keep their own large titles — and a glass bar with the
-/// tab's name once the content is under it. Nothing here is tappable: it is a label, and a
-/// label that swallows taps is a bug.
+/// It is laid out the way UIKit lays out a navigation bar: a 44-point row with the title centred in
+/// the system's semibold 17, a material behind it, and a hairline under it that appears as the
+/// content passes beneath. Nothing here is tappable: it is a label, and a label that swallows taps
+/// is a bug.
 struct StickyTabBar: View {
     let title: String
     let depth: CGFloat
 
+    /// Follows the scroll one-to-one, with no animation of its own: the scroll already drives it.
     private var shown: CGFloat {
         min(1, max(0, (depth - 26) / 22))
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(title)
-                .font(Theme.title(15))
-                .foregroundColor(Theme.textPrimary)
-                .opacity(shown)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Theme.gutter)
-        .frame(height: 40)
-        .background(
-            ZStack {
-                if Glass.enabled {
-                    GlassSurface(radius: 0, tint: Theme.background, strength: 0.5)
-                } else {
-                    Theme.background.opacity(0.96)
-                }
-            }
-            .opacity(shown)
-        )
-        .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.edge)
-                .frame(height: 1)
-                .opacity(shown)
-        }
-        .allowsHitTesting(false)
-        .animation(Motion.quick, value: shown)
+        Text(title)
+            .font(NativeBar.titleFont)
+            .foregroundColor(Theme.textPrimary)
+            .lineLimit(1)
+            .padding(.horizontal, NativeBar.sideInset)
+            .frame(maxWidth: .infinity)
+            .frame(height: NativeBar.height)
+            .opacity(Double(shown))
+            .background(StickyBarBackdrop(opacity: Double(shown)).ignoresSafeArea(edges: .top))
+            .allowsHitTesting(false)
     }
+}
+
+/// The measures a navigation bar uses, in one place, so the search strip and the detail bars match.
+enum NativeBar {
+    /// UIKit's standard navigation bar content height.
+    static let height: CGFloat = 44
+    /// Room kept free on each side of a centred title, for a back control or a balancing margin.
+    static let sideInset: CGFloat = 64
+    /// The system's semibold body size for a navigation title.
+    static let titleFont = Font.system(size: 17, weight: .semibold)
 }
 
 // MARK: - The hero that collapses

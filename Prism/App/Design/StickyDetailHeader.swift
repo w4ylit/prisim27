@@ -120,14 +120,12 @@ struct ScrollOffsetProbe: UIViewRepresentable {
     }
 }
 
-/// The backdrop behind a sticky bar: the system's thin material, a wash of the bar's colour over
-/// it, and the same thing solid when the user has turned glass off.
-///
-/// Its opacity is the bar's `shown`, so it is invisible at the top of the page and fully there once
-/// the name has gone.
+/// The backdrop behind a sticky bar: the system's ultra-thin material, which is what a navigation bar
+/// wears on scroll, with a hairline along its foot. Its opacity is the bar's `shown`, so it is
+/// invisible at the top of the page and fully there once the name has gone. With glass off it is the
+/// page's own colour, solid.
 struct StickyBarBackdrop: View {
     var tint: Color = Theme.background
-    var strength: Double = 0.55
     var opacity: Double
 
     var body: some View {
@@ -136,11 +134,15 @@ struct StickyBarBackdrop: View {
                 Rectangle()
                     .fill(.ultraThinMaterial)
                     .opacity(opacity)
-                Rectangle()
-                    .fill(tint.opacity(strength * opacity))
             } else {
                 tint.opacity(0.96 * opacity)
             }
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Theme.edge)
+                .frame(height: 1 / UIScreen.main.scale)
+                .opacity(opacity)
         }
     }
 }
@@ -162,13 +164,10 @@ struct StickyHeaderModifier: ViewModifier {
     @Environment(\.presentationMode) private var presentation
     @State private var shown: CGFloat = 0
 
-    private var barHeight: CGFloat { showsBack ? 48 : 40 }
+    private var barHeight: CGFloat { NativeBar.height }
 
-    /// The name is the same size and weight as the way back on a detail page — one line of bold
-    /// text — and the tab's own title style on a tab.
-    private var titleFont: Font {
-        showsBack ? Font.system(size: 16, weight: .bold) : Theme.title(15)
-    }
+    /// The system's navigation-title size and weight, for a detail page and a tab alike.
+    private var titleFont: Font { NativeBar.titleFont }
 
     func body(content: Content) -> some View {
         content
@@ -191,80 +190,69 @@ struct StickyHeaderModifier: ViewModifier {
     }
 
     private var bar: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                // The name is centred in the bar, and it never takes the whole width: each side
-                // keeps a margin, so the way back on a detail page is never covered. A name that
-                // does not fit moves through a marquee instead of losing its end. A tab's name is
-                // a little slower, because a tab's bar sits at the top of the screen all the time.
-                VStack(spacing: 1) {
-                    Marquee(
-                        speed: showsBack ? 26 : 16,
-                        pause: 1.8,
-                        rest: showsBack ? 1.2 : 2.2,
-                        resetID: title,
-                        centred: true
-                    ) {
-                        Text(title)
-                            .font(titleFont)
-                            .foregroundColor(Theme.textPrimary)
-                    }
-                    .frame(height: showsBack ? 19 : 20)
-
-                    if showsBack, let subtitle, !subtitle.isEmpty {
-                        Marquee(speed: 20, pause: 1.8, rest: 2.0, resetID: subtitle, centred: true) {
-                            Text(subtitle)
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundColor(Theme.textTertiary)
-                        }
-                        .frame(height: 13)
-                    }
+        ZStack {
+            // A two-line title on a detail page: the name, and the subtitle under it in the system's
+            // secondary style. Each line marquees when it does not fit, so no end is lost. The title
+            // is centred between margins that keep the way back clear.
+            VStack(spacing: 0) {
+                Marquee(
+                    speed: showsBack ? 26 : 16,
+                    pause: 1.8,
+                    rest: 1.2,
+                    resetID: title,
+                    centred: true
+                ) {
+                    Text(title)
+                        .font(titleFont)
+                        .foregroundColor(Theme.textPrimary)
                 }
-                .padding(.horizontal, showsBack ? 64 : 56)
-                .frame(maxWidth: .infinity)
-                .opacity(Double(shown))
-                // A few points of rise as it settles in, which is the reference's own gesture.
-                .offset(y: showsBack ? (1 - shown) * 6 : 0)
-                .allowsHitTesting(false)
+                .frame(height: 22)
 
-                if showsBack {
-                    HStack(spacing: 0) {
-                        backButton
-                        Spacer(minLength: 0)
+                if showsBack, let subtitle, !subtitle.isEmpty {
+                    Marquee(speed: 20, pause: 1.8, rest: 2.0, resetID: subtitle, centred: true) {
+                        Text(subtitle)
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundColor(Theme.textSecondary)
                     }
-                    .padding(.horizontal, Theme.gutter)
+                    .frame(height: 14)
                 }
             }
-            .frame(height: barHeight)
+            .padding(.horizontal, NativeBar.sideInset)
+            .frame(maxWidth: .infinity)
+            .opacity(Double(shown))
+            .allowsHitTesting(false)
 
-            Rectangle()
-                .fill(Theme.edge)
-                .frame(height: 1 / UIScreen.main.scale)
-                .opacity(Double(shown))
-                .allowsHitTesting(false)
+            if showsBack {
+                HStack(spacing: 0) {
+                    backButton
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, Theme.gutter - 8)
+            }
         }
+        .frame(height: barHeight)
         // A tab's bar takes no touches: it sits over the top of the screen, where the tab's own
-        // controls live, and a transparent strip that swallows taps is a bug. A detail page's bar
-        // takes touches only on its button.
+        // controls live. A detail page's bar takes touches only on its button.
         .allowsHitTesting(showsBack)
         .background(
-            StickyBarBackdrop(strength: 0.55, opacity: Double(shown))
+            StickyBarBackdrop(opacity: Double(shown))
                 .ignoresSafeArea(edges: .top)
                 .allowsHitTesting(false)
         )
     }
 
-    /// The way back. White over the photograph, ink over the bar, and a translucent circle behind
-    /// it only while there is no bar yet.
+    /// The way back, as the system draws it: a chevron, no circle, in the bar's own ink. Over the
+    /// photograph, at rest, it is white on a translucent disc so it reads against any picture; the
+    /// disc fades as the bar arrives.
     private var backButton: some View {
         Button {
             presentation.wrappedValue.dismiss()
         } label: {
             ZStack {
-                Image(systemName: "chevron.left")
+                Image(systemName: "chevron.backward")
                     .foregroundColor(.white)
                     .opacity(Double(1 - shown))
-                Image(systemName: "chevron.left")
+                Image(systemName: "chevron.backward")
                     .foregroundColor(Theme.textPrimary)
                     .opacity(Double(shown))
             }
@@ -273,6 +261,7 @@ struct StickyHeaderModifier: ViewModifier {
             .background(
                 Circle().fill(Color.black.opacity(0.34 * Double(1 - shown)))
             )
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressShrinkStyle())
