@@ -60,6 +60,9 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
     case unison
     case paxsenix
     case musixmatch
+    case netease
+    case kugou
+    case genius
 
     var id: String { rawValue }
 
@@ -75,6 +78,9 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
         case .unison: return "Unison"
         case .paxsenix: return "Paxsenix"
         case .musixmatch: return "Musixmatch"
+        case .netease: return "Netease"
+        case .kugou: return "KuGou"
+        case .genius: return "Genius"
         }
     }
 }

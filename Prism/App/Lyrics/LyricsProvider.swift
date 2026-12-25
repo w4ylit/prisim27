@@ -15,6 +15,9 @@ struct LyricsDocument {
         case unison = "Unison"
         case paxsenix = "Paxsenix"
         case musixmatch = "Musixmatch"
+        case netease = "Netease"
+        case kugou = "KuGou"
+        case genius = "Genius"
     }
 
     let lines: [LyricLine]
