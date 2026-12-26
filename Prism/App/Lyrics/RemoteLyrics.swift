@@ -79,6 +79,8 @@ enum RemoteLyrics {
             return await TropKugou.lyrics(title: title, artist: artist, album: album, duration: duration)
         case .genius:
             return await TropGenius.lyrics(title: title, artist: artist)
+        case .lyricsPlus:
+            return await LyricsPlusSource.fetch(title: title, artist: artist, duration: duration)
         case .auto:
             // The order is the one set in Settings > Lyrics. The video-keyed sources are skipped
             // for a song that has no video id, as they always were.

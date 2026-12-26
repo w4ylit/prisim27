@@ -63,6 +63,8 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
     case netease
     case kugou
     case genius
+    /// Word-timed lyrics from LyricsPlus's community servers, ported from Mornye.
+    case lyricsPlus
 
     var id: String { rawValue }
 
@@ -81,6 +83,7 @@ enum OnlineLyricsProvider: String, CaseIterable, Identifiable {
         case .netease: return "Netease"
         case .kugou: return "KuGou"
         case .genius: return "Genius"
+        case .lyricsPlus: return "LyricsPlus"
         }
     }
 }
