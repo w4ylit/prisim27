@@ -201,17 +201,54 @@ struct LyricsPanelView: View {
 
 
     @ViewBuilder
-    private func row(line: LyricLine, index: Int) -> some View {
+    private func row(line: LyricLine, index: Int) -> AnyView {
+        if line.text.isEmpty { return interludeRow(line: line, index: index) }
+        if prefs.style == .mornye { return mornyeRow(line: line, index: index) }
+
+        let lead: AnyView
         switch prefs.style {
-        case .plain:
-            plainRow(line: line, index: index)
-        case .apple:
-            appleRow(line: line, index: index)
-        case .trop:
-            tropRow(line: line, index: index)
-        case .mornye:
-            mornyeRow(line: line, index: index)
+        case .plain: lead = AnyView(plainRow(line: line, index: index))
+        case .apple: lead = AnyView(appleRow(line: line, index: index))
+        default: lead = AnyView(tropRow(line: line, index: index))
         }
+        guard !line.backing.isEmpty else { return lead }
+
+        // Ad-libs sit under their lead line, and show once it is sung. Apple indents them.
+        let sung = liveFocus.map { index <= $0 } ?? false
+        let indent: CGFloat = prefs.style == .apple ? 16 : 0
+        let color: Color = prefs.style == .trop ? Theme.textSecondary : ink.secondary
+        return AnyView(
+            VStack(alignment: .leading, spacing: 0) {
+                lead
+                if sung {
+                    LyricBackingLines(
+                        lines: line.backing,
+                        size: prefs.size.points * CGFloat(dev.lyricScale),
+                        color: color
+                    )
+                    .padding(.leading, indent)
+                    .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : Motion.standard, value: sung)
+        )
+    }
+
+    /// An instrumental break (a timed line with no text). Dots show while it plays, in every style.
+    private func interludeRow(line: LyricLine, index: Int) -> AnyView {
+        if index == liveFocus && line.isTimed {
+            return AnyView(
+                MornyeGapDots(
+                    start: line.time,
+                    end: nextTime(after: index),
+                    color: ink.primary,
+                    reduceMotion: reduceMotion
+                )
+                .frame(height: 24, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            )
+        }
+        return AnyView(Color.clear.frame(height: 24))
     }
 
     /// The Mornye look, copied from Mornye's lyrics view (see `MornyeLyricMotion`). The sung line is
@@ -222,22 +259,6 @@ struct LyricsPanelView: View {
         let active = index == focus
         let distance = focus.map { abs(index - $0) } ?? 0
         let size = prefs.size.points * CGFloat(dev.lyricScale)
-
-        if line.text.isEmpty {
-            if active && line.isTimed {
-                return AnyView(
-                    MornyeGapDots(
-                        start: line.time,
-                        end: nextTime(after: index),
-                        color: ink.primary,
-                        reduceMotion: reduceMotion
-                    )
-                    .frame(height: 24, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                )
-            }
-            return AnyView(Color.clear.frame(height: 24))
-        }
 
         let content: AnyView
         if active && !line.words.isEmpty {
@@ -255,13 +276,11 @@ struct LyricsPanelView: View {
         // Backing vocals sit under their lead line, smaller and tight, and appear once it is sung.
         let sung = focus.map { index <= $0 } ?? false
         let backing: AnyView? = line.backing.isEmpty ? nil : AnyView(
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(line.backing.enumerated()), id: \.offset) { _, text in
-                    Text(text)
-                        .font(.system(size: size * CGFloat(MornyeLyricMotion.backingScale), weight: .semibold))
-                        .foregroundColor(ink.primary.opacity(active ? 0.85 : MornyeLyricMotion.dimmed))
-                }
-            }
+            LyricBackingLines(
+                lines: line.backing,
+                size: size,
+                color: ink.primary.opacity(active ? 0.85 : MornyeLyricMotion.dimmed)
+            )
         )
 
         return AnyView(VStack(alignment: .leading, spacing: 0) {
@@ -270,7 +289,7 @@ struct LyricsPanelView: View {
             .lineSpacing(2)
             .animation(reduceMotion ? nil : MornyeLyricMotion.easeOut(), value: active)
             .animation(MornyeLyricMotion.wave(distance, reduce: reduceMotion), value: distance)
-            if sung, let backing { backing.padding(.top, 2).transition(.opacity) }
+            if sung, let backing { backing.transition(.opacity) }
         }
         .blur(radius: active ? 0 : MornyeLyricMotion.blur(distance: distance, focused: focus != nil))
         .scaleEffect(active ? 1 : MornyeLyricMotion.inactiveScale, anchor: .leading)
@@ -680,5 +699,24 @@ private struct LyricSweep: View {
             Gradient.Stop(color: .clear, location: clearFrom),
             Gradient.Stop(color: .clear, location: 1),
         ]
+    }
+}
+
+/// Backing vocals (ad-libs) under their lead line: smaller than the lyric, and tight, as in Mornye.
+struct LyricBackingLines: View {
+    let lines: [String]
+    let size: CGFloat
+    let color: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, text in
+                Text(text)
+                    .font(.system(size: size * CGFloat(MornyeLyricMotion.backingScale), weight: .semibold))
+                    .foregroundColor(color)
+                    .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

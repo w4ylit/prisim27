@@ -26,7 +26,7 @@ final class LyricParserTests: XCTestCase {
         XCTAssertEqual(lines.first?.time ?? 0, 3.5, accuracy: 0.001)
     }
 
-    func testMetadataTagsAndEmptyLinesAreSkipped() {
+    func testMetadataTagsAreSkippedAndEmptyTimedLinesAreBreaks() {
         let lrc = """
         [ar:Someone]
         [ti:Song]
@@ -36,7 +36,7 @@ final class LyricParserTests: XCTestCase {
         [00:03.00]Third
         """
         let lines = LyricParser.parseLRC(lrc)
-        XCTAssertEqual(lines.map { $0.text }, ["First", "Third"])
+        XCTAssertEqual(lines.map { $0.text }, ["First", "", "Third"])
     }
 
     func testLinesAreSortedByTime() {

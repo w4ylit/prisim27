@@ -32,7 +32,7 @@ enum LyricParser {
     ///
     /// Handles multiple timestamps per line (`[00:10.00][00:40.00]Chorus`),
     /// comma decimal separators (`[00:03,50]`), and skips metadata tags
-    /// (`[ar:...]`, `[ti:...]`) as well as lines without text.
+    /// (`[ar:...]`, `[ti:...]`). Timed lines with no text are kept as instrumental breaks.
     static func parseLRC(_ lrc: String) -> Array<LyricLine> {
         var out = Array<LyricLine>()
         var leadIndices = Array<Int>()
@@ -59,8 +59,8 @@ enum LyricParser {
                 rest = rest[rest.index(after: close)...]
             }
             guard !times.isEmpty else { continue }
+            // An empty line is an instrumental break: it is kept so the panel can show dots.
             let text = stripWordTimes(rest.trimmingCharacters(in: .whitespacesAndNewlines))
-            guard !text.isEmpty else { continue }
             leadIndices = []
             for time in times {
                 leadIndices.append(out.count)
