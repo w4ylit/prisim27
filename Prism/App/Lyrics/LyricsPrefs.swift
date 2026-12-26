@@ -9,6 +9,8 @@ enum LyricsStyle: String, CaseIterable, Identifiable {
     /// The focus look from Trop: the sung line bold and white, the lines around it stepping down by
     /// distance. Drawn in the app's own palette, not the cover's.
     case trop
+    /// The look of Mornye's lyrics view, copied in its numbers and motion (see `MornyeLyricMotion`).
+    case mornye
 
     var id: String { rawValue }
 
@@ -17,6 +19,7 @@ enum LyricsStyle: String, CaseIterable, Identifiable {
         case .plain: return "Plain"
         case .apple: return "Apple Music"
         case .trop: return "Trop"
+        case .mornye: return "Mornye"
         }
     }
 }

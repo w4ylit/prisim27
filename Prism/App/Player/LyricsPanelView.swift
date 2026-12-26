@@ -55,6 +55,7 @@ struct LyricsPanelView: View {
     @Binding var optionsOpen: Bool
 
     @ObservedObject private var dev = DevOptions.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var prefs = LyricsPrefs.shared
     /// The record's ink, so a pastel sleeve gets dark lyrics instead of white ones.
     @Environment(\.playerInk) private var ink
@@ -114,7 +115,7 @@ struct LyricsPanelView: View {
                 // Plain: one curve for the whole column. Apple: each line has its own delayed
                 // spring (see `appleRow`), so the column itself does not animate.
                 .animation(
-                    prefs.style == .apple ? nil : Motion.standard,
+                    prefs.style == .apple ? nil : (prefs.style == .mornye ? MornyeLyricMotion.scroll : Motion.standard),
                     value: liveFocus
                 )
             }
@@ -208,7 +209,71 @@ struct LyricsPanelView: View {
             appleRow(line: line, index: index)
         case .trop:
             tropRow(line: line, index: index)
+        case .mornye:
+            mornyeRow(line: line, index: index)
         }
+    }
+
+    /// The Mornye look, copied from Mornye's lyrics view (see `MornyeLyricMotion`). The sung line is
+    /// full and the others are dimmed and blurred by distance; sung words lift as they are sung; an
+    /// instrumental break shows dots while it plays.
+    private func mornyeRow(line: LyricLine, index: Int) -> AnyView {
+        let focus = liveFocus
+        let active = index == focus
+        let distance = focus.map { abs(index - $0) } ?? 0
+        let size = prefs.size.points * CGFloat(dev.lyricScale)
+
+        if line.text.isEmpty {
+            if active && line.isTimed {
+                return AnyView(
+                    MornyeGapDots(
+                        start: line.time,
+                        end: nextTime(after: index),
+                        color: ink.primary,
+                        reduceMotion: reduceMotion
+                    )
+                    .frame(height: 24, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                )
+            }
+            return AnyView(Color.clear.frame(height: 24))
+        }
+
+        let content: AnyView
+        if active && !line.words.isEmpty {
+            content = AnyView(MornyeSungLine(
+                line: line,
+                size: size,
+                base: ink.primary.opacity(MornyeLyricMotion.dimmed),
+                fill: ink.primary
+            ))
+        } else {
+            content = AnyView(Text(line.text)
+                .foregroundColor(ink.primary.opacity(active ? 1 : MornyeLyricMotion.dimmed)))
+        }
+
+        return AnyView(content
+            .font(.system(size: size, weight: .semibold))
+            .lineSpacing(2)
+            .blur(radius: active ? 0 : MornyeLyricMotion.blur(distance: distance, focused: focus != nil))
+            .scaleEffect(active ? 1 : MornyeLyricMotion.inactiveScale, anchor: .leading)
+            .animation(reduceMotion ? nil : MornyeLyricMotion.easeOut(), value: active)
+            .animation(MornyeLyricMotion.wave(distance, reduce: reduceMotion), value: distance)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard line.isTimed else { return }
+                onSeek(line.time)
+            }
+            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text))
+    }
+
+    /// When the next timed line starts, which ends an instrumental break.
+    private func nextTime(after index: Int) -> TimeInterval {
+        let line = document.lines[index]
+        let next = document.lines[(index + 1)...].first(where: { $0.isTimed })
+        return next?.time ?? line.time + 4
     }
 
     /// The Trop look, in the app's own colours: the sung line is bold and white, and the lines around
@@ -513,7 +578,7 @@ struct LyricsPanelView: View {
     private func scrollToFocus(_ proxy: ScrollViewProxy, animated: Bool) {
         guard let index = liveFocus else { return }
         if animated {
-            withAnimation(.timingCurve(0.41, 0.0, 0.12, 0.99, duration: 0.45)) {
+            withAnimation(prefs.style == .mornye ? MornyeLyricMotion.scroll : .timingCurve(0.41, 0.0, 0.12, 0.99, duration: 0.45)) {
                 proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
             }
         } else {
