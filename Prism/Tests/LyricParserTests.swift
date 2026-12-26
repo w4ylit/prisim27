@@ -80,4 +80,21 @@ final class LyricParserTests: XCTestCase {
         XCTAssertEqual(LyricParser.cleanedTitle("Song [Remix]"), "Song")
         XCTAssertEqual(LyricParser.cleanedTitle("Plain Title"), "Plain Title")
     }
+
+    // MARK: - Backing vocals
+
+    func testBackingLineAttachesToLeadLine() {
+        let lrc = "[00:10.00]First line\n[bg:(ooh)]\n[00:14.00]Second line"
+        let lines = LyricParser.parseLRC(lrc)
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines[0].text, "First line")
+        XCTAssertEqual(lines[0].backing, ["(ooh)"])
+        XCTAssertEqual(lines[1].text, "Second line")
+        XCTAssertTrue(lines[1].backing.isEmpty)
+    }
+
+    func testBackingLineIsNeverShownAsOwnLine() {
+        let lines = LyricParser.parseLRC("[00:10.00]Lead\n[bg:yeah]")
+        XCTAssertEqual(lines.map(\.text), ["Lead"])
+    }
 }

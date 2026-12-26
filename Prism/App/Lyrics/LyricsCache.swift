@@ -31,12 +31,14 @@ final class LyricsCache {
         let text: String
         let isTimed: Bool
         let words: [StoredWord]
+        let backing: [String]?
 
         init(_ line: LyricLine) {
             time = line.time
             text = line.text
             isTimed = line.isTimed
             words = line.words.map { StoredWord(start: $0.start, end: $0.end, text: $0.text) }
+            backing = line.backing.isEmpty ? nil : line.backing
         }
 
         var lyricLine: LyricLine {
@@ -44,7 +46,8 @@ final class LyricsCache {
                 time: time,
                 text: text,
                 isTimed: isTimed,
-                words: words.map { LyricWord(start: $0.start, end: $0.end, text: $0.text) }
+                words: words.map { LyricWord(start: $0.start, end: $0.end, text: $0.text) },
+                backing: backing ?? []
             )
         }
     }

@@ -230,11 +230,12 @@ final class DownloadStore: ObservableObject {
 
     /// Back to LRC, which is the one lyric format every other player reads.
     static func lrcText(from document: LyricsDocument) -> String {
-        document.lines.map { line in
-            guard line.isTimed else { return line.text }
+        document.lines.flatMap { line -> [String] in
+            guard line.isTimed else { return [line.text] }
             let minutes = Int(line.time) / 60
             let seconds = line.time - Double(minutes * 60)
-            return String(format: "[%02d:%05.2f]%@", minutes, seconds, line.text)
+            let lead = String(format: "[%02d:%05.2f]%@", minutes, seconds, line.text)
+            return [lead] + line.backing.map { "[bg:\($0)]" }
         }
         .joined(separator: "\n")
     }

@@ -252,21 +252,36 @@ struct LyricsPanelView: View {
                 .foregroundColor(ink.primary.opacity(active ? 1 : MornyeLyricMotion.dimmed)))
         }
 
-        return AnyView(content
+        // Backing vocals sit under their lead line, smaller and tight, and appear once it is sung.
+        let sung = focus.map { index <= $0 } ?? false
+        let backing: AnyView? = line.backing.isEmpty ? nil : AnyView(
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(line.backing.enumerated()), id: \.offset) { _, text in
+                    Text(text)
+                        .font(.system(size: size * CGFloat(MornyeLyricMotion.backingScale), weight: .semibold))
+                        .foregroundColor(ink.primary.opacity(active ? 0.85 : MornyeLyricMotion.dimmed))
+                }
+            }
+        )
+
+        return AnyView(VStack(alignment: .leading, spacing: 0) {
+            content
             .font(.system(size: size, weight: .semibold))
             .lineSpacing(2)
-            .blur(radius: active ? 0 : MornyeLyricMotion.blur(distance: distance, focused: focus != nil))
-            .scaleEffect(active ? 1 : MornyeLyricMotion.inactiveScale, anchor: .leading)
             .animation(reduceMotion ? nil : MornyeLyricMotion.easeOut(), value: active)
             .animation(MornyeLyricMotion.wave(distance, reduce: reduceMotion), value: distance)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard line.isTimed else { return }
-                onSeek(line.time)
-            }
-            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text))
+            if sung, let backing { backing.padding(.top, 2).transition(.opacity) }
+        }
+        .blur(radius: active ? 0 : MornyeLyricMotion.blur(distance: distance, focused: focus != nil))
+        .scaleEffect(active ? 1 : MornyeLyricMotion.inactiveScale, anchor: .leading)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard line.isTimed else { return }
+            onSeek(line.time)
+        }
+        .accessibilityLabel(active ? "Current line, \(line.text)" : line.text))
     }
 
     /// When the next timed line starts, which ends an instrumental break.

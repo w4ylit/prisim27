@@ -12,6 +12,9 @@ struct LyricLine: Identifiable, Equatable {
     /// Word timings, when the source has them (word-synced TTML). Empty for line-synced lyrics.
     /// When present, the sung fill follows these instead of guessing from the next line.
     var words: [LyricWord] = []
+    /// Backing vocals (`[bg:...]` lines) that belong to this line. Only the Mornye style shows
+    /// them, under the lead line, once it is sung. Other styles never draw them.
+    var backing: [String] = []
 }
 
 /// One sung word with its own start and end, in seconds.
@@ -32,7 +35,20 @@ enum LyricParser {
     /// (`[ar:...]`, `[ti:...]`) as well as lines without text.
     static func parseLRC(_ lrc: String) -> Array<LyricLine> {
         var out = Array<LyricLine>()
+        var leadIndices = Array<Int>()
         for raw in lrc.components(separatedBy: .newlines) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.lowercased().hasPrefix("[bg:") {
+                // Backing vocals: attach to the lead line above instead of showing as a line.
+                if let close = trimmed.lastIndex(of: "]") {
+                    let inner = trimmed[trimmed.index(trimmed.startIndex, offsetBy: 4)..<close]
+                    let backing = stripWordTimes(inner.trimmingCharacters(in: .whitespacesAndNewlines))
+                    if !backing.isEmpty {
+                        for i in leadIndices { out[i].backing.append(backing) }
+                    }
+                }
+                continue
+            }
             var rest = Substring(raw)
             var times = Array<TimeInterval>()
             while rest.first == "[" {
@@ -45,7 +61,9 @@ enum LyricParser {
             guard !times.isEmpty else { continue }
             let text = stripWordTimes(rest.trimmingCharacters(in: .whitespacesAndNewlines))
             guard !text.isEmpty else { continue }
+            leadIndices = []
             for time in times {
+                leadIndices.append(out.count)
                 out.append(LyricLine(time: time, text: text))
             }
         }

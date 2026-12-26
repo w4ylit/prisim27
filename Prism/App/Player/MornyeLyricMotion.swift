@@ -6,6 +6,9 @@ import SwiftUI
 // snapshots, the custom list geometry, the horizontal line scroller) is not carried over, because
 // SwiftUI does not need it.
 enum MornyeLyricMotion {
+    /// Backing vocal size, as a share of the lead line size (Mornye uses 0.68).
+    static let backingScale: Double = 0.68
+
     /// Inactive lines sit at this share of the ink.
     static let dimmed: Double = 0.48
     /// Inactive lines are a little smaller than the sung line.
