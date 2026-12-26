@@ -2,7 +2,11 @@ import Foundation
 
 /// Lyrics from the network, for tracks the filesystem cannot answer for.
 ///
-/// LRCLIB first: free, no key, community-run, and it returns `[mm:ss.xx]` lines
+/// The chosen source answers; Auto tries BetterLyrics first (word-timed, as Metrolist does), then
+/// LRCLIB, then SimpMusic and Limusic, which need the YouTube video id and so are skipped for a
+/// file that never came from YouTube Music.
+///
+/// LRCLIB: free, no key, community-run, and it returns `[mm:ss.xx]` lines
 /// — exactly the format `LyricParser` already reads. Both BitChord and Crest
 /// lean on it for the same reason.
 ///
@@ -15,7 +19,98 @@ enum RemoteLyrics {
     private static let base = "https://lrclib.net/api"
     private static let deadline: TimeInterval = 12
 
-    static func fetch(title: String, artist: String, album: String, duration: TimeInterval) async -> LyricsDocument? {
+    /// The lyrics for a song. A song found before is read from the cache; a miss is not kept.
+    static func fetch(
+        title: String,
+        artist: String,
+        album: String,
+        duration: TimeInterval,
+        videoID: String? = nil,
+        provider: OnlineLyricsProvider = .auto
+    ) async -> LyricsDocument? {
+        let key = LyricsCache.key(
+            provider: provider, title: title, artist: artist, album: album, duration: duration, videoID: videoID
+        )
+        if let kept = await LyricsCache.shared.lookup(key) {
+            return kept
+        }
+        let found = await fetchFromSource(
+            title: title, artist: artist, album: album, duration: duration, videoID: videoID, provider: provider
+        )
+        if let found {
+            await LyricsCache.shared.store(found, key: key)
+        }
+        return found
+    }
+
+    private static func fetchFromSource(
+        title: String,
+        artist: String,
+        album: String,
+        duration: TimeInterval,
+        videoID: String? = nil,
+        provider: OnlineLyricsProvider = .auto
+    ) async -> LyricsDocument? {
+        switch provider {
+        case .betterLyrics:
+            return await BetterLyricsSource.fetch(title: title, artist: artist, album: album, duration: duration)
+        case .lrclib:
+            return await lrclib(title: title, artist: artist, duration: duration)
+        case .simpMusic:
+            guard let videoID else { return nil }
+            return await SimpMusicLyrics.fetch(videoID: videoID, duration: duration)
+        case .limusic:
+            guard let videoID else { return nil }
+            return await LimusicLyrics.fetch(videoID: videoID)
+        case .youTubeMusic:
+            guard let videoID else { return nil }
+            return await TropSources.youTubeMusic(videoID: videoID)
+        case .lrcRed:
+            return await TropSources.lrcRed(title: title, artist: artist, duration: duration)
+        case .unison:
+            return await TropSources.unison(title: title, artist: artist, album: album, duration: duration, videoID: videoID)
+        case .paxsenix:
+            return await TropPaxsenix.lyrics(title: title, artist: artist)
+        case .musixmatch:
+            return await TropMusixmatch.lyrics(title: title, artist: artist, album: album, duration: duration)
+        case .netease:
+            return await TropNetease.lyrics(title: title, artist: artist, album: album, duration: duration)
+        case .kugou:
+            return await TropKugou.lyrics(title: title, artist: artist, album: album, duration: duration)
+        case .genius:
+            return await TropGenius.lyrics(title: title, artist: artist)
+        case .lyricsPlus:
+            return await LyricsPlusSource.fetch(title: title, artist: artist, duration: duration)
+        case .auto:
+            // The order is the one set in Settings > Lyrics. The video-keyed sources are skipped
+            // for a song that has no video id, as they always were.
+            for source in LyricsAutoOrder.shared.order {
+                switch source {
+                case .betterLyrics:
+                    if let document = await BetterLyricsSource.fetch(title: title, artist: artist, album: album, duration: duration) {
+                        return document
+                    }
+                case .lrclib:
+                    if let document = await lrclib(title: title, artist: artist, duration: duration) {
+                        return document
+                    }
+                case .simpMusic:
+                    if let videoID = videoID, let document = await SimpMusicLyrics.fetch(videoID: videoID, duration: duration) {
+                        return document
+                    }
+                case .limusic:
+                    if let videoID = videoID, let document = await LimusicLyrics.fetch(videoID: videoID) {
+                        return document
+                    }
+                default:
+                    continue
+                }
+            }
+            return nil
+        }
+    }
+
+    private static func lrclib(title: String, artist: String, duration: TimeInterval) async -> LyricsDocument? {
         let cleanTitle = clean(title)
         let cleanArtist = clean(artist)
         guard !cleanTitle.isEmpty else { return nil }
@@ -55,11 +150,11 @@ enum RemoteLyrics {
         return components?.url
     }
 
-    private static func get(_ url: URL?) async -> Data? {
+    static func get(_ url: URL?, agent: String = userAgent) async -> Data? {
         guard let url else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = deadline
-        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 200
@@ -93,13 +188,13 @@ enum RemoteLyrics {
         return trimmed
     }
 
-    private static func makeDocument(_ text: String) -> LyricsDocument? {
+    static func makeDocument(_ text: String, source: LyricsDocument.Source = .remote) -> LyricsDocument? {
         let lines = LyricParser.parseLRC(text)
         guard !lines.isEmpty else { return nil }
         // Only line-synced text is worth showing: unsynced lyrics cannot follow
         // the audio, and the panel would sit still and look broken.
         guard lines.contains(where: { $0.isTimed }) else { return nil }
-        return LyricsDocument(lines: lines, source: .remote)
+        return LyricsDocument(lines: lines, source: source)
     }
 
     /// Strips the bracketed qualifiers and the marketing words a catalogue

@@ -1,3 +1,4 @@
+import QuartzCore
 import SwiftUI
 
 /// Search over the local library **and** YouTube Music, in that order: local
@@ -5,12 +6,13 @@ import SwiftUI
 /// Nothing here blocks the library — a dead network leaves the local half intact.
 struct SearchScreen: View {
     enum Scope: String, CaseIterable, Identifiable {
-        case all, songs, albums, artists
+        case all, songs, albums, artists, playlists
 
         var id: String { rawValue }
         var title: String { rawValue.capitalized }
     }
 
+    @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @State private var query = ""
@@ -51,15 +53,23 @@ struct SearchScreen: View {
         case .songs: return songs.isEmpty
         case .albums: return albums.isEmpty
         case .artists: return artists.isEmpty
+        // Playlists come from YouTube Music only; the local library has none.
+        case .playlists: return true
         }
     }
 
     var body: some View {
         NavigationView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Search")
-                    .font(Theme.display(30))
-                    .foregroundColor(Theme.textPrimary)
+                HStack(alignment: .center) {
+                    Text("Search")
+                        .font(Theme.display(30))
+                        .foregroundColor(Theme.textPrimary)
+                    Spacer(minLength: 0)
+                    SettingsGear(size: 30)
+                }
+                .padding(.top, 4)
+                .background(PendingPageLink(tab: .search))
 
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -79,16 +89,17 @@ struct SearchScreen: View {
                         .accessibilityLabel("Clear search")
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .panel(radius: 12, fill: Theme.panel)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .panel(radius: 14, fill: Theme.panel)
 
                 if !trimmed.isEmpty {
                     scopePills
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 14) {
+                    ListStack(alignment: .leading, spacing: 14) {
                         if trimmed.isEmpty {
                             EmptyNote(
                                 icon: "magnifyingglass",
@@ -98,7 +109,7 @@ struct SearchScreen: View {
                         } else if showsNothingAtAll {
                             EmptyNote(
                                 icon: "music.note",
-                                title: "No Results",
+                                title: "No results",
                                 message: "Nothing matches \u{201C}\(trimmed)\u{201D}."
                             )
                         } else {
@@ -131,22 +142,35 @@ struct SearchScreen: View {
                             }
                         }
 
+                        // YouTube Music's own answer to the query, above its list.
+                        if !trimmed.isEmpty, let top = streaming.top {
+                            SectionLabel(text: "Top result")
+                            topCard(top)
+                        }
+
                         // YouTube Music, always searched: a local library is
                         // never the whole answer to a query.
                         if !trimmed.isEmpty {
                             remoteSection
                         }
                     }
-                    .padding(.bottom, 12)
+                    .reportsScrollDepth(.search)
+                    .animation(Motion.standard, value: streaming.results.count)
                 }
+                .bottomContentInset()
             }
+            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: trimmed.isEmpty)
             .padding(.horizontal, Theme.gutter)
             .padding(.top, 4)
             .background(Theme.background.ignoresSafeArea())
             .navigationBarHidden(true)
-            .onChange(of: query) { value in
-                streaming.update(query: value)
-            }
+            .keepsSwipeBack()
+            .onChange(of: query) { _ in refreshSearch() }
+            // Changing the scope is a different search, not a different filter over the
+            // songs list: it is sent to YouTube Music, and the list is asked for again.
+            .onChange(of: scope) { _ in refreshSearch() }
+            // A sign-in or sign-out changes what the search answers with, so the same query is asked again.
+            .onReceive(YouTubeSession.shared.$generation.dropFirst()) { _ in refreshSearch() }
         }
         .navigationViewStyle(.stack)
     }
@@ -167,19 +191,12 @@ struct SearchScreen: View {
             if !streaming.results.isEmpty {
                 HStack(spacing: 6) {
                     SectionLabel(text: "YouTube Music")
-                    Text(Fmt.count(streaming.results.count, "track"))
+                    Text(Fmt.count(streaming.results.count, "result"))
                         .font(Theme.micro(9))
                         .foregroundColor(Theme.textTertiary)
                 }
-                ForEach(streaming.results) { remote in
-                    Button {
-                        play(remote)
-                    } label: {
-                        RemoteTrackRow(track: remote, isBusy: cache.isBusy(remote.id))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(cache.isBusy(remote.id))
-                    .opacity(cache.isBusy(remote.id) ? 0.6 : 1)
+                ForEach(streaming.results) { item in
+                    remoteRow(item)
                 }
                 if let error = cache.lastError {
                     Text(error)
@@ -187,9 +204,10 @@ struct SearchScreen: View {
                         .foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Catalogue from YouTube Music · audio matched and downloaded on first play")
-                    .font(Theme.mono(9))
+                Text("From YouTube Music. A song is matched and saved the first time you play it.")
+                    .font(Theme.micro(11))
                     .foregroundColor(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
             } else if streaming.state == .loading {
                 HStack(spacing: 8) {
@@ -203,11 +221,152 @@ struct SearchScreen: View {
         }
     }
 
-    private func play(_ remote: RemoteTrack) {
-        Task {
-            guard let track = await cache.track(for: remote) else { return }
-            player.play(track, in: [track])
+    // MARK: - Catalogue rows
+
+    /// A song plays; an album, artist or playlist opens. Same row, two behaviours, decided
+    /// by what YouTube Music said the thing was.
+    @ViewBuilder
+    private func remoteRow(_ item: RemoteSearchItem) -> some View {
+        if let track = item.track {
+            Button {
+                play(track)
+            } label: {
+                RemoteTrackRow(track: track, isBusy: cache.isBusy(track.id))
+            }
+            .buttonStyle(.plain)
+            .disabled(cache.isBusy(track.id))
+            .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+            .remoteSongMenu(track)
+        } else if let browseID = item.browseID {
+            NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) {
+                catalogueRow(item)
+            }
+            .buttonStyle(.plain)
+            .collectionMenu(browseID: browseID, title: item.title)
         }
+    }
+
+    private func catalogueRow(_ item: RemoteSearchItem) -> some View {
+        HStack(spacing: 12) {
+            RemoteArtwork(url: item.artworkURL, size: 44, radius: item.kind == .artist ? 22 : 8)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title)
+                    .font(Theme.title(15))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(item.subtitle.isEmpty ? item.kind.rawValue.capitalized : item.subtitle)
+                    .font(Theme.body(12))
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Theme.textTertiary)
+        }
+        .padding(.vertical, 5)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - What the scope asks for
+
+    private var remoteFilter: String? {
+        switch scope {
+        case .all: return nil
+        case .songs: return InnerTube.songsFilter
+        case .albums: return InnerTube.albumFilter
+        case .artists: return InnerTube.artistFilter
+        // No playlist filter is known; the kind below narrows the unfiltered answer to playlists.
+        case .playlists: return nil
+        }
+    }
+
+    private var remoteKind: RemoteKind? {
+        switch scope {
+        case .all: return nil
+        case .songs: return .song
+        case .albums: return .album
+        case .artists: return .artist
+        case .playlists: return .playlist
+        }
+    }
+
+    private func refreshSearch() {
+        streaming.update(
+            query: query,
+            filter: remoteFilter,
+            kind: remoteKind,
+            // The card is the answer to "All". In a scope it would be the one thing that
+            // is not what was asked for.
+            wantsTop: scope == .all
+        )
+    }
+
+    /// The player opens on the tap, not on the first sound. Resolving a remote
+    /// track is a match, a stream URL and a download; sitting on a search row
+    /// for that long reads as broken, so the player is shown straight away with
+    /// the metadata and a spinner, and fills in when the audio exists.
+    private func play(_ remote: RemoteTrack) {
+        player.prepare(cache.placeholder(for: remote))
+        app.showPlayer = true
+        // `RemoteAutoplay` resolves the audio and then primes what follows from
+        // YouTube Music's own queue.
+        Task { await RemoteAutoplay.shared.begin(remote, player: player) }
+    }
+
+    /// One card, two behaviours: an artist or an album opens its page, a song plays. That
+    /// is the whole difference between the card and a row, and it is why the card is worth
+    /// the extra request.
+    @ViewBuilder
+    private func topCard(_ result: YouTubeTopResult) -> some View {
+        if let browseID = result.browseID {
+            NavigationLink(destination: RemoteDestination(title: result.title, browseID: browseID)) {
+                topCardBody(result, showsChevron: true)
+            }
+            .buttonStyle(.plain)
+            .collectionMenu(browseID: browseID, title: result.title)
+        } else if let videoID = result.videoID {
+            Button {
+                play(RemoteTrack(
+                    id: videoID,
+                    title: result.title,
+                    // The artist alone: the kind ("Song", "Video") is not a name to search by.
+                    artist: result.artist,
+                    album: "",
+                    duration: 0,
+                    artworkURL: result.artworkURL
+                ))
+            } label: {
+                topCardBody(result, showsChevron: false)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func topCardBody(_ result: YouTubeTopResult, showsChevron: Bool) -> some View {
+        HStack(spacing: 12) {
+            RemoteArtwork(url: result.artworkURL, size: 64, radius: 10)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(result.title)
+                    .font(Theme.title(16))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                if !result.subtitle.isEmpty {
+                    Text(result.subtitle)
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 6)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.textTertiary)
+            }
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
     }
 
     private var scopePills: some View {
@@ -215,17 +374,25 @@ struct SearchScreen: View {
             HStack(spacing: 6) {
                 ForEach(Scope.allCases) { entry in
                     let selected = entry == scope
-                    Button(action: { scope = entry }) {
-                        Text(entry.title.uppercased())
-                            .font(Theme.micro(10))
-                            .tracking(1.1)
-                            .foregroundColor(selected ? Theme.background : Theme.textSecondary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(selected ? Theme.textPrimary : Theme.panel)
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { scope = entry }
+                    } label: {
+                        Text(entry.title)
+                            .font(Theme.detail(13))
+                            .foregroundColor(selected ? Color.white : Theme.textSecondary)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(selected ? Theme.accent : Theme.panel)
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(selected ? Color.clear : Theme.edge, lineWidth: 1)
+                            )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RowPressStyle())
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
         }

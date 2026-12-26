@@ -60,23 +60,44 @@ struct PressShrinkStyle: ButtonStyle {
     }
 }
 
+/// The press for cards and rows: a small, quick give, so a tap has an answer without the bounce
+/// of `PressShrinkStyle`.
+struct RowPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: configuration.isPressed)
+    }
+}
+
 /// A circular transport key.
 struct KeyButton: View {
     let systemImage: String
     var size: CGFloat = 40
     var filled = false
+    /// The record's own colour when the caller has one — a player lit by the
+    /// cover looks like it belongs to the song instead of to the app.
+    var tint: Color = Theme.accent
     let action: () -> Void
+
+    /// White glyphs on a white panel are the one thing a pastel cover must not do, so the
+    /// key takes the player's ink when there is one. Outside the player there is none and
+    /// the default is the app's own light-on-dark, which is what this always was.
+    @Environment(\.playerInk) private var ink
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: size * 0.42, weight: .semibold))
-                .foregroundColor(filled ? Theme.background : Theme.textPrimary)
+                .foregroundColor(filled ? Theme.background : ink.primary)
                 .frame(width: size, height: size)
-                .background(filled ? Theme.accent : Theme.panelLift)
+                .background(filled ? tint : (ink.isLight ? Color(white: 0.86) : Theme.panelLift))
                 .clipShape(Circle())
                 .overlay(
-                    Circle().strokeBorder(filled ? Color.clear : Theme.edgeStrong, lineWidth: 1)
+                    Circle().strokeBorder(
+                        filled ? Color.clear : (ink.isLight ? Color.black.opacity(0.10) : Theme.edgeStrong),
+                        lineWidth: 1
+                    )
                 )
         }
         .buttonStyle(PressShrinkStyle())
@@ -120,6 +141,8 @@ struct ArtworkView: View {
             if let image {
                 Image(uiImage: image)
                     .resizable()
+                    .interpolation(.high)
+                    .antialiased(true)
                     .aspectRatio(contentMode: .fill)
             } else {
                 ZStack {
@@ -146,6 +169,11 @@ struct TrackRow: View {
     let track: Track
     var isCurrent = false
     var showsTech = true
+    @EnvironmentObject private var player: LocalPlayer
+
+    /// The metadata sheet, opened by holding the row. The owner asked for a long press on a song
+    /// to reach it, and a row is where songs are: one place, so every list in the app gets it.
+    @State private var showingInfo = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -194,6 +222,12 @@ struct TrackRow: View {
         .padding(.vertical, 7)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .contextMenu {
+            TrackMenuItems(track: track, onInfo: { showingInfo = true })
+        }
+        .sheet(isPresented: $showingInfo) {
+            SongInfoScreen(track: track)
+        }
     }
 }
 

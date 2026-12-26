@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import UIKit
 
@@ -11,11 +12,21 @@ import UIKit
 @MainActor
 final class StreamCache: ObservableObject {
     @Published private(set) var busyIDs: Set<String> = []
+    /// Mixed: the address each streamed song plays from, and the copy saved from that address.
+    /// Keeping them means a save never resolves the song a second time while it plays.
+    private var streamedTracks: [String: Track] = [:]
+    private var savedStreams: [String: URL] = [:]
+    /// Bumped whenever a cover arrives for a row that was drawn without one. The queue and
+    /// the player's cover are built from placeholders, and a placeholder has no artwork
+    /// until this fetches it.
+    @Published private(set) var artworkRevision = 0
     @Published private(set) var lastError: String?
 
     static let shared = StreamCache()
 
     private let folder: URL
+    /// Add-on manifests already read, so a track does not cost a manifest request each time.
+    private var addonManifests: [String: AddonClient.Manifest] = [:]
     private var artworkMemory: [String: Data] = [:]
 
     private init() {
@@ -29,16 +40,632 @@ final class StreamCache: ObservableObject {
     /// A YouTube Music row: find playable audio for it, then treat it as any
     /// other track. Returns nil with `lastError` set when nothing matches well
     /// enough to play.
-    func track(for remote: RemoteTrack) async -> Track? {
-        guard let song = await SourceMatcher.bestMatch(for: remote) else {
-            lastError = "No playable source for \u{201C}\(remote.title)\u{201D}"
+    /// A stand-in for a remote track, so the player can open on the tap rather
+    /// than after the download. The URL is deliberately not a file: it can
+    /// never be opened, and `AppState` refuses to count it as a play.
+    nonisolated func placeholder(for remote: RemoteTrack) -> Track {
+        Track(
+            url: URL(string: "prism-pending://track/\(remote.id)") ?? URL(fileURLWithPath: "/prism-pending"),
+            title: remote.title,
+            artist: SubtitleCredit.names(in: remote.artist),
+            album: remote.album,
+            duration: remote.duration,
+            sampleRate: 44_100,
+            bitDepth: 0,
+            bitrateKbps: 0,
+            format: "AAC",
+            artworkData: nil,
+            sizeBytes: 0,
+            albumID: remote.albumID,
+            artistID: remote.artistID,
+            artistLinks: remote.artistLinks,
+            videoID: remote.id
+        )
+    }
+
+    /// The key `Track.artwork` looks under, for a track that has not been downloaded: the
+    /// placeholder's URL path. Keeping it in one function means the fetch and the lookup
+    /// cannot drift apart.
+    static func placeholderArtworkKey(for videoID: String) -> String {
+        // Taken from the same URL the placeholder track is built with, so the key is the
+        // track's own `id` (its URL path) by construction. A hand-written "/track/" prefix
+        // never matched the path "/<id>", and the queue's covers were never found.
+        URL(string: "prism-pending://track/\(videoID)")?.path ?? "/" + videoID
+    }
+
+    /// Downloads the covers for a list of catalogue rows — a queue, an album, a playlist —
+    /// into the same cache `Track.artwork` reads. Without this every row that had not been
+    /// played yet was a grey square, and the player's cover was the app's placeholder rather
+    /// than the record's sleeve.
+    ///
+    /// Fire and forget on purpose: nothing waits for a cover.
+    func prefetchArtwork(for remotes: [RemoteTrack]) {
+        for remote in remotes {
+            prefetchArtwork(for: remote)
+        }
+    }
+
+    func prefetchArtwork(for remote: RemoteTrack) {
+        let key = StreamCache.placeholderArtworkKey(for: remote.id)
+        if ArtworkCache.shared.object(forKey: key as NSString) != nil { return }
+        guard !artworkInFlight.contains(key) else { return }
+        artworkInFlight.insert(key)
+
+        Task {
+            defer { artworkInFlight.remove(key) }
+            guard let url = await ArtworkSource.current.coverURL(for: remote),
+                  let data = await ArtworkSquare.fetch(url),
+                  let image = UIImage(data: data)
+            else { return }
+            ArtworkCache.shared.setObject(image, forKey: key as NSString)
+            artworkRevision += 1
+        }
+    }
+
+    private var artworkInFlight: Set<String> = []
+
+    /// Posted when the artwork source or quality changes. The player listens, and re-reads the
+    /// covers of what is playing and what is next.
+    nonisolated static let artworkSettingChanged = Notification.Name("prism.artworkSettingChanged")
+
+    /// The two settings as one string. Anything that caches a picture's derived values (palette,
+    /// luminance) keys them with this, so a changed setting is a new key, not a stale colour.
+    nonisolated static var settingsStamp: String {
+        ArtworkSource.current.rawValue + "|" + ArtworkQuality.current.rawValue
+    }
+
+    /// The cache key for a track's derived artwork values under the current settings.
+    nonisolated static func artworkKey(_ id: String) -> String {
+        id + "|" + settingsStamp
+    }
+
+    /// Called when the artwork source changes: covers already downloaded came from the other
+    /// source, so they are dropped and fetched again the next time they are shown.
+    func artworkSourceChanged() {
+        artworkMemory.removeAll()
+        ArtworkCache.shared.removeAllObjects()
+        artworkRevision += 1
+        NotificationCenter.default.post(name: Self.artworkSettingChanged, object: nil)
+    }
+
+    /// The cover a streamed song should show under the current settings. Falls back to the other
+    /// source when the chosen one has no picture for it. Nil for a song that has no streamed cover.
+    func currentArtwork(for track: Track) async -> Data? {
+        let youTube = await TopicArtwork.url(title: track.title, artist: track.artist, fallback: track.youTubeArtwork)
+        let jioSaavn = track.jioSaavnArtwork
+        let url = ArtworkSource.current == .youTube ? (youTube ?? jioSaavn) : (jioSaavn ?? youTube)
+        guard let url else { return nil }
+        return await ArtworkSquare.fetch(url)
+    }
+
+    /// `choosing` is true for the one resolution a person started — the row they pressed. Only
+    /// there is a popup allowed: a prefetch or a queue fill happening in the background must
+    /// never put a question on the screen.
+    func track(for remote: RemoteTrack, choosing: Bool = false, forceDownload: Bool = false) async -> Track? {
+        guard var track = await resolveTrack(for: remote, choosing: choosing, forceDownload: forceDownload) else { return nil }
+        // Every song carries the YouTube Music id it was picked by, whichever source it came from.
+        // Likes and dislikes are sent to the account by that id, so a JioSaavn or add-on song needs it too.
+        if track.videoID == nil { track.videoID = remote.id }
+        return track
+    }
+
+    private func resolveTrack(for remote: RemoteTrack, choosing: Bool, forceDownload: Bool) async -> Track? {
+        let started = Date()
+        defer { Trace.mark("track \(Int(Date().timeIntervalSince(started) * 1000)) ms \(remote.title.prefix(18))") }
+        // A song saved in Mixed plays from its file, with the EQ and ReplayGain that a file has.
+        if !forceDownload, let saved = savedStreams[remote.id], FileManager.default.fileExists(atPath: saved.path),
+           var copy = streamedTracks[remote.id] {
+            copy.url = saved
+            copy.streamHeaders = nil
+            copy.streamKey = nil
+            return copy
+        }
+        // Streaming and Mixed: the song plays from its network address and nothing is saved first.
+        // A song with no address falls through to the download below.
+        if !forceDownload, DevOptions.shared.songSource != .download, let streamed = await streamTrack(for: remote) {
+            return streamed
+        }
+        if choosing {
+            let options = await SourceMatcher.choices(for: remote)
+            if options.count > 1,
+               let picked = await CandidateChooser.shared.ask(track: remote, options: options),
+               let track = await track(for: picked, remoteArtwork: remote.artworkURL) {
+                return track
+            }
+        }
+        // The listener's add-ons come first, in the order they were added. Data saver skips them.
+        if !ProviderPrefs.shared.dataSaverOn, let track = await addonTrack(for: remote) { return track }
+        // Then JioSaavn: it is faster, gives a better bitrate, and is where most
+        // of the catalogue lives.
+        if let song = await SourceMatcher.bestMatch(for: remote) {
+            if let track = await track(for: song, remoteArtwork: remote.artworkURL) { return track }
+        }
+        // Not there, or there but unplayable. YouTube Music is the last resort.
+        Trace.mark("yt fallback: \(remote.title.prefix(22))")
+        return await youTubeTrack(for: remote)
+    }
+
+    /// The song's audio as a network address, for the streaming player. The sources are tried in
+    /// the order the download path uses: the add-ons, then JioSaavn, then YouTube Music. The first
+    /// address that answers is used. nil when none does, and the caller downloads instead.
+    func streamTrack(for remote: RemoteTrack) async -> Track? {
+        if ProviderPrefs.shared.fasterLoadingOn {
+            let raced = await firstStreamTrack(for: remote)
+            if let raced { streamedTracks[remote.id] = raced }
+            return raced
+        }
+        let found: Track?
+        var step = Date()
+        func lap(_ name: String, _ hit: Bool) {
+            Trace.mark("stream \(name) \(hit ? "hit" : "miss") \(Int(Date().timeIntervalSince(step) * 1000)) ms \(remote.title.prefix(18))")
+            step = Date()
+        }
+        if let track = await addonStreamTrack(for: remote) {
+            lap("addon", true)
+            found = track
+        } else {
+            lap("addon", false)
+            if let track = await saavnStreamTrack(for: remote) {
+                lap("saavn", true)
+                found = track
+            } else {
+                lap("saavn", false)
+                found = await youTubeStreamTrack(for: remote)
+                lap("youtube", found != nil)
+            }
+        }
+        if let found { streamedTracks[remote.id] = found }
+        return found
+    }
+
+    /// Mixed: saves a streamed song in the background, from the address it already plays from. The
+    /// song is not searched for or resolved again, so this is one download, off the main thread.
+    /// A source that streams in segments (HLS) has no single file to save, so it is skipped.
+    func saveStreamedCopy(for remote: RemoteTrack) async {
+        guard let streamed = streamedTracks[remote.id], savedStreams[remote.id] == nil else { return }
+        let address = streamed.url
+        guard !address.absoluteString.lowercased().contains(".m3u8") else { return }
+        let ext = streamed.format.lowercased()
+        guard ["m4a", "mp3", "flac", "aac", "mp4", "wav"].contains(ext) else { return }
+
+        var request = URLRequest(url: address)
+        request.setValue(AddonClient.userAgent, forHTTPHeaderField: "User-Agent")
+        for (name, value) in streamed.streamHeaders ?? [:] {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        do {
+            let (temporary, response) = try await URLSession.shared.download(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+            guard status == 200 else {
+                Trace.mark("stream save refused \(status) for \(remote.title.prefix(18))")
+                return
+            }
+            let file = folder.appendingPathComponent("stream-\(remote.id).\(ext)")
+            try? FileManager.default.removeItem(at: file)
+            try FileManager.default.moveItem(at: temporary, to: file)
+            savedStreams[remote.id] = file
+            Trace.mark("stream saved \(remote.title.prefix(18))")
+        } catch {
+            Trace.mark("stream save failed: \(error.localizedDescription.prefix(40))")
+        }
+    }
+
+    /// An add-on's address, for the streamed song. DASH is not played, as in the download path.
+    /// Asks every source for the song at once and returns the one with the highest bitrate. nil when
+    /// none answers. A source that is switched off is not asked.
+    func highestStreamTrack(for remote: RemoteTrack) async -> Track? {
+        async let addon = addonStreamTrack(for: remote)
+        async let saavn = saavnStreamTrack(for: remote)
+        async let youtube = youTubeStreamTrack(for: remote)
+        let answers = [await addon, await saavn, await youtube].compactMap { $0 }
+        return answers.max { $0.bitrateKbps < $1.bitrateKbps }
+    }
+
+    /// Asks the add-ons, JioSaavn and YouTube Music at once, and returns the first address that
+    /// answers. The sources that are switched off return nil without a request. The others finish
+    /// in the background and their answers are dropped.
+    private func firstStreamTrack(for remote: RemoteTrack) async -> Track? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Track?, Never>) in
+            let gate = FirstAnswer(continuation, sources: 3)
+            Task { gate.offer(await self.addonStreamTrack(for: remote)) }
+            Task { gate.offer(await self.saavnStreamTrack(for: remote)) }
+            Task { gate.offer(await self.youTubeStreamTrack(for: remote)) }
+        }
+    }
+
+    private func addonStreamTrack(for remote: RemoteTrack) async -> Track? {
+        let addons = await MainActor.run { AddonStore.shared.addons }
+        for addon in addons {
+            guard ProviderPrefs.shared.isAddonOn(addon.base) else { continue }
+            do {
+                let manifest: AddonClient.Manifest
+                if let known = addonManifests[addon.base] {
+                    manifest = known
+                } else {
+                    manifest = try await AddonClient.manifest(addon.base)
+                    addonManifests[addon.base] = manifest
+                }
+                let artist = SubtitleCredit.names(in: remote.artist)
+                let query = [remote.title, artist].filter { !$0.isEmpty }.joined(separator: " ")
+                let rows = try await AddonClient.search(addon.base, query: query, title: remote.title, artist: artist, defaults: manifest.defaults)
+                guard let row = AddonClient.bestRow(rows, for: remote) else { continue }
+                let stream = try await AddonClient.stream(addon.base, id: row.id, defaults: manifest.defaults)
+                if case .dash? = stream.transport { continue }
+                guard await addressAnswers(stream.url, userAgent: AddonClient.userAgent) else { continue }
+                let cover = await ArtworkSource.current.coverURL(for: remote)
+                let artwork = await artworkData(url: cover, key: remote.id)
+                var track = Track(
+                    url: stream.url,
+                    title: remote.title,
+                    artist: remote.artist,
+                    album: remote.album,
+                    duration: remote.duration,
+                    sampleRate: Double(stream.sampleRate ?? 44_100),
+                    bitDepth: stream.bitDepth ?? 0,
+                    bitrateKbps: 0,
+                    format: stream.format.uppercased(),
+                    artworkData: artwork,
+                    sizeBytes: 0,
+                    albumID: remote.albumID,
+                    artistID: remote.artistID,
+                    artistLinks: remote.artistLinks,
+                    videoID: remote.id,
+                    youTubeArtwork: remote.artworkURL
+                )
+                track.streamHeaders = ["User-Agent": AddonClient.userAgent]
+                track.streamKey = "stream:addon:\(addon.base)|\(row.id)"
+                return track
+            } catch {
+                Trace.mark("stream addon refused: \(error.localizedDescription.prefix(50))")
+            }
+        }
+        return nil
+    }
+
+    /// JioSaavn's address, for the streamed song. The match is the one the download path uses.
+    private func saavnStreamTrack(for remote: RemoteTrack) async -> Track? {
+        guard let song = await SourceMatcher.bestMatch(for: remote) else { return nil }
+        guard let stream = try? await JioSaavn.streamURL(for: song) else { return nil }
+        guard await addressAnswers(stream.url, userAgent: nil) else { return nil }
+        let cover = ArtworkSource.current == .youTube
+            ? (remote.artworkURL ?? song.artworkURL)
+            : (song.artworkURL ?? remote.artworkURL)
+        let artwork = await artworkData(url: cover, key: song.id)
+        var track = Track(
+            url: stream.url,
+            title: song.title,
+            artist: song.artist,
+            album: song.album,
+            duration: song.duration,
+            sampleRate: 44_100,
+            bitDepth: 0,
+            bitrateKbps: bitrateFor(song.id, stream.kbps),
+            format: "AAC",
+            artworkData: artwork,
+            sizeBytes: 0,
+            youTubeArtwork: remote.artworkURL,
+            jioSaavnArtwork: song.artworkURL
+        )
+        track.streamKey = "stream:saavn:\(song.id)"
+        return track
+    }
+
+    /// YouTube Music's address. The client that minted it is asked again, once, if its address is
+    /// refused, as the download path does: a refused address is not played by the streaming
+    /// player either.
+    private func youTubeStreamTrack(for remote: RemoteTrack) async -> Track? {
+        var after: String?
+        for _ in 0..<2 {
+            guard let format = try? await YouTubeAudio.audioURL(videoID: remote.id, after: after) else {
+                Trace.mark("stream: no address for \(remote.title.prefix(18))")
+                return nil
+            }
+            // An HLS manifest is not checked here: the player reads it, and a bad one fails there.
+            let usable = format.mimeType == YouTubeAudio.hlsMimeType
+                ? true
+                : await addressAnswers(format.url, userAgent: format.userAgent)
+            if usable {
+                return await youTubeTrack(from: format, for: remote)
+            }
+            Trace.mark("stream: \(format.client) address refused for \(remote.title.prefix(18))")
+            after = format.client
+        }
+        return nil
+    }
+
+    /// Asks for the first bytes of an address, the way the player will. Only a 200 or a 206 counts.
+    private func addressAnswers(_ url: URL, userAgent: String?) async -> Bool {
+        var request = URLRequest(url: url)
+        request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        if let userAgent { request.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
+        request.timeoutInterval = 10
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse else { return false }
+        return http.statusCode == 200 || http.statusCode == 206
+    }
+
+    private func youTubeTrack(from format: YouTubeAudio.Format, for remote: RemoteTrack) async -> Track {
+        let cover = await ArtworkSource.current.coverURL(for: remote)
+        let artwork = await artworkData(url: cover, key: remote.id)
+        var track = Track(
+            url: format.url,
+            title: remote.title,
+            artist: remote.artist,
+            album: remote.album,
+            duration: remote.duration,
+            sampleRate: 44_100,
+            bitDepth: 0,
+            bitrateKbps: bitrateFor(remote.id, format.bitrateKbps),
+            format: "M4A",
+            artworkData: artwork,
+            sizeBytes: 0,
+            albumID: remote.albumID,
+            artistID: remote.artistID,
+            artistLinks: remote.artistLinks,
+            videoID: remote.id,
+            youTubeArtwork: remote.artworkURL
+        )
+        track.streamHeaders = ["User-Agent": format.userAgent]
+        track.streamKey = "stream:\(remote.id)"
+        lastError = nil
+        return track
+    }
+
+    /// Removes a song's saved copy from the cache. The library's downloads are kept elsewhere and
+    /// are not touched. Mixed mode calls this once a streamed song has ended.
+    func discardCachedAudio(for remote: RemoteTrack) {
+        streamedTracks[remote.id] = nil
+        if let saved = savedStreams.removeValue(forKey: remote.id) {
+            try? FileManager.default.removeItem(at: saved)
+        }
+        let base = folder.appendingPathComponent("yt-\(remote.id)")
+        for ext in ["m4a", "aac"] {
+            try? FileManager.default.removeItem(at: base.appendingPathExtension(ext))
+        }
+    }
+
+    /// Asks every saved add-on for its manifest again and replaces the copy kept here, so a changed
+    /// add-on (a new name, a new default) is picked up without relaunching. Returns the state of each
+    /// one by address: "Ready", or the reason it did not answer.
+    func refreshAddonManifests() async -> [String: String] {
+        let addons = AddonStore.shared.addons
+        var states: [String: String] = [:]
+        for addon in addons {
+            do {
+                let manifest = try await AddonClient.manifest(addon.base)
+                addonManifests[addon.base] = manifest
+                AddonStore.shared.rename(addon.base, to: manifest.displayName)
+                states[addon.base] = "Ready"
+            } catch {
+                addonManifests[addon.base] = nil
+                states[addon.base] = error.localizedDescription
+                Trace.mark("addon refresh \(AddonClient.redact(addon.base)) failed")
+            }
+        }
+        return states
+    }
+
+    /// Reads each saved add-on's manifest at launch, so the first track does not pay for a cold
+    /// add-on server (a fresh open waited for the manifest, then the search, then the download).
+    func warmAddons() {
+        // Data saver: the add-ons are not asked, so there is nothing to warm.
+        guard !ProviderPrefs.shared.dataSaverOn else { return }
+        Task {
+            let addons = await MainActor.run { AddonStore.shared.addons }
+            for addon in addons where addonManifests[addon.base] == nil {
+                let started = Date()
+                if let manifest = try? await AddonClient.manifest(addon.base) {
+                    addonManifests[addon.base] = manifest
+                    Trace.mark("addon warm \(AddonClient.redact(addon.base)) \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+                }
+            }
+        }
+    }
+
+    /// The listener's add-ons, asked in the order they were added. Each one is searched for the
+    /// track, and the best row is judged with the same score the JioSaavn match uses. A failure
+    /// is written to the log and the next add-on is asked.
+    private func addonTrack(for remote: RemoteTrack) async -> Track? {
+        let addons = await MainActor.run { AddonStore.shared.addons }
+        if addons.isEmpty { Trace.mark("addons: none saved") }
+        for addon in addons {
+            // Switched off on the Providers page: not asked at all.
+            guard ProviderPrefs.shared.isAddonOn(addon.base) else { continue }
+            let host = AddonClient.redact(addon.base)
+            do {
+                let manifest: AddonClient.Manifest
+                if let known = addonManifests[addon.base] {
+                    manifest = known
+                } else {
+                    manifest = try await AddonClient.manifest(addon.base)
+                    addonManifests[addon.base] = manifest
+                }
+                // The names only: a "Song" or a year in the artist made the add-on search miss.
+                let artist = SubtitleCredit.names(in: remote.artist)
+                let query = [remote.title, artist].filter { !$0.isEmpty }.joined(separator: " ")
+                let searchStarted = Date()
+                let rows = try await AddonClient.search(
+                    addon.base,
+                    query: query,
+                    title: remote.title,
+                    artist: artist,
+                    defaults: manifest.defaults
+                )
+                Trace.mark("addon \(host) \(rows.count) rows in \(Int(Date().timeIntervalSince(searchStarted) * 1000)) ms for \(remote.title.prefix(18))")
+                guard let row = AddonClient.bestRow(rows, for: remote) else { continue }
+                let stream = try await AddonClient.stream(addon.base, id: row.id, defaults: manifest.defaults)
+                return try await addonAudio(stream, key: "\(addon.base)|\(row.id)", remote: remote)
+            } catch {
+                Trace.mark("addon \(host) refused: \(error.localizedDescription.prefix(50))")
+            }
+        }
+        return nil
+    }
+
+    /// The add-on's audio, downloaded once into the cache and played from there. A DASH address is
+    /// refused: this app plays audio files and HLS, not adaptive DASH.
+    private func addonAudio(_ stream: AddonClient.Stream, key: String, remote: RemoteTrack) async throws -> Track {
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        let file: URL
+        let format: String
+        if case .dash? = stream.transport {
+            throw AddonClient.Failure.unsupported("DASH audio")
+        } else if case .hls? = stream.transport {
+            file = folder.appendingPathComponent("addon-\(digest).aac")
+            format = "AAC"
+            if !FileManager.default.fileExists(atPath: file.path) {
+                try await HLSAudio.download(manifest: stream.url, userAgent: AddonClient.userAgent, to: file)
+            }
+        } else {
+            let known = ["flac", "mp3", "m4a", "aac", "mp4", "wav"]
+            let guess = [stream.format.lowercased(), stream.url.pathExtension.lowercased()]
+                .first { known.contains($0) }
+            guard let ext = guess else {
+                throw AddonClient.Failure.unsupported("the audio format \(stream.format.isEmpty ? "unknown" : stream.format)")
+            }
+            file = folder.appendingPathComponent("addon-\(digest).\(ext)")
+            format = ext.uppercased()
+            if !FileManager.default.fileExists(atPath: file.path) {
+                var request = URLRequest(url: stream.url)
+                request.setValue(AddonClient.userAgent, forHTTPHeaderField: "User-Agent")
+                let (temporary, response) = try await URLSession.shared.download(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                guard status == 200 else { throw AddonClient.Failure.http(status) }
+                try? FileManager.default.removeItem(at: file)
+                try FileManager.default.moveItem(at: temporary, to: file)
+            }
+        }
+
+        let artwork = await artworkData(url: remote.artworkURL, key: remote.id)
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+        lastError = nil
+        Trace.mark("addon audio \(format) for \(remote.title.prefix(18))")
+        return Track(
+            url: file,
+            title: remote.title,
+            artist: remote.artist,
+            album: remote.album,
+            duration: remote.duration,
+            sampleRate: Double(stream.sampleRate ?? 44_100),
+            bitDepth: stream.bitDepth ?? 0,
+            bitrateKbps: bitrateFor(remote.id, nil),
+            format: format,
+            artworkData: artwork,
+            sizeBytes: size,
+            albumID: remote.albumID,
+            artistID: remote.artistID,
+            artistLinks: remote.artistLinks,
+            videoID: remote.id,
+            youTubeArtwork: remote.artworkURL
+        )
+    }
+
+    /// The last resort, and a real one: YouTube Music's own audio.
+    private func youTubeTrack(for remote: RemoteTrack) async -> Track? {
+        guard !busyIDs.contains(remote.id) else { return nil }
+        busyIDs.insert(remote.id)
+        defer { busyIDs.remove(remote.id) }
+
+        do {
+            // The audio is an MP4 when the plain offer worked, or ADTS AAC when it came from HLS.
+            let base = folder.appendingPathComponent("yt-\(remote.id)")
+            let mp4 = base.appendingPathExtension("m4a")
+            let aac = base.appendingPathExtension("aac")
+            let url: URL
+            if let existing = [mp4, aac].first(where: { FileManager.default.fileExists(atPath: $0.path) }) {
+                url = existing
+            } else {
+                url = try await fetchAudio(remote: remote, mp4: mp4, aac: aac)
+            }
+
+            let cover = await ArtworkSource.current.coverURL(for: remote)
+            let artwork = await artworkData(url: cover, key: remote.id)
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+            lastError = nil
+
+            return Track(
+                url: url,
+                title: remote.title,
+                artist: remote.artist,
+                album: remote.album,
+                duration: remote.duration,
+                sampleRate: 44_100,
+                bitDepth: 0,
+                bitrateKbps: bitrateFor(remote.id, nil),
+                format: "M4A",
+                artworkData: artwork,
+                sizeBytes: size,
+                albumID: remote.albumID,
+                artistID: remote.artistID,
+                artistLinks: remote.artistLinks,
+                videoID: remote.id,
+                youTubeArtwork: remote.artworkURL
+            )
+        } catch {
+            lastError = "Not on JioSaavn, and YouTube Music would not serve it: \(error.localizedDescription)"
+            Trace.mark("yt fallback failed: \(error.localizedDescription.prefix(40))")
             return nil
         }
-        return await track(for: song)
+    }
+
+    /// Resolve an address and download it, asking again from the next client if the address is
+    /// refused.
+    ///
+    /// An address YouTube hands out is bound to a session, a client and an address family, and
+    /// a CDN that no longer likes any of that answers 403 halfway through a song. The reference
+    /// app calls the answer to that a "fresh" address; here it is one more ask, starting from
+    /// the client *after* the one that just failed, so the second attempt is a different
+    /// question rather than the same one with a new timestamp.
+    private func fetchAudio(remote: RemoteTrack, mp4 url: URL, aac: URL) async throws -> URL {
+        var after: String?
+        var lastError: Error = YouTubeAudioError.unplayable("no client answered")
+
+        for attempt in 0..<2 {
+            let format: YouTubeAudio.Format
+            do {
+                format = try await YouTubeAudio.audioURL(videoID: remote.id, after: after)
+            } catch {
+                // Every client refused to name an address: a second round would ask the same
+                // clients the same question.
+                throw error
+            }
+
+            do {
+                if format.mimeType == YouTubeAudio.hlsMimeType {
+                    try await HLSAudio.download(manifest: format.url, userAgent: format.userAgent, to: aac)
+                    return aac
+                }
+                // The same User-Agent the address was minted under: see `YouTubeAudio.Format`.
+                var download = URLRequest(url: format.url)
+                download.setValue(format.userAgent, forHTTPHeaderField: "User-Agent")
+                // The names of the address's parameters, never their values: enough to tell
+                // whether a refused address carried a PO token (`pot`) or a throttle key (`n`).
+                let names = (URLComponents(url: format.url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
+                    .map(\.name).sorted().joined(separator: ",")
+                Trace.mark("yt.audio \(format.client) download params \(names.prefix(200))")
+                let (temporary, response) = try await URLSession.shared.download(for: download)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                guard status == 200 else { throw YouTubeAudioError.http(status) }
+                try? FileManager.default.removeItem(at: url)
+                try FileManager.default.moveItem(at: temporary, to: url)
+                bitrateFor(remote.id, format.bitrateKbps)
+                return url
+            } catch {
+                lastError = error
+                after = format.client
+                Trace.mark("yt.audio \(format.client) refused the download: \(error.localizedDescription.prefix(30))")
+                try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(at: aac)
+                if attempt == 1 { break }
+            }
+        }
+        throw lastError
     }
 
     /// Downloads (once) and returns a `Track` ready for the player.
-    func track(for song: SaavnSong) async -> Track? {
+    /// `remoteArtwork` is the cover YouTube Music gave the row this song was matched to, when
+    /// there is one. Both covers are kept on the track, so the player can follow the setting.
+    func track(for song: SaavnSong, remoteArtwork: URL? = nil) async -> Track? {
         guard !busyIDs.contains(song.id) else { return nil }
         busyIDs.insert(song.id)
         defer { busyIDs.remove(song.id) }
@@ -55,7 +682,10 @@ final class StreamCache: ObservableObject {
                 bitrateFor(song.id, stream.kbps)
             }
 
-            let artwork = await artworkData(for: song)
+            let cover = ArtworkSource.current == .youTube
+                ? (remoteArtwork ?? song.artworkURL)
+                : (song.artworkURL ?? remoteArtwork)
+            let artwork = await artworkData(url: cover, key: song.id)
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
 
             return Track(
@@ -69,7 +699,9 @@ final class StreamCache: ObservableObject {
                 bitrateKbps: bitrateFor(song.id, nil),
                 format: "AAC",
                 artworkData: artwork,
-                sizeBytes: size
+                sizeBytes: size,
+                youTubeArtwork: remoteArtwork,
+                jioSaavnArtwork: song.artworkURL
             )
         } catch {
             lastError = error.localizedDescription
@@ -86,21 +718,36 @@ final class StreamCache: ObservableObject {
         return bitrates[id] ?? 0
     }
 
-    private func artworkData(for song: SaavnSong) async -> Data? {
-        if let cached = artworkMemory[song.id] { return cached }
-        guard let url = song.artworkURL else { return nil }
-        guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = UIImage(data: data)
-        else { return nil }
-        // 500×500 is more than any surface here draws, and keeps the cache small.
-        let side: CGFloat = 500
-        let format = UIGraphicsImageRendererFormat.default()
-        format.scale = 1
-        let rendered = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
-            image.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-        }
-        let jpeg = rendered.jpegData(compressionQuality: 0.82)
-        artworkMemory[song.id] = jpeg
+    private func artworkData(url: URL?, key: String) async -> Data? {
+        if let cached = artworkMemory[key] { return cached }
+        guard let url, let jpeg = await ArtworkSquare.fetch(url) else { return nil }
+        artworkMemory[key] = jpeg
         return jpeg
+    }
+}
+
+/// Hands the first usable answer to a waiting caller, and nil once every source has said no.
+private final class FirstAnswer {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Track?, Never>?
+    private var pending: Int
+
+    init(_ continuation: CheckedContinuation<Track?, Never>, sources: Int) {
+        self.continuation = continuation
+        pending = sources
+    }
+
+    func offer(_ track: Track?) {
+        lock.lock()
+        defer { lock.unlock() }
+        pending -= 1
+        guard let waiting = continuation else { return }
+        if let track {
+            continuation = nil
+            waiting.resume(returning: track)
+        } else if pending == 0 {
+            continuation = nil
+            waiting.resume(returning: nil)
+        }
     }
 }

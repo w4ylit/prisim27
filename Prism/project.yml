@@ -21,6 +21,22 @@ settings:
       SWIFT_OPTIMIZATION_LEVEL: "-O"
       ENABLE_NS_ASSERTIONS: "NO"
       DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+packages:
+  # SwiftyTube and SwiftyJS, vendored from github.com/SwiftyMedia (GPL-3.0), lowered from iOS 17 to the
+  # iOS 15 floor; see Packages/SwiftyTube/README-PRISM.md for the changes made.
+  SwiftyJS:
+    path: ../Packages/SwiftyJS
+  SwiftyTube:
+    path: ../Packages/SwiftyTube
+  # GRDB: the SQLite layer for the lyrics cache and listening history (Trop's storage, iOS 11+).
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    from: 6.29.3
+  # Xiph Opus, vendored source (see Packages/Opus/README.md). iOS ships no Opus
+  # decoder, and the owner's .m4a files are Opus in an MP4 container.
+  Opus:
+    path: ../Packages/Opus
+
 targets:
   Prism:
     type: application
@@ -39,6 +55,11 @@ targets:
       - Assets.xcassets
       # Prism/Legacy/ is the previous UI, kept for reference only and
       # deliberately excluded from the build.
+      # - Legacy
+    dependencies:
+      - package: Opus
+      - package: GRDB
+      - package: SwiftyTube
     info:
       path: Generated/Info.plist
       properties:

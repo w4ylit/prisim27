@@ -9,6 +9,19 @@ struct LyricLine: Identifiable, Equatable {
     let text: String
     /// False for plain (untimed) lyrics: never highlighted, never seeks.
     var isTimed: Bool = true
+    /// Word timings, when the source has them (word-synced TTML). Empty for line-synced lyrics.
+    /// When present, the sung fill follows these instead of guessing from the next line.
+    var words: [LyricWord] = []
+    /// Backing vocals (`[bg:...]` lines) that belong to this line. Only the Mornye style shows
+    /// them, under the lead line, once it is sung. Other styles never draw them.
+    var backing: [String] = []
+}
+
+/// One sung word with its own start and end, in seconds.
+struct LyricWord: Equatable {
+    let start: TimeInterval
+    let end: TimeInterval
+    let text: String
 }
 
 /// Pure lyric-format helpers. Kept free of UIKit/player dependencies so the
@@ -19,10 +32,23 @@ enum LyricParser {
     ///
     /// Handles multiple timestamps per line (`[00:10.00][00:40.00]Chorus`),
     /// comma decimal separators (`[00:03,50]`), and skips metadata tags
-    /// (`[ar:...]`, `[ti:...]`) as well as lines without text.
+    /// (`[ar:...]`, `[ti:...]`). Timed lines with no text are kept as instrumental breaks.
     static func parseLRC(_ lrc: String) -> Array<LyricLine> {
         var out = Array<LyricLine>()
+        var leadIndices = Array<Int>()
         for raw in lrc.components(separatedBy: .newlines) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.lowercased().hasPrefix("[bg:") {
+                // Backing vocals: attach to the lead line above instead of showing as a line.
+                if let close = trimmed.lastIndex(of: "]") {
+                    let inner = trimmed[trimmed.index(trimmed.startIndex, offsetBy: 4)..<close]
+                    let backing = stripWordTimes(inner.trimmingCharacters(in: .whitespacesAndNewlines))
+                    if !backing.isEmpty {
+                        for i in leadIndices { out[i].backing.append(backing) }
+                    }
+                }
+                continue
+            }
             var rest = Substring(raw)
             var times = Array<TimeInterval>()
             while rest.first == "[" {
@@ -33,13 +59,40 @@ enum LyricParser {
                 rest = rest[rest.index(after: close)...]
             }
             guard !times.isEmpty else { continue }
-            let text = rest.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { continue }
+            // An empty line is an instrumental break: it is kept so the panel can show dots.
+            let text = stripWordTimes(rest.trimmingCharacters(in: .whitespacesAndNewlines))
+            leadIndices = []
             for time in times {
+                leadIndices.append(out.count)
                 out.append(LyricLine(time: time, text: text))
             }
         }
         return out.sorted { $0.time < $1.time }
+    }
+
+    /// Removes word-timing tags (`<mm:ss.xx>`) from a line of enhanced LRC. The line keeps its own
+    /// time and its words; the per-word tags are dropped, so they never show up as text.
+    static func stripWordTimes(_ text: String) -> String {
+        var out = ""
+        var inTag = false
+        var tag = ""
+        for character in text {
+            if inTag {
+                if character == ">" {
+                    inTag = false
+                    if timestamp(tag) == nil { out += "<" + tag + ">" }
+                } else {
+                    tag.append(character)
+                }
+            } else if character == "<" {
+                inTag = true
+                tag = ""
+            } else {
+                out.append(character)
+            }
+        }
+        if inTag { out += "<" + tag }
+        return out.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
     /// Converts plain (untimed) lyrics into lines that are never highlighted

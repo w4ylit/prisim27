@@ -1,18 +1,43 @@
+import AVKit
 import SwiftUI
 
-/// The player. BitChord's layout, not Crest's: artwork high and centred, the
-/// titles under it, a hairline scrubber, a transport row with the play key
-/// flanked by shuffle and repeat, and a row of small icon keys at the bottom.
+/// The player, in the shape of the record: a large cover with its own blur behind
+/// it, and one panel holding everything you touch.
 ///
-/// Lyrics and the queue are **pushed** — they take the whole screen. Nothing
-/// lives in a strip at the bottom, and nothing is a sheet.
+/// The cover is the biggest thing on the screen because the record is the point.
+/// The controls sit in a single rounded panel underneath it — times flanking a
+/// hairline scrubber, the title, the transport, and one row of quieter keys — so
+/// nothing floats loose and nothing is oversized. Lyrics and the queue open over
+/// the top from the three keys at the very bottom, which is where a thumb already
+/// is.
 struct NowPlayingView: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var dev = DevOptions.shared
+
+    /// What the ink is decided from: the picture's own average, with the palette only
+    /// breaking ties. See `PlayerInk.forCover`.
+    private var coverInk: PlayerInk {
+        let palette = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+        let mean = CoverTone.meanLuminance(
+            for: player.current?.artworkData,
+            key: StreamCache.artworkKey(player.current?.id ?? "")
+        )
+        return PlayerInk.forCover(palette: palette, mean: mean, force: dev.inkForce)
+    }
 
     var body: some View {
         PlayerBody()
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            // Above the body, which is the only place that works. An environment value
+            // set inside a view's own body is visible to that view's children and not to
+            // its own `@Environment` properties — `content` is a computed property of
+            // `PlayerBody`, so every `ink.` inside it resolved at `PlayerBody`, and
+            // `PlayerBody` was reading the default. The panel, the footer and the type
+            // all stayed white over a pastel sleeve, which is exactly what "pastel and
+            // very dark look the same" was.
+            .environment(\.playerInk, coverInk)
+            // Square edges: the card is the screen, not a floating sheet. The
+            // slide animation is untouched — the shell still offsets it.
             .ignoresSafeArea(edges: .bottom)
     }
 }
@@ -20,25 +45,68 @@ struct NowPlayingView: View {
 // MARK: - Body
 
 private struct PlayerBody: View {
+    @Environment(\.playerInk) private var ink
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: LocalPlayer
+    @EnvironmentObject private var downloads: DownloadStore
+    /// Read, not observed: this only answers "do I own a page for this artist or album?",
+    /// and the answer changes with the library, not with playback.
+    @EnvironmentObject private var library: LocalLibrary
+    @ObservedObject private var volume = SystemVolume.shared
+    /// Observed for one reason: the covers for a queue of not-yet-played tracks arrive
+    /// asynchronously, and the rows have to redraw when they do.
+    @ObservedObject private var stream = StreamCache.shared
+    /// Observed, not merely read: the lyrics knobs are tuned in the workbench and have to
+    /// take effect on the screen they change, not on the next unrelated redraw.
+    @ObservedObject private var dev = DevOptions.shared
 
-    /// What is covering the player. Full screen, as asked, but rendered by the
-    /// player itself: a `NavigationView` torn down while a gesture is live is
-    /// the thing that crashed on close.
+
     private enum Route { case lyrics, queue }
 
+    /// True while the lyrics page covers the player. Written as a pattern match rather
+    /// than `route == .lyrics` so it reads as a Bool without asking the enum to be
+    /// Equatable, and so the animation key is a plain value.
+    private var immersiveLyrics: Bool {
+        if case .lyrics = route { return true }
+        return false
+    }
+
     @State private var route: Route?
-    @State private var drag: CGFloat = 0
+    /// The top edge of the translucent panel, in the player's coordinate space.
+    @State private var pillTop: CGFloat = 0
+    /// The metadata sheet. Base layer for now: the facts the file already carries.
+    @State private var showingInfo = false
+    /// The lyric options bar, opened by the pen in the lyrics title row.
+    @State private var lyricsOptionsOpen = false
+    /// The which-recording question, when the catalogue offered more than one answer.
+    @ObservedObject private var chooser = CandidateChooser.shared
+    @ObservedObject private var ratings = TrackRatings.shared
+    @State private var sheetDrag: CGFloat = 0
     @State private var scrubFraction: Double?
     @State private var isClosing = false
 
     var body: some View {
         // Parked off-screen, the player builds nothing: the container keeps its
-        // identity so nothing is ever unmounted mid-interaction, but the tree
-        // behind it must not redraw five times a second for nobody.
+        // identity so nothing is unmounted mid-interaction, but the tree behind
+        // it must not redraw five times a second for nobody.
         if app.showPlayer || isClosing {
+            // The ink comes from `NowPlayingView`, one level up: set here it reached the
+            // children and never this struct's own `@Environment`.
             content
+                .sheet(isPresented: $showingInfo) {
+                    if let track = player.current {
+                        SongInfoScreen(track: track)
+                    }
+                }
+                // Above everything the player draws: the question is about the song that is
+                // being fetched, and it is answered by looking at four rows, not by reading.
+                .overlay {
+                    if let question = chooser.question {
+                        CandidateChoiceOverlay(question: question)
+                            .zIndex(2)
+                    }
+                }
+                .animation(Motion.quick, value: chooser.question?.id)
         } else {
             Color.clear
         }
@@ -47,102 +115,905 @@ private struct PlayerBody: View {
     @ViewBuilder
     private var content: some View {
         GeometryReader { geo in
-        // The SE is 320 x 568. A 208pt cover plus the fixed rows is taller than
-        // the screen, which is why the footer went off the bottom. Everything
-        // below is derived from the height we actually have.
-        let compact = geo.size.height < 640
-        let artSize = min(geo.size.width - 96, compact ? geo.size.height * 0.30 : 208)
-        let sidePadding: CGFloat = compact ? 14 : 18
+            // The player draws under the status bar, so its own measurement
+            // includes space the system owns. Subtract it before deciding
+            // anything, or the footer hides behind the clock on an SE.
+            let insets = ScreenMetrics.safeAreaInsets
+            let usable = max(0, geo.size.height - insets.top - insets.bottom)
+            let compact = usable < 640
+            let side = compact ? 14.0 : 20.0
 
-        ZStack {
-            background
-            if let track = player.current {
-                VStack(spacing: 0) {
-                    grabBand
-                    Spacer(minLength: compact ? 4 : 2)
-                    artwork(track, size: artSize)
-                    Spacer(minLength: compact ? 8 : 6)
-                    titles(track)
-                        .padding(.top, compact ? 8 : 12)
-                    scrubber
-                        .padding(.top, compact ? 7 : 10)
-                    transport
-                        .padding(.top, compact ? 2 : 6)
-                    keys
-                        .padding(.top, compact ? 4 : 10)
-                    if let error = player.lastError {
-                        Text(error)
-                            .font(Theme.mono(8))
-                            .foregroundColor(Theme.accent.opacity(0.9))
-                            .lineLimit(compact ? 2 : 1)
-                            .padding(.top, compact ? 3 : 6)
+            // The cover gets what is left, not a share of the screen. An SE 1st
+            // generation is 568 tall and the status bar takes 20 of it, so a
+            // percentage was always going to be a coin toss — and a coin toss is
+            // what cropped the panel off the bottom.
+            let grabHeight: CGFloat = compact ? 16 : 22
+            // A concrete square, not a flexible one. Flexible children in a stack
+            // that already fills its parent is exactly how the cover ended up
+            // drawn outside the layout and over the panel.
+            let coverSide = max(96, min(geo.size.width - side * 2, usable * (compact ? 0.44 : 0.50)))
+
+            ZStack {
+                background(pillTop: pillTop)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .clipped()
+                    // With the lyrics open the artwork behind the lines softens, so they can be read.
+                    .blur(radius: route == .lyrics ? CGFloat(DevOptions.shared.lyricsArtBlur) : 0)
+                    // Blurring fades the edges of the layer to transparent, and the page underneath
+                    // showed through the top and bottom. An opaque floor under it keeps the player whole.
+                    .background(Theme.background)
+                    .animation(Motion.gentle, value: route == .lyrics)
+                if let track = player.current {
+                    // Nothing here is given a fixed height except the grab band,
+                    // and the cover is an aspect-ratio image inside a maximum.
+                    // It can only ever get smaller, which is the only guarantee
+                    // that matters on a 568-point screen. Forcing a frame on this
+                    // stack was what pushed the panel off the right edge: the
+                    // shell already owns the geometry, and a second opinion
+                    // inside it fought the transition.
+                    VStack(spacing: 0) {
+                        // Lyrics are the one screen where the artwork answers a
+                        // question nobody is asking. It fades rather than vanishes —
+                        // the field behind it is already the record, abstracted — and
+                        // it stops taking touches while invisible, so a tap on empty
+                        // space cannot seek a hidden scrubber.
+                        Group {
+                            grabBand(height: grabHeight)
+                            // With the cover backdrop on, the zoomed artwork behind the player
+                            // is the cover: the square one is not drawn, and the space it had
+                            // is given to the page.
+                            // Only full screen artwork replaces the square. The cover backdrop is an
+                            // extra layer behind the page and leaves the square where it is.
+                            if app.playerFullscreenArt {
+                                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+                            } else {
+                                cover(track, side: coverSide)
+                            }
+                            Spacer(minLength: compact ? 10 : 14)
+                            panel(track, compact: compact)
+                                .background(
+                                    GeometryReader { proxy in
+                                        Color.clear.preference(
+                                            key: PillTopKey.self,
+                                            value: proxy.frame(in: .named("player")).minY
+                                        )
+                                    }
+                                )
+                        }
+                        .opacity(immersiveLyrics ? 0 : 1)
+                        .scaleEffect(immersiveLyrics ? CGFloat(DevOptions.shared.lyricsScaleDown) : 1)
+                        .allowsHitTesting(!immersiveLyrics)
+
+                        Spacer(minLength: 0)
+                        // With the lyrics open the queue, down and lyrics keys sit behind that pill:
+                        // hidden, and not tappable through it.
+                        footer(compact: compact)
+                            .opacity(route == .lyrics ? 0 : (immersiveLyrics ? 0.35 : 1))
+                            .allowsHitTesting(route != .lyrics)
                     }
-                    Spacer(minLength: compact ? 4 : 6)
-                }
-                .padding(.horizontal, sidePadding)
-                .padding(.bottom, 8)
-                .offset(y: drag)
-            } else {
-                VStack(spacing: 10) {
-                    Text("Nothing Playing")
-                        .font(Theme.title(17))
-                        .foregroundColor(Theme.textSecondary)
-                    Button("Close") { close() }
-                        .font(Theme.detail(13))
-                        .foregroundColor(Theme.accent)
-                }
-            }
+                    .animation(
+                        .easeInOut(duration: DevOptions.shared.lyricsFade),
+                        value: immersiveLyrics
+                    )
+                    .padding(.horizontal, side)
+                    .padding(.top, insets.top)
+                    .padding(.bottom, max(4, insets.bottom * 0.3))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            if let route {
-                routeView(route)
-                    .transition(.move(edge: .trailing))
-                    .zIndex(3)
+                } else {
+                    VStack(spacing: 10) {
+                        Text("Nothing Playing")
+                            .font(Theme.title(17))
+                            .foregroundColor(ink.secondary)
+                        Button("Close") { close() }
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.accent)
+                    }
+                }
+
+                if let route {
+                    sheet(route, height: geo.size.height)
+                        .transition(.move(edge: .bottom))
+                        .zIndex(3)
+                }
             }
-        }
+            .coordinateSpace(name: "player")
+            .onPreferenceChange(PillTopKey.self) { pillTop = $0 }
         }
     }
 
-    /// Full-screen lyrics or queue, with a back chevron. Same content as the
-    /// pushed screens used to have, minus the navigation controller.
-    @ViewBuilder
-    private func routeView(_ route: Route) -> some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) { self.route = nil }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(route == .lyrics ? "Lyrics" : "Queue")
-                            .font(Theme.micro(11))
-                            .tracking(1)
-                    }
-                    .foregroundColor(Theme.textSecondary)
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+    // MARK: - Background
 
-                Spacer()
+    /// The cover, blurred far past legibility, with the existing tint over it.
+    /// The tint was doing the work alone before; the blur gives it something to
+    /// sit on, so the top of the screen belongs to the record instead of to a
+    /// flat gradient.
+    /// The backdrop's wash is the record's own colours, not black.
+    ///
+    /// A dark tone pulled from the artwork deepens the background while staying part of
+    /// the record; the inverse holds too — a very dark cover gets its lightest tone laid
+    /// over it thinly, so the black stops being crushed. Black only survives as the
+    /// fallback when the palette gives us nothing usable.
+    private var extremes: (darkest: Color, lightest: Color, darkLum: CGFloat, lightLum: CGFloat) {
+        let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+        let sorted = colors.sorted { luminance(of: $0) < luminance(of: $1) }
+        let darkest = sorted.first ?? .black
+        let lightest = sorted.last ?? .white
+        return (darkest, lightest, luminance(of: darkest), luminance(of: lightest))
+    }
 
-                if route == .queue, !player.upNext.isEmpty {
-                    Button("Clear") { player.clearUpNext() }
-                        .font(Theme.micro(10))
-                        .foregroundColor(Theme.accent)
-                }
+    private var washColor: Color {
+        let e = extremes
+        // Very dark artwork: lift with its own lightest tone instead of burying it.
+        return e.lightLum < 0.25 ? e.lightest : e.darkest
+    }
+
+    private var washAmount: Double {
+        let e = extremes
+        if e.lightLum < 0.25 { return 0.10 }   // dark cover: a thin veil of its pale tone
+        if e.darkLum < 0.10 { return 0.55 }    // the record darkens itself
+        if e.darkLum < 0.22 { return 0.70 }
+        if e.darkLum < 0.34 { return 0.80 }
+        return 0.92                            // pastel: its own dark tone fills the base
+    }
+
+    /// The one case where the app overrules the record.
+    ///
+    /// `dominant` can hand back six pale clusters, and the wash above then paints the
+    /// record's own darkest tone at full strength — so if that tone is still pale, the
+    /// player stops being a dark room: a light backdrop with light type on it. The
+    /// owner's rule is that the backdrop stays dark, so here the app supplies the
+    /// darkness, from the same blue-black the rest of the app is built on. 0.30 is where
+    /// a "dark" tone stops being able to hold a dark room.
+    private var darkVeil: Double {
+        let darkest = extremes.darkLum
+        guard darkest > 0.30 else { return 0 }
+        return min(0.86, 0.34 + (darkest - 0.30) * 1.8)
+    }
+
+    private func luminance(of color: Color) -> CGFloat {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    /// The backdrop's gradient, taken from as much of the palette as the record offers.
+    /// Two stops of a six-tone set is the same two colours drawn twice, which is why every
+    /// sleeve moved the same amount: nowhere.
+    private var backdropStops: [Color] {
+        let sorted = (player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette)
+            .sorted { luminance(of: $0) < luminance(of: $1) }
+        let count = min(4, sorted.count)
+        var stops: [Color] = []
+        for index in 0..<count {
+            let position = count <= 1
+                ? 0
+                : Double(index) * Double(sorted.count - 1) / Double(count - 1)
+            let source = sorted[min(sorted.count - 1, Int(position.rounded()))]
+            stops.append(source.opacity(index == 0 ? 0.62 : 0.74))
+        }
+        return stops + [Theme.background.opacity(0.96)]
+    }
+
+    /// Full screen artwork: the motion layers show only in the lower blur, so they never show
+    /// through the sharp cover or its fade. Everywhere else the mask is solid, so nothing changes.
+    private func fullscreenMotionMask() -> AnyView {
+        guard app.playerFullscreenArt else { return AnyView(Color.black) }
+        return AnyView(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .clear, location: 0.42),
+                    .init(color: .black, location: 0.62),
+                    .init(color: .black, location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+    }
+
+    private func background(pillTop: CGFloat) -> some View {
+        let blurred = app.playerBackdropBlur
+            ? BlurredArt.image(
+                for: player.current?.artworkData,
+                key: StreamCache.artworkKey(player.current?.id ?? ""),
+                radius: CGFloat(DevOptions.shared.backdropBlur)
+            )
+            : nil
+        return ZStack {
+            // Opaque first, always. The player used to be a translucent card over
+            // whatever tab you came from, which meant Home showed through the
+            // record — nobody wants to see the page they left.
+            Theme.background
+            if let blurred {
+                Image(uiImage: blurred)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .opacity(0.62)
+                    .modifier(SlowDrift(active: app.playerBackdropMotion))
+                    .mask(fullscreenMotionMask())
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-
-            if route == .lyrics {
-                lyricsPage
-            } else {
-                queuePage
+            // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
+            // fades out over its lower part, so it turns into the blurred backdrop above the
+            // controls rather than stopping at a hard edge.
+            // The Apple Music shape: the cover, large and sharp, across the top of the screen. It
+            // fades out over its lower part, so it turns into the blurred backdrop above the
+            // controls rather than stopping at a hard edge. Its own switch: off gives the blurred
+            // backdrop alone. Full screen artwork sits above it and does not switch it off.
+            if app.playerBackdropCover && !DevOptions.shared.classicCoverBackdrop,
+               let art = player.current?.artwork {
+                CoverArtLayer(
+                    art: art,
+                    blurs: BlurredArt.fullscreenBlurs(
+                        for: player.current?.artworkData,
+                        key: StreamCache.artworkKey(player.current?.id ?? "")
+                    ),
+                    pillTop: pillTop,
+                    growToPill: true
+                )
+                .transition(.opacity)
+            }
+            // The backup of the cover backdrop as it was before the artwork layer: the square
+            // cover under the gradient. Kept behind a Dev Settings switch.
+            if app.playerBackdropCover && DevOptions.shared.classicCoverBackdrop,
+               let art = player.current?.artwork {
+                GeometryReader { geo in
+                    Image(uiImage: art)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.width)
+                        .clipped()
+                        .mask(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: 0.5),
+                                    .init(color: .clear, location: 0.82),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+                .transition(.opacity)
+            }
+            LinearGradient(
+                colors: backdropStops,
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            // The wash yields to the veil. Two mechanisms darkening the same backdrop on
+            // the same day would fight: a pale record's wash is a pale tone at 0.92, and
+            // veiling that afterwards leaves neither the record nor the dark room.
+            washColor.opacity(washAmount * (1 - darkVeil))
+            // Above the wash and below the field: the record's hue survives underneath,
+            // the field still moves on top, and the middle is dark either way.
+            Theme.background.opacity(darkVeil)
+            // Above the wash, not below it: drawn underneath, the gradient painted
+            // over the moving colours and the field was invisible — which is exactly
+            // what "i cant see it" was.
+            // The moving colour field is gated by Backdrop motion, as it always was (since it was
+            // added). The blurred artwork switch only controls the blurred cover above.
+            // Off under full screen artwork for the same reason as the drift: its fade would show the
+            // lights through the artwork.
+            // Not under full screen artwork: there the lights are drawn over the blur inside the layer.
+            if app.playerBackdropMotion && !app.playerFullscreenArt {
+                // The field follows the same palette as the gradient now: it used to
+                // bucket the artwork itself, so the two could disagree about the record.
+                ColorField(
+                    colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+                )
+                    // A pale record's field is drawn `plusLighter`, which would lift the
+                    // veil straight back off — so it is damped in proportion. The veil is
+                    // the one thing that has to survive.
+                    .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+                    .blendMode(.plusLighter)
+                    // The lights show across the whole player, cover backdrop included. The square
+                    // cover sits above the background, so the lights are never drawn over the sleeve.
+            }
+            // Full screen artwork: drawn last, so nothing sits over it. The cover backdrop and the
+            // motion are behind it.
+            if app.playerFullscreenArt, let art = player.current?.artwork {
+                CoverArtLayer(
+                    art: art,
+                    blurs: BlurredArt.fullscreenBlurs(
+                        for: player.current?.artworkData,
+                        key: StreamCache.artworkKey(player.current?.id ?? ""),
+                        scale: DevOptions.shared.fullscreenBlur
+                    ),
+                    pillTop: pillTop,
+                    growToPill: false,
+                    zoom: CGFloat(DevOptions.shared.fullscreenZoom),
+                    fadeEnd: CGFloat(DevOptions.shared.fullscreenFade),
+                    motion: app.playerBackdropMotion ? AnyView(
+                        ColorField(
+                            colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+                        )
+                        .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+                        .blendMode(.plusLighter)
+                    ) : nil
+                )
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(background.ignoresSafeArea())
+        .ignoresSafeArea()
+    }
+
+    // MARK: - Cover
+
+    /// The cover, as a flexible square. A fixed-size view plus a fixed-size screen
+    /// is two decisions that can disagree; this is one that cannot.
+    /// `ArtworkView` — the component the dock and every library row already use,
+    /// so the cover cannot be laid out differently from the thumbnails that work.
+    /// Hand-rolling it three times produced three different bugs.
+    private func cover(_ track: Track, side: CGFloat) -> some View {
+        ArtworkView(image: track.artwork, size: side, radius: 16)
+            .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
+            // The owner's second way into the metadata page: hold the cover. A song is
+            // long-pressed on its picture, the way a phone long-presses anything it wants the
+            // facts about — and the three dots in the keys row is the first.
+            .contentShape(Rectangle())
+            .onLongPressGesture(minimumDuration: 0.45) { showingInfo = true }
+    }
+
+    /// Everything on this screen that is coloured comes from the cover — unless
+    /// the switch in Settings says otherwise.
+    private var accent: Color {
+        app.coverAccentEnabled ? player.coverAccent : Theme.accent
+    }
+
+    // MARK: - Pages
+
+    /// One line of the panel, as a link to its page.
+    ///
+    /// The artist and the album are links whether or not this device owns them: a catalogue
+    /// track's artist is still an artist with a page, and a local file's artist is a name
+    /// that YouTube Music can be asked about. The library's own page is handed along as the
+    /// fallback for when the catalogue has nothing.
+    private func pageLink(
+        _ text: String,
+        size: CGFloat,
+        tone: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: size, weight: .bold))
+                .foregroundColor(tone)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// The name that was pressed, not the line it sits on.
+    ///
+    /// A collaboration is one string in the metadata — "A, B" — and it used to be one link, so
+    /// pressing B opened A. Each name is its own button now, and each one asks for its own page.
+    /// Asks every source for this song at once and plays the highest-quality one, keeping the place
+    /// in the song. Nothing changes when no source has a better one.
+    private func upgradeQuality(_ track: Track) {
+        guard let remote = RemoteAutoplay.shared.remote(forTrack: track.id) else {
+            Trace.mark("quality: no source for \(track.title.prefix(18))")
+            return
+        }
+        Trace.mark("quality: asking all sources for \(track.title.prefix(18))")
+        Task {
+            guard let best = await StreamCache.shared.highestStreamTrack(for: remote) else {
+                Trace.mark("quality: no source answered for \(track.title.prefix(18))")
+                return
+            }
+            await MainActor.run {
+                guard best.bitrateKbps > track.bitrateKbps else {
+                    Trace.mark("quality: \(track.bitrateKbps) kbps is already the best")
+                    return
+                }
+                Trace.mark("quality: \(track.bitrateKbps) -> \(best.bitrateKbps) kbps")
+                player.upgradeCurrent(to: best)
+            }
+        }
+    }
+
+    private func openArtist(named name: String, id: String? = nil) {
+        // The channel the song's row links to, when it is the name that was pressed. Otherwise
+        // the name is asked for, as before.
+        if let id {
+            Trace.mark("artist tap \(name) -> \(id)")
+            app.openFromPlayer(PageRequest(
+                title: name,
+                group: library.artists.first { $0.id == name },
+                browseID: id
+            ))
+            return
+        }
+        Trace.mark("artist tap \(name) -> search")
+        app.openFromPlayer(PageRequest(
+            title: name,
+            group: library.artists.first { $0.id == name },
+            lookup: .artist(name)
+        ))
+    }
+
+    private func openAlbum(_ track: Track) {
+        // A link from the song's own data is used only when the page it opens is titled as the
+        // album is. Otherwise the song's own link is asked again for this one song, then the name
+        // is searched. The name search has the same title check.
+        Task {
+            var candidates: [String] = []
+            if let linked = track.albumID { candidates.append(linked) }
+            if let videoID = track.videoID, let asked = await InnerTube.albumID(forVideo: videoID) {
+                candidates.append(asked)
+            }
+            Trace.mark("album tap \(track.album) candidates \(candidates.count) \(candidates.joined(separator: ","))")
+            for candidate in candidates {
+                if let verified = await PageLookup.verifiedAlbum(candidate, album: track.album) {
+                    await MainActor.run {
+                        app.openFromPlayer(PageRequest(
+                            title: track.album,
+                            browseID: verified,
+                            artworkData: track.artworkData
+                        ))
+                    }
+                    return
+                }
+            }
+            Trace.mark("album tap \(track.album) no page verified, searching by name")
+            await MainActor.run { openAlbumByName(track) }
+        }
+    }
+
+    private func openAlbumByName(_ track: Track) {
+        // The album belongs to the first artist on the line; a collaboration is not a query.
+        let artist = ArtistCredits.primary(in: track.artistKey)
+        app.openFromPlayer(PageRequest(
+            title: track.albumKey,
+            group: library.albums.first { $0.id == track.albumKey },
+            lookup: .album(artist: artist, album: track.albumKey),
+            artworkData: track.artworkData
+        ))
+    }
+
+    // MARK: - Panel
+
+    private func panel(_ track: Track, compact: Bool) -> some View {
+        VStack(spacing: compact ? 8 : 12) {
+            scrubber
+
+            VStack(alignment: .leading, spacing: 3) {
+                // A title too long for the panel moves rather than loses its end, which is
+                // what every reference app does and what `.lineLimit(1)` was hiding.
+                HStack(alignment: .center, spacing: 10) {
+                    Marquee(resetID: track.id) {
+                        Text(track.title)
+                            .font(.system(size: compact ? 22 : 28, weight: .bold))
+                            .foregroundColor(ink.primary)
+                            .lineLimit(1)
+                    }
+                    .frame(height: (compact ? 22 : 28) * 1.3)
+
+                    // No spacer: the line runs out to the like button, and its end blurs there.
+                    RatingButton(
+                        symbol: ratings.isLiked(track) ? "hand.thumbsup.fill" : "hand.thumbsup",
+                        active: ratings.isLiked(track),
+                        tint: accent,
+                        accessibility: "Like"
+                    ) {
+                        ratings.rate(.like, for: track)
+                    }
+
+                    RatingButton(
+                        symbol: ratings.isDisliked(track) ? "hand.thumbsdown.fill" : "hand.thumbsdown",
+                        active: ratings.isDisliked(track),
+                        tint: accent,
+                        accessibility: "Dislike"
+                    ) {
+                        let previous = ratings.rate(.dislike, for: track)
+                        if app.skipOnDislike && DislikeSkipPolicy.shouldSkip(
+                            previous: previous,
+                            targetID: track.id,
+                            currentID: player.current?.id
+                        ) {
+                            player.next()
+                        }
+                    }
+                }
+
+                let creditSize: CGFloat = compact ? 12.5 : 15
+                let artists = ArtistCredits.names(in: track.artistKey)
+                Marquee(resetID: track.id + track.artistKey + track.album) {
+                    HStack(spacing: 5) {
+                        ForEach(Array(artists.enumerated()), id: \.offset) { index, name in
+                            if index > 0 {
+                                Text(", ")
+                                    .font(.system(size: creditSize, weight: .bold))
+                                    .foregroundColor(ink.tertiary)
+                            }
+                            pageLink(name, size: creditSize, tone: ink.secondary) {
+                                // Each artist on the song opens its own channel, the main one and the featured ones.
+                                let linked = track.artistLinks[name] ?? (name == ArtistCredits.primary(in: track.artistKey) ? track.artistID : nil)
+                                openArtist(named: name, id: linked)
+                            }
+                        }
+                        if !track.album.isEmpty {
+                            Text("—")
+                                .font(.system(size: compact ? 12.5 : 15, weight: .bold))
+                                .foregroundColor(ink.tertiary)
+                            pageLink(
+                                track.album,
+                                size: creditSize,
+                                tone: ink.tertiary
+                            ) { openAlbum(track) }
+                        }
+                    }
+                    .lineLimit(1)
+                }
+                .frame(height: (compact ? 12.5 : 15) * 1.4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .transaction { $0.animation = nil }
+
+            transport(compact: compact)
+            lowerKeys(track, compact: compact)
+        }
+        .padding(.horizontal, compact ? 12 : 16)
+        .padding(.top, compact ? 12 : 16)
+        .padding(.bottom, compact ? 8 : 12)
+        .frame(maxWidth: .infinity)
+        .background(
+            GlassSurface(
+                radius: 22,
+                tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
+                strength: Glass.enabled ? DevOptions.shared.pillStrength : 0.94
+            )
+        )
+        // The current lyric line, just above the pill: painted in the accent up to where the line has
+        // been sung, grey after it. It sits in the gap above the pill, as BitChord's sits on its scrubber.
+        .overlay(alignment: .top) {
+            NowPlayingLyricLine(accent: accent)
+                .padding(.horizontal, 14)
+                .frame(height: 14)
+                .offset(y: -18)
+        }
+    }
+
+    private func subtitle(_ track: Track) -> String {
+        track.album.isEmpty ? track.artistKey : "\(track.artistKey) — \(track.album)"
+    }
+
+    /// The scrubber from the reference: elapsed on the left, what is left on the
+    /// right, a hairline between them and no knob to grab. A knob that small was
+    /// never hittable anyway; the whole line is the target.
+    private var scrubber: some View {
+        TimeScrubber(scrubFraction: $scrubFraction, accent: accent)
+    }
+
+    /// Transport on the left of the row, modes on the right — the reference's
+    /// arrangement, and the one that keeps the play key where the thumb rests.
+    private func transport(compact: Bool) -> some View {
+        HStack(spacing: 0) {
+            dimKey(systemImage: "backward.fill", size: compact ? 34 : 40) { player.previous() }
+                .frame(maxWidth: .infinity)
+
+            if player.isPreparing {
+                ProgressView()
+                    .scaleEffect(1.1)
+                    .frame(width: compact ? 58 : 68, height: compact ? 58 : 68)
+                    .frame(maxWidth: .infinity)
+            } else {
+                KeyButton(
+                    systemImage: player.isPlaying ? "pause.fill" : "play.fill",
+                    size: compact ? 58 : 68,
+                    filled: true,
+                    tint: accent
+                ) { player.togglePlayPause() }
+                .frame(maxWidth: .infinity)
+            }
+
+            dimKey(systemImage: "forward.fill", size: compact ? 34 : 40) { player.next() }
+                .frame(maxWidth: .infinity)
+
+            HStack(spacing: 8) {
+                modeKey(
+                    symbol: "shuffle",
+                    active: player.shuffle,
+                    size: compact ? 42 : 50
+                ) { player.shuffle.toggle() }
+
+                modeKey(
+                    symbol: player.repeatMode.symbol,
+                    active: player.repeatMode != .off,
+                    size: compact ? 42 : 50
+                ) {
+                    switch player.repeatMode {
+                    case .off: player.repeatMode = .all
+                    case .all: player.repeatMode = .one
+                    case .one: player.repeatMode = .off
+                    }
+                }
+            }
+            .padding(.leading, compact ? 6 : 10)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The row under the transport: where the sound is going, whether this track
+    /// is kept offline, and the menu that holds everything quieter.
+    private func lowerKeys(_ track: Track, compact: Bool) -> some View {
+        HStack(spacing: compact ? 8 : 10) {
+            HStack(spacing: 6) {
+                AudioRouteButton()
+                    .frame(width: compact ? 30 : 34, height: compact ? 30 : 34)
+                LiquidScrubber(
+                    value: volume.level,
+                    onChange: { volume.set($0) },
+                    accent: accent
+                )
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(volumePillFill)
+            .frame(maxWidth: .infinity)
+
+            Button {
+                if downloads.isDownloaded(track) {
+                    downloads.remove(track)
+                } else {
+                    downloads.download([track])
+                }
+            } label: {
+                Image(systemName: downloads.isDownloaded(track) ? "arrow.down.circle.fill" : "arrow.down.circle")
+                    .font(.system(size: 21, weight: .regular))
+                    .foregroundColor(downloads.isDownloaded(track) ? accent : ink.secondary)
+                    .frame(width: compact ? 36 : 44, height: compact ? 32 : 38)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                Section {
+                    Text(track.techLine)
+                    Button {
+                        showingInfo = true
+                    } label: {
+                        Label("Song info", systemImage: "info.circle")
+                    }
+                    Button {
+                        upgradeQuality(track)
+                    } label: {
+                        Label("Upgrade quality", systemImage: "arrow.up.circle")
+                    }
+                }
+                Menu("Equalizer") {
+                    ForEach(EqualizerPresets.all) { preset in
+                        Button(preset.name) { player.equalizerPresetID = preset.id }
+                    }
+                }
+                if player.sleepTimerActive {
+                    if let minutes = player.sleepRemainingMinutes {
+                        Text("Stops in \(minutes) min")
+                    } else {
+                        Text("Stops at end of track")
+                    }
+                    Button("Cancel Sleep Timer", role: .destructive) { player.clearSleepTimer() }
+                } else {
+                    Menu("Sleep Timer") {
+                        Button("15 Minutes") { player.setSleep(minutes: 15) }
+                        Button("30 Minutes") { player.setSleep(minutes: 30) }
+                        Button("45 Minutes") { player.setSleep(minutes: 45) }
+                        Button("1 Hour") { player.setSleep(minutes: 60) }
+                        Button("End of Track") { player.setSleepEndOfTrack() }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 21, weight: .regular))
+                    .foregroundColor(ink.secondary)
+                    .frame(width: compact ? 36 : 44, height: compact ? 32 : 38)
+                    .contentShape(Rectangle())
+            }
+        }
+        .background(SystemVolumeAnchor())
+    }
+
+    /// The footer in the reference's shape: queue, close, lyrics — the three
+    /// things a thumb reaches for while the screen is already busy.
+    private func footer(compact: Bool) -> some View {
+        HStack(spacing: 0) {
+            Button {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { route = .queue }
+            } label: {
+                footerKey("list.bullet", active: !player.upNext.isEmpty)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+
+            Button(action: close) {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundColor(ink.secondary)
+                    .frame(width: 64, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+
+            Button {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { route = .lyrics }
+            } label: {
+                footerKey("quote.bubble", active: player.lyrics != nil)
+            }
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
+        }
+        .frame(height: compact ? 38 : 46)
+        .padding(.top, compact ? 2 : 4)
+    }
+
+    /// Chips that read on either panel: a hush of white on a dark one, of black on a
+    /// pastel one. Hard-coded white was invisible the moment the ink inverted.
+    /// The translucent capsule behind the volume bar. Drawn only when the workbench's
+    /// \"Volume pill\" switch is on; off, the bar sits on the backdrop.
+    @ViewBuilder
+    private var volumePillFill: some View {
+        if dev.volumePill {
+            Capsule()
+                .fill(chipFill)
+                .overlay(Capsule().stroke(chipStroke, lineWidth: 1))
+        } else {
+            Color.clear
+        }
+    }
+
+    private var chipFill: Color {
+        let strength = DevOptions.shared.pillTint
+        return ink.isLight ? Color.black.opacity(strength) : Color.white.opacity(strength)
+    }
+
+    private var chipStroke: Color {
+        let strength = min(1, DevOptions.shared.pillTint + 0.02)
+        return ink.isLight ? Color.black.opacity(strength) : Color.white.opacity(strength)
+    }
+
+    private func footerKey(_ symbol: String, active: Bool) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 19, weight: .regular))
+            .foregroundColor(active ? accent : ink.secondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+    }
+
+    /// Skip and previous: a small dim circle with no outline, like the mode keys. The
+    /// play key is the only solid one.
+    private func dimKey(systemImage: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: size * 0.40, weight: .semibold))
+                .foregroundColor(ink.secondary)
+                .frame(width: size, height: size)
+                .background(Circle().fill(chipFill))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressShrinkStyle())
+    }
+
+    private func modeKey(symbol: String, active: Bool, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(active ? Theme.background : ink.secondary)
+                .frame(width: size, height: size)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(active ? accent : chipFill)
+                )
+        }
+        .buttonStyle(PressShrinkStyle())
+    }
+
+    // MARK: - Routes
+
+    /// Lyrics and the queue rise from the bottom and leave the same way.
+    ///
+    /// They used to slide in from the right like a pushed page, which read as
+    /// leaving the player even though the player was still playing underneath.
+    /// A sheet that comes up over the record and goes back down keeps the record
+    /// on screen and the gesture obvious.
+    @ViewBuilder
+    private func sheet(_ route: Route, height: CGFloat) -> some View {
+        ZStack(alignment: .bottom) {
+            // Over lyrics the field is the picture, so the scrim and the glass step
+            // back rather than smothering it.
+            Color.black.opacity(route == .lyrics ? 0.10 : 0.22)
+                .ignoresSafeArea()
+                .onTapGesture { dismissSheet() }
+
+            VStack(spacing: 0) {
+                Capsule()
+                    .fill(Color.white.opacity(0.35))
+                    .frame(width: 36, height: 4)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { dismissSheet() }
+
+                HStack(spacing: 8) {
+                    Text(route == .lyrics ? "Lyrics" : "Queue")
+                        .font(.system(size: 20, weight: .bold))
+                        .foregroundColor(ink.primary)
+                    Spacer()
+                    if route == .queue, !player.upNext.isEmpty {
+                        Button("Clear") { player.clearUpNext() }
+                            .font(Theme.micro(10))
+                            .foregroundColor(accent)
+                    }
+                    if route == .lyrics, let document = player.lyrics, !document.lines.isEmpty {
+                        // In the title row, so it is level with "Lyrics" by construction.
+                        LyricsPenButton(open: $lyricsOptionsOpen)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+
+                if route == .lyrics {
+                    lyricsPage
+                } else {
+                    queuePage
+                }
+            }
+            .frame(height: height * 0.965)
+            .frame(maxWidth: .infinity)
+            // Everything in the sheet is composited as one layer and cut to the pill's shape, so no
+            // row, drag or shadow can be drawn or touched outside the translucent pill.
+            .background(GlassSurface(
+                radius: 26,
+                tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
+                strength: route == .lyrics ? lyricsPane : (Glass.enabled ? 0.30 : 0.96),
+                materialOpacity: route == .lyrics ? lyricsPaneMaterial : 1
+            ))
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .offset(y: sheetDrag)
+            .gesture(
+                DragGesture()
+                    .onChanged { value in
+                        sheetDrag = max(0, value.translation.height)
+                    }
+                    .onEnded { value in
+                        let threshold = DevOptions.shared.sheetDragThreshold
+                        if Double(value.translation.height) > threshold
+                            || Double(value.predictedEndTranslation.height) > threshold * 1.7 {
+                            dismissSheet()
+                        } else {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { sheetDrag = 0 }
+                        }
+                    }
+            )
+        }
+        .ignoresSafeArea()
+    }
+
+    private func dismissSheet() {
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+            sheetDrag = 900
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            route = nil
+            sheetDrag = 0
+        }
+    }
+
+    /// The lyrics pane, 0…0.9. It used to change only the tint, over a material that was
+    /// always fully there, so the bottom of the range looked like the top of it.
+    private var lyricsPane: Double {
+        let knob = DevOptions.shared.lyricsPanelTint
+        return Glass.enabled ? min(1, knob) : min(1, knob + 0.5)
+    }
+
+    /// The material now travels with the knob: nothing at 0, about half at the default
+    /// 0.16, full by 0.45. Past that the tint is what thickens.
+    private var lyricsPaneMaterial: Double {
+        guard Glass.enabled else { return 1 }
+        return min(1, 0.15 + 1.9 * DevOptions.shared.lyricsPanelTint)
     }
 
     @ViewBuilder
@@ -152,23 +1023,25 @@ private struct PlayerBody: View {
                 document: document,
                 focusIndex: player.focusLineIndex,
                 tint: player.palette.first ?? Theme.accent,
-                onSeek: { player.seek(to: $0) }
+                onSeek: { player.seek(to: $0) },
+                optionsOpen: $lyricsOptionsOpen
             )
-            .padding(.horizontal, 20)
-            .padding(.bottom, 10)
+            .padding(.horizontal, 22)
+            .bottomContentInset(.fullBleed, breath: 10)
+            .frame(maxHeight: .infinity, alignment: .top)
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "quote.bubble")
                     .font(.system(size: 24))
-                    .foregroundColor(Theme.textTertiary)
+                    .foregroundColor(ink.tertiary)
                 Text("No lyrics for this track")
                     .font(Theme.title(15))
-                    .foregroundColor(Theme.textSecondary)
+                    .foregroundColor(ink.secondary)
                 Text(player.onlineLyricsEnabled
-                     ? "Embedded lyrics, a .lrc beside the audio, or LRCLIB when the network is up."
+                     ? "Embedded lyrics, a .lrc beside the audio, or an online source (LRCLIB, SimpMusic, Limusic) when the network is up."
                      : "Embedded lyrics and .lrc files only. Online lyrics are switched off.")
                     .font(Theme.body(12))
-                    .foregroundColor(Theme.textTertiary)
+                    .foregroundColor(ink.tertiary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 30)
 
@@ -182,7 +1055,7 @@ private struct PlayerBody: View {
                             .foregroundColor(Theme.accent)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
-                            .panel(radius: 8, fill: Theme.panel)
+                            .panel(radius: 8, fill: ink.isLight ? Color(white: 0.90) : Theme.panel)
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 6)
@@ -193,36 +1066,70 @@ private struct PlayerBody: View {
     }
 
     private var queuePage: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 0) {
-                ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
-                    queueRow(track: track, index: index)
+        ScrollViewReader { proxy in
+            // One plain vertical list. It is cut to the pill by the sheet's own shape, and nothing
+            // else positions it.
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
+                        queueRow(track: track, index: index)
+                            .id(index)
+                    }
+                    // At the bottom of the list: asks the radio for its next part when it shows.
+                    QueueMoreRow(accent: accent)
+                }
+                .padding(.top, 6)
+                .padding(.horizontal, 16)
+            }
+            // Opening the queue lands on the song that is playing now, not the top of the list.
+            .onAppear {
+                Trace.mark("queue: open, \(player.queue.count) songs, playing \(player.queueIndex)")
+                let now = player.queueIndex
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    guard player.queue.indices.contains(now) else { return }
+                    proxy.scrollTo(now, anchor: .center)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 20)
+            .onChange(of: player.queue.count) { count in
+                Trace.mark("queue: now \(count) songs")
+            }
         }
     }
+
+    /// A queue drag in progress: the row being moved, where it would land, and how far it has moved.
+    private struct QueueDrag: Equatable {
+        var from: Int
+        var to: Int
+        var shift: CGFloat
+    }
+
+    @State private var queueDrag: QueueDrag?
+    @State private var queueRowHeight: CGFloat = 56
 
     private func queueRow(track: Track, index: Int) -> some View {
         let isCurrent = index == player.queueIndex
         return HStack(spacing: 10) {
-            ArtworkView(image: track.artwork, size: 38, radius: 7)
+            ArtworkView(image: track.artwork, size: 42, radius: 7)
+            // The text column takes what is left and cuts its own lines. Its width is set here,
+            // not by the length of the title.
             VStack(alignment: .leading, spacing: 1) {
                 Text(track.title)
-                    .font(Theme.title(13))
-                    .foregroundColor(isCurrent ? Theme.accent : Theme.textPrimary)
+                    .font(Theme.title(14))
+                    .foregroundColor(isCurrent ? Theme.accent : ink.primary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
                 Text(track.artistKey)
                     .font(Theme.body(11))
-                    .foregroundColor(Theme.textTertiary)
+                    .foregroundColor(ink.tertiary)
                     .lineLimit(1)
+                    .truncationMode(.tail)
             }
-            Spacer(minLength: 4)
-            Text(Fmt.time(track.duration))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // A song the radio has not resolved yet has no length of its own. A dash says so;
+            // 0:00 read as a song that is empty.
+            Text(track.duration > 0 ? Fmt.time(track.duration) : "—")
                 .font(Theme.mono(9))
-                .foregroundColor(Theme.textTertiary)
+                .foregroundColor(ink.tertiary)
             if isCurrent {
                 Image(systemName: "waveform")
                     .font(.system(size: 11))
@@ -233,7 +1140,7 @@ private struct PlayerBody: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(Theme.textTertiary)
+                        .foregroundColor(ink.tertiary)
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
@@ -243,35 +1150,82 @@ private struct PlayerBody: View {
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .onTapGesture { player.jump(to: index) }
-    }
-
-    private var background: some View {
-        let colors = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-        return LinearGradient(
-            colors: [colors[0].opacity(0.9), colors[1].opacity(0.95), Theme.background],
-            startPoint: .top,
-            endPoint: .bottom
+        // Reorder: press and hold a row, then drag it up or down the upcoming songs, the way the
+        // Apple Music queue works. The playing song and the ones before it do not move.
+        .background(
+            GeometryReader { geo in
+                Color.clear.onAppear { queueRowHeight = max(geo.size.height, 1) }
+            }
         )
-        .overlay(Color.black.opacity(0.3))
-        .ignoresSafeArea()
+        .offset(y: queueShift(for: index))
+        .zIndex(queueDrag?.from == index ? 1 : 0)
+        .gesture(
+            queueReorder(index: index),
+            including: index > player.queueIndex && !isCurrent ? GestureMask.all : GestureMask.none
+        )
     }
 
-    // MARK: - Pieces
+    /// Where the row is while a drag is on: the dragged row follows the finger, and the rows it
+    /// passes step aside by one row.
+    private func queueShift(for index: Int) -> CGFloat {
+        guard let drag = queueDrag else { return 0 }
+        if index == drag.from { return drag.shift }
+        if drag.to > drag.from, index > drag.from, index <= drag.to { return -queueRowHeight }
+        if drag.to < drag.from, index < drag.from, index >= drag.to { return queueRowHeight }
+        return 0
+    }
 
-    private var grabBand: some View {
+    private func queueReorder(index: Int) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.25)
+            .sequenced(before: DragGesture())
+            .onChanged { value in
+                guard case .second(true, let drag?) = value else { return }
+                let first = player.queueIndex + 1
+                let last = player.queue.count - 1
+                let steps = Int((drag.translation.height / queueRowHeight).rounded())
+                let target = min(max(index + steps, first), last)
+                queueDrag = QueueDrag(from: index, to: target, shift: drag.translation.height)
+            }
+            .onEnded { value in
+                guard case .second(true, let drag?) = value else {
+                    queueDrag = nil
+                    return
+                }
+                let first = player.queueIndex + 1
+                let last = player.queue.count - 1
+                let steps = Int((drag.translation.height / queueRowHeight).rounded())
+                let target = min(max(index + steps, first), last)
+                withAnimation(Motion.quick) {
+                    queueDrag = nil
+                }
+                if target != index {
+                    player.moveUpcoming(from: index, to: target)
+                }
+            }
+    }
+
+    // MARK: - Grab
+
+    private func grabBand(height: CGFloat) -> some View {
         ZStack(alignment: .top) {
+            // The card does **not** follow the finger, and that is the fix.
+            // It used to offset itself by the reported translation — but the
+            // handle lives inside that offset view, so the view moved with the
+            // touch and `translation(in: pan.view)` measured almost nothing.
+            // The threshold was never reached, so the swipe always sprang back.
+            // Letting go now dismisses through `close()`, which is the same
+            // spring as the tap: one animation, two ways in.
+            //
+            // A second attempt made the card follow the finger by offsetting it,
+            // and that broke the app the same way it did the first time — the
+            // gesture's own view moved under the touch. It is not worth a third
+            // try: the handle already closes on a swipe, and the reaction is the
+            // animation, not the tracking.
             PullDownHandle(
-                onChanged: { translation in
-                    drag = translation
-                },
                 onEnded: { translation, velocity in
-                    // A flick counts even when the finger barely moved: 0.12 s of
-                    // travel in the direction it was already going.
                     let travel = translation + velocity * 0.12
-                    if travel > 90 {
+                    if travel > 70 || velocity > 700 {
                         close()
-                    } else {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.9)) { drag = 0 }
                     }
                 },
                 onTap: { close() }
@@ -282,200 +1236,222 @@ private struct PlayerBody: View {
                 .padding(.top, 6)
                 .allowsHitTesting(false)
         }
-        .frame(height: 26)
-    }
-
-    private func artwork(_ track: Track, size: CGFloat) -> some View {
-        ArtworkView(image: track.artwork, size: size, radius: 12)
-            .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
-            .scaleEffect(player.isPlaying ? 1 : 0.95)
-            .animation(.spring(response: 0.45, dampingFraction: 0.8), value: player.isPlaying)
-    }
-
-    private func titles(_ track: Track) -> some View {
-        VStack(spacing: 2) {
-            Text(track.title)
-                .font(Theme.title(18))
-                .foregroundColor(Theme.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            Text(track.artistKey)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textSecondary)
-                .lineLimit(1)
-            Text(track.techLine.uppercased())
-                .font(Theme.mono(8))
-                .tracking(0.9)
-                .foregroundColor(Theme.textTertiary)
-                .lineLimit(1)
-                .padding(.top, 1)
-        }
-        .frame(maxWidth: .infinity)
-        .transaction { $0.animation = nil }
-    }
-
-    /// Hairline scrubber with a small thumb, exactly as specified, over the
-    /// track's own waveform.
-    private var scrubber: some View {
-        VStack(spacing: 3) {
-            GeometryReader { geo in
-                let width = max(geo.size.width, 1)
-                let fraction = scrubFraction ?? player.progress
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.2)).frame(height: 2)
-                    Capsule().fill(Theme.textPrimary).frame(width: max(0, width * fraction), height: 2)
-                    Circle()
-                        .fill(Theme.textPrimary)
-                        .frame(width: 9, height: 9)
-                        .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
-                        .offset(x: max(0, width * fraction) - 4.5)
-                }
-                .frame(height: 16)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            scrubFraction = min(max(0, Double(value.location.x / width)), 1)
-                        }
-                        .onEnded { _ in
-                            if let fraction = scrubFraction {
-                                player.seek(to: fraction * player.duration)
-                            }
-                            scrubFraction = nil
-                        }
-                )
-            }
-            .frame(height: 30)
-
-            HStack {
-                Text(Fmt.time(scrubFraction.map { $0 * player.duration } ?? player.currentTime))
-                Spacer()
-                Text("-" + Fmt.time(max(0, player.duration - (scrubFraction.map { $0 * player.duration } ?? player.currentTime))))
-            }
-            .font(Theme.mono(9))
-            .foregroundColor(Theme.textTertiary)
-        }
-    }
-
-    /// BitChord puts shuffle and repeat either side of the transport; the play
-    /// key is the only large control on the screen.
-    private var transport: some View {
-        HStack(spacing: 0) {
-            smallKey("shuffle", active: player.shuffle) {
-                player.shuffle.toggle()
-            }
-            .frame(maxWidth: .infinity)
-
-            KeyButton(systemImage: "backward.fill", size: 40) { player.previous() }
-                .frame(maxWidth: .infinity)
-
-            KeyButton(
-                systemImage: player.isPlaying ? "pause.fill" : "play.fill",
-                size: 58,
-                filled: true
-            ) { player.togglePlayPause() }
-            .frame(maxWidth: .infinity)
-
-            KeyButton(systemImage: "forward.fill", size: 40) { player.next() }
-                .frame(maxWidth: .infinity)
-
-            smallKey(player.repeatMode.symbol, active: player.repeatMode != .off) {
-                switch player.repeatMode {
-                case .off: player.repeatMode = .all
-                case .all: player.repeatMode = .one
-                case .one: player.repeatMode = .off
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// The bottom row: four small icon keys. Lyrics and the queue push.
-    private var keys: some View {
-        HStack(spacing: 0) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { route = .lyrics }
-            } label: {
-                keyLabel("quote.bubble", active: player.lyrics != nil)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) { route = .queue }
-            } label: {
-                keyLabel("list.bullet", active: !player.upNext.isEmpty)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity)
-
-            Menu {
-                ForEach(EqualizerPresets.all) { preset in
-                    Button(preset.name) { player.equalizerPresetID = preset.id }
-                }
-            } label: {
-                keyLabel("slider.horizontal.3", active: player.equalizerPresetID != "flat")
-            }
-            .frame(maxWidth: .infinity)
-
-            Menu {
-                if player.sleepTimerActive {
-                    if let minutes = player.sleepRemainingMinutes {
-                        Text("Stops in \(minutes) min")
-                    } else {
-                        Text("Stops at end of track")
-                    }
-                    Button("Cancel Sleep Timer", role: .destructive) { player.clearSleepTimer() }
-                } else {
-                    Button("15 Minutes") { player.setSleep(minutes: 15) }
-                    Button("30 Minutes") { player.setSleep(minutes: 30) }
-                    Button("45 Minutes") { player.setSleep(minutes: 45) }
-                    Button("1 Hour") { player.setSleep(minutes: 60) }
-                    Button("End of Track") { player.setSleepEndOfTrack() }
-                }
-            } label: {
-                keyLabel(player.sleepTimerActive ? "moon.zzz.fill" : "moon.zzz", active: player.sleepTimerActive)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func keyLabel(_ symbol: String, active: Bool) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 15, weight: .medium))
-            .foregroundColor(active ? Theme.accent : Theme.textSecondary)
-            .frame(width: 40, height: 34)
-            .contentShape(Rectangle())
-    }
-
-    private func smallKey(_ symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(active ? Theme.accent : Theme.textSecondary)
-                .frame(width: 40, height: 34)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .frame(height: height)
     }
 
     // MARK: - Close
 
     /// Dismissal is deferred by one runloop turn. Removing the view that owns
     /// the gesture inside the gesture's own callback is a crash on iOS 15.
-    /// The card slides away because RootShell offsets it; nothing is unmounted.
-    /// Deferred one runloop turn so the state change never lands inside the
-    /// gesture's own callback.
     private func close() {
         guard !isClosing else { return }
         isClosing = true
         route = nil
-        drag = 0
         DispatchQueue.main.async {
             app.showPlayer = false
             isClosing = false
         }
     }
+}
+
+// MARK: - Output route
+
+/// The system's own route picker, wearing this app's shape.
+///
+/// It has to be the system control: the list of outputs, and the act of switching
+/// to one, belong to iOS. Wrapping it is the difference between a button that
+/// works everywhere and a menu that pretends to.
+struct AudioRouteButton: UIViewRepresentable {
+    /// A `UIViewRepresentable` cannot read the ink environment cheaply from
+    /// `makeUIView`, and a route glyph does not need to invert: it sits on the panel,
+    /// which already follows the ink, so the app's own secondary tone is correct here.
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.tintColor = UIColor(Theme.textSecondary)
+        view.activeTintColor = UIColor(Theme.accent)
+        view.prioritizesVideoDevices = false
+        return view
+    }
+
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
+        uiView.tintColor = UIColor(Theme.textSecondary)
+        uiView.activeTintColor = UIColor(Theme.accent)
+    }
+}
+
+/// The elapsed bar, alone in a view that observes the clock.
+///
+/// Time used to publish from the player, so the whole player body rebuilt five times a
+/// second to move two labels and a four-point bar. This view is the only thing that pays
+/// for a tick now: when the time froze (nothing observing the clock) the app was visibly
+/// smoother for exactly that reason — the redraw, not the arithmetic, was the cost.
+/// Like or dislike beside the title. The active one takes the artwork's colour and settles in.
+private struct RatingButton: View {
+    let symbol: String
+    let active: Bool
+    let tint: Color
+    let accessibility: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .bold))
+                .foregroundColor(active ? tint : .white)
+                .scaleEffect(active ? 1.12 : 1.0)
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressShrinkStyle())
+        .animation(.spring(response: 0.28, dampingFraction: 0.62), value: active)
+        .accessibilityLabel(accessibility)
+    }
+}
+
+private struct TimeScrubber: View {
+    @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var clock = PlaybackClock.shared
+    @Binding var scrubFraction: Double?
+    var accent: Color
+
+    var body: some View {
+        let position = scrubFraction ?? player.progress
+        let total = max(0, player.duration)
+        return LiquidScrubber(
+            value: position,
+            onChange: { fraction in
+                // Follows the finger, seeks nothing: one seek per frame was a
+                // decoder flush per frame, and it bought nothing visible because
+                // the bar was already under the touch.
+                scrubFraction = fraction
+            },
+            onCommit: { fraction in
+                player.seek(to: fraction * total)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    scrubFraction = nil
+                }
+            },
+            leftLabel: Fmt.time(position * total),
+            rightLabel: "-" + Fmt.time(max(0, total - position * total)),
+            accent: accent
+        )
+    }
+}
+
+
+// MARK: - Queue: load more
+
+/// The last row of the queue. When it shows, the radio's next part is asked for, so the queue keeps
+/// growing as the listener reaches its end. A Load more button is there for when it does not.
+private struct QueueMoreRow: View {
+    @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var autoplay = RemoteAutoplay.shared
+    var accent: Color
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 0)
+            if autoplay.isLoadingMore {
+                ProgressView().scaleEffect(0.7)
+            } else if autoplay.canLoadMore {
+                Button("Load more") {
+                    Trace.mark("queue: load more tapped")
+                    Task { await autoplay.loadMore(player: player) }
+                }
+                .font(Theme.micro(10))
+                .foregroundColor(accent)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(height: 40)
+        .onAppear {
+            Trace.mark("queue: bottom reached, can load \(autoplay.canLoadMore), loading \(autoplay.isLoadingMore)")
+            guard autoplay.canLoadMore, !autoplay.isLoadingMore else { return }
+            Task { await autoplay.loadMore(player: player) }
+        }
+    }
+}
+
+// MARK: - Now-playing lyric line
+
+/// The lyric line being sung, drawn above the player pill. The part of it that has been sung is
+/// painted in the accent; the rest stays grey. Shows nothing for untimed or missing lyrics.
+private struct NowPlayingLyricLine: View {
+    @EnvironmentObject private var player: LocalPlayer
+    @ObservedObject private var clock = PlaybackClock.shared
+    @ObservedObject private var dev = DevOptions.shared
+    var accent: Color
+
+    var body: some View {
+        if dev.showCurrentLine, let lyrics = player.lyrics, lyrics.isSynced,
+           let index = player.focusLineIndex, lyrics.lines.indices.contains(index) {
+            let line = lyrics.lines[index]
+            let end = lyrics.lines.indices.contains(index + 1) ? lyrics.lines[index + 1].time : player.duration
+            let span = max(0.5, end - line.time)
+            let fraction = min(1, max(0, (player.currentTime - line.time) / span))
+            ScrollingLyricText(text: line.text, fraction: fraction, accent: accent)
+                .id(index)
+                .transition(dev.showLineAnimation ? .opacity.combined(with: .move(edge: .bottom)) : .identity)
+                .animation(dev.showLineAnimation ? Motion.standard : nil, value: index)
+                // The line never leaves the pill: everything past its width is cut here.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
+        } else {
+            Color.clear
+        }
+    }
+}
+
+/// One lyric line, drawn in the accent up to the sung part and grey after it. A line wider than the
+/// pill scrolls sideways as the line is sung, so its end comes into view by the time it finishes.
+///
+/// The box takes the pill's width and no more. The text is laid out over the box at its full width, so it
+/// never pushes the pill wider; the box cuts off what runs past its edge.
+private struct ScrollingLyricText: View {
+    let text: String
+    let fraction: Double
+    let accent: Color
+
+    @State private var textWidth: CGFloat = 0
+    @State private var boxWidth: CGFloat = 0
+
+    var body: some View {
+        let overflow = max(0, textWidth - boxWidth)
+        Color.clear
+            .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: LyricBoxWidthKey.self, value: geo.size.width)
+            })
+            .overlay(alignment: .leading) {
+                ZStack(alignment: .leading) {
+                    Text(text)
+                        .foregroundColor(Color.white.opacity(0.6))
+                    Text(text)
+                        .foregroundColor(accent)
+                        .mask(alignment: .leading) {
+                            Rectangle().frame(width: textWidth * CGFloat(fraction))
+                        }
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+                .fixedSize()
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: LyricTextWidthKey.self, value: geo.size.width)
+                })
+                .offset(x: -overflow * CGFloat(fraction))
+            }
+            .clipped()
+            .onPreferenceChange(LyricTextWidthKey.self) { textWidth = $0 }
+            .onPreferenceChange(LyricBoxWidthKey.self) { boxWidth = $0 }
+    }
+}
+
+private struct LyricTextWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct LyricBoxWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

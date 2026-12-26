@@ -4,8 +4,8 @@ import UIKit
 
 /// One file on the device, with everything the UI needs to render it like a
 /// hi-fi player should: real codec, resolution and bitrate, not a guess.
-struct Track: Identifiable, Hashable {
-    let url: URL
+struct Track: Identifiable, Hashable, Codable {
+    var url: URL
     let title: String
     let artist: String
     let album: String
@@ -14,15 +14,36 @@ struct Track: Identifiable, Hashable {
     let bitDepth: Int
     let bitrateKbps: Int
     let format: String
-    let artworkData: Data?
+    /// Cached, not immutable: the index stores artwork once per album and
+    /// re-attaches it when the library is read back.
+    var artworkData: Data?
     /// Bytes on disk, for the storage rows.
     let sizeBytes: Int64
     /// ReplayGain from the tags, when the rip carries it. Read by `FlacTags`;
     /// applied as a preamp when the setting is on.
     var replayGainTrack: Double? = nil
     var replayGainAlbum: Double? = nil
+    /// The album's YouTube Music page, for a streamed song. Opening the album from the player
+    /// goes to this page rather than searching for the album by name.
+    var albumID: String? = nil
+    /// The first artist's channel page, for a streamed song. The player opens the artist from it.
+    var artistID: String? = nil
+    /// The channel of each artist on the song, by name, for the main and the featured artists.
+    var artistLinks: [String: String] = [:]
+    /// The YouTube video id of a streamed song. Online lyrics that are keyed by video read it.
+    var videoID: String? = nil
+    /// The covers a streamed song can show, one per source. The player reads the one the
+    /// Settings source names, and reads it again when that setting changes.
+    var youTubeArtwork: URL? = nil
+    var jioSaavnArtwork: URL? = nil
 
-    var id: String { url.path }
+    /// Headers for a streamed song's audio requests: the User-Agent its address was minted under.
+    var streamHeaders: [String: String]? = nil
+    /// Identifies a streamed song. Its address is shared by every stream on its host, so the id
+    /// cannot come from the path.
+    var streamKey: String? = nil
+
+    var id: String { streamKey ?? url.path }
 
     /// Decoded artwork, cached by track. `artwork` used to decode the JPEG on
     /// every access, and the player redraws five times a second — that alone
@@ -122,23 +143,20 @@ final class LocalLibrary: ObservableObject {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 
-    /// Copies picked files into the library folder, renaming rather than
-    /// overwriting when the name is taken, then rescans.
+    /// Adds the picked files where they are. Nothing is copied: the library keeps a bookmark to
+    /// each file and plays it from its own location, then rescans.
     @discardableResult
     func importFiles(_ urls: [URL]) -> Int {
-        var copied = 0
-        for url in urls {
-            let destination = Self.uniqueDestination(for: url.lastPathComponent, in: documentsURL)
-            do {
-                try FileManager.default.copyItem(at: url, to: destination)
-                copied += 1
-            } catch {
-                // A failed copy must not stop the rest of the batch.
-                continue
-            }
+        var added = 0
+        for url in urls where Self.supports(url) {
+            if ExternalFiles.add(url) { added += 1 }
         }
-        if copied > 0 { scan() }
-        return copied
+        if added > 0 { scan() }
+        return added
+    }
+
+    private static func supports(_ url: URL) -> Bool {
+        supportedExtensions.contains(url.pathExtension.lowercased())
     }
 
     /// `Song.flac` → `Song 2.flac` → `Song 3.flac` …
@@ -156,9 +174,25 @@ final class LocalLibrary: ObservableObject {
         return candidate
     }
 
+    /// A file inside the app's folders is deleted. A file added from elsewhere is only
+    /// forgotten: it was never the app's, so it stays where the person keeps it.
     func delete(_ track: Track) {
-        try? FileManager.default.removeItem(at: track.url)
+        if track.url.path.hasPrefix(documentsURL.path) {
+            try? FileManager.default.removeItem(at: track.url)
+        } else {
+            ExternalFiles.remove(track.url)
+        }
         scan()
+    }
+
+    /// Downloads are library tracks once they exist: same type, same screens.
+    /// Anything already present (a file the scanner also found) is left alone.
+    func mergeDownloads(_ downloaded: [Track]) {
+        let existing = Set(tracks.map(\.id))
+        let additions = downloaded.filter { !existing.contains($0.id) }
+        guard !additions.isEmpty else { return }
+        tracks = Self.sorted(tracks + additions)
+        Trace.mark("library.merged \(additions.count) downloads")
     }
 
     func scan() {
@@ -167,22 +201,70 @@ final class LocalLibrary: ObservableObject {
         lastScanError = nil
 
         let root = documentsURL
+        // Read on the calling thread: it opens the access the added files need before any of them
+        // is read on the background queue below.
+        let external = ExternalFiles.resolved()
+
+        // First frame first: if the snapshot exists, the library is on screen
+        // before a single file is opened. The scan then reconciles underneath.
+        if tracks.isEmpty, let snapshot = LibraryIndex.load(), !snapshot.tracks.isEmpty {
+            tracks = Self.sorted(LibraryIndex.rehydrate(snapshot))
+            Trace.mark("scan.fromCache (\(snapshot.tracks.count) tracks)")
+        }
+
         Trace.mark("scan.begin")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
+            let previous = LibraryIndex.load()
+            let cached = Dictionary(uniqueKeysWithValues: (previous?.tracks ?? []).map { ($0.url.path, $0) })
+
             let found = Self.audioFiles(under: root)
             var scanned: [Track] = []
+            scanned.reserveCapacity(found.count)
+            var stamps: [String: String] = [:]
+            var artwork: [String: Data] = [:]
+            var reused = 0
+            var parsed = 0
+
             for url in found {
-                if let track = Self.readTrack(at: url) {
+                let stamp = LibraryIndex.stamp(for: url)
+                let path = url.path
+                if let stored = cached[path], previous?.stamps[path] == stamp {
+                    // Unchanged since the last scan: no asset load, no open.
+                    var track = stored
+                    track.artworkData = previous?.artwork[stored.albumKey]
                     scanned.append(track)
+                    stamps[path] = stamp
+                    reused += 1
+                } else if let track = Self.readTrack(at: url) {
+                    scanned.append(track)
+                    stamps[path] = stamp
+                    parsed += 1
+                } else {
+                    continue
+                }
+                if let data = scanned[scanned.count - 1].artworkData {
+                    artwork[scanned[scanned.count - 1].albumKey] = data
                 }
             }
-            let sorted = scanned.sorted {
-                $0.artistKey == $1.artistKey
-                    ? $0.albumKey.localizedStandardCompare($1.albumKey) == .orderedAscending
-                    : $0.artistKey.localizedStandardCompare($1.artistKey) == .orderedAscending
+
+            // Added files are read every time and kept out of the index: they are not in the
+            // app's folder, so the index cannot promise they will still resolve on the next launch.
+            let added = external.compactMap { Self.readTrack(at: $0) }
+            let sorted = Self.sorted(scanned + added)
+            // Stored without artwork: one copy per album, re-attached on load. Only the app's own
+            // folder goes in the index.
+            let indexed = Self.sorted(scanned)
+            var stripped: [Track] = []
+            stripped.reserveCapacity(indexed.count)
+            for track in indexed {
+                var copy = track
+                copy.artworkData = nil
+                stripped.append(copy)
             }
-            Trace.mark("scan.end (\(sorted.count) tracks)")
+            LibraryIndex.save(.init(stamps: stamps, tracks: stripped, artwork: artwork))
+
+            Trace.mark("scan.end (\(sorted.count) tracks, \(reused) cached, \(parsed) read)")
             DispatchQueue.main.async {
                 self.tracks = sorted
                 self.isScanning = false
@@ -190,6 +272,16 @@ final class LocalLibrary: ObservableObject {
                     self.lastScanError = "No audio files in \(root.lastPathComponent). Import files from the Files app."
                 }
             }
+        }
+    }
+
+    /// One ordering for the whole app: artist, then album, both in the read
+    /// order a person expects rather than ASCII order.
+    static func sorted(_ tracks: [Track]) -> [Track] {
+        tracks.sorted {
+            $0.artistKey == $1.artistKey
+                ? $0.albumKey.localizedStandardCompare($1.albumKey) == .orderedAscending
+                : $0.artistKey.localizedStandardCompare($1.artistKey) == .orderedAscending
         }
     }
 
@@ -254,7 +346,13 @@ final class LocalLibrary: ObservableObject {
         // artwork and no duration. This runs on the scan queue, never on main.
         loadKeys(asset)
 
-        guard asset.isPlayable || asset.isReadable else { return nil }
+        // Opus in an MP4 is readable by nothing in AVFoundation — but it is a
+        // file Prism can decode, so it belongs in the library rather than being
+        // silently dropped during the scan.
+        let opusOnly = (asset.isPlayable || asset.isReadable)
+            ? false
+            : (MP4Probe.read(contentsOf: url)?.codecs.contains("Opus") ?? false)
+        guard asset.isPlayable || asset.isReadable || opusOnly else { return nil }
 
         let metadata = asset.commonMetadata
         func value(_ key: AVMetadataKey) -> String? {
@@ -277,7 +375,7 @@ final class LocalLibrary: ObservableObject {
 
         var sampleRate: Double = 0
         var bitDepth = 0
-        var format = url.pathExtension.uppercased()
+        var format = opusOnly ? "Opus" : url.pathExtension.uppercased()
         var duration = CMTimeGetSeconds(asset.duration)
 
         if let file = try? AVAudioFile(forReading: url) {

@@ -11,11 +11,16 @@ struct LibraryScreen: View {
     }
 
     @EnvironmentObject private var app: AppState
+    @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
     @State private var mode: Mode = .songs
+    @AppStorage("prism.library.albumSort.v1") private var albumSortRaw = LibraryAlbumSort.name.rawValue
+    @AppStorage("prism.library.albumColumns.v1") private var albumColumns = 2
     @State private var showImporter = false
     @State private var importNote: String?
+    @EnvironmentObject private var session: YouTubeSession
+    @EnvironmentObject private var downloads: DownloadStore
 
     var body: some View {
         NavigationView {
@@ -41,8 +46,61 @@ struct LibraryScreen: View {
                         }
                         .buttonStyle(PressShrinkStyle())
                         .accessibilityLabel("Add music files")
+                        SettingsGear(size: 30)
                     }
                     .padding(.top, 4)
+
+                    if session.isSignedIn || YouTubeAuth.isSignedIn {
+                        NavigationLink(destination: AccountScreen()) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "person.crop.circle")
+                                    .font(.system(size: 15))
+                                    .foregroundColor(Theme.accent)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("From YouTube Music")
+                                        .font(Theme.body(13))
+                                        .foregroundColor(Theme.textPrimary)
+                                    Text("Liked songs, albums, playlists")
+                                        .font(Theme.micro(9))
+                                        .foregroundColor(Theme.textTertiary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(Theme.textTertiary)
+                            }
+                            .padding(12)
+                            .panel(radius: Theme.corner)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    libraryBlocks
+
+                    if !downloads.tracks.isEmpty {
+                        NavigationLink(destination: DownloadsScreen()) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "arrow.down.circle")
+                                    .font(.system(size: 15))
+                                    .foregroundColor(Theme.accent)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Offline")
+                                        .font(Theme.body(13))
+                                        .foregroundColor(Theme.textPrimary)
+                                    Text("\(Fmt.count(downloads.tracks.count, "song")) · \(Fmt.bytes(downloads.tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }))")
+                                        .font(Theme.micro(9))
+                                        .foregroundColor(Theme.textTertiary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundColor(Theme.textTertiary)
+                            }
+                            .padding(12)
+                            .panel(radius: Theme.corner)
+                        }
+                        .buttonStyle(.plain)
+                    }
 
                     segmented
 
@@ -50,16 +108,21 @@ struct LibraryScreen: View {
                     case .songs:
                         songList
                     case .albums:
+                        albumControls
                         albumGrid
                     case .artists:
                         artistList
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .padding(.bottom, 12)
+                .background(StickyScrollTracker(space: "library"))
             }
+            .bottomContentInset()
+            .background(PendingPageLink(tab: .library))
             .background(Theme.background.ignoresSafeArea())
+            .prismStickyTabHeader(title: ShellTab.library.title, space: "library")
             .navigationBarHidden(true)
+            .keepsSwipeBack()
         }
         .navigationViewStyle(.stack)
         .sheet(isPresented: $showImporter) {
@@ -71,6 +134,70 @@ struct LibraryScreen: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { importNote = nil }
             }
         }
+    }
+
+    /// What used to sit on Home. Offline this is the front page, so the numbers
+    /// and the two big actions live here; the scanning state and the empty note
+    /// show in both states, because they are status rather than chrome.
+    @ViewBuilder
+    private var libraryBlocks: some View {
+        if library.isScanning {
+            HStack(spacing: 8) {
+                ProgressView().scaleEffect(0.7)
+                Text("Scanning…")
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textSecondary)
+            }
+        }
+
+        // The two big actions live here in both states: this screen is the library
+        // whether or not there is a network, and hiding them made them look missing.
+        HStack(spacing: 10) {
+            PillButton(title: "Play All", systemImage: "play.fill", prominent: true) {
+                player.playAll(library.tracks)
+            }
+            PillButton(title: "Shuffle All", systemImage: "shuffle") {
+                player.playAll(library.tracks, shuffled: true)
+            }
+        }
+        .disabled(library.tracks.isEmpty)
+        .opacity(library.tracks.isEmpty ? 0.45 : 1)
+
+        HStack(alignment: .top, spacing: 10) {
+            StatCard(title: "All time") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(Fmt.listening(app.listeningSeconds))
+                        .font(Theme.display(22))
+                        .foregroundColor(Theme.textPrimary)
+                    HStack(spacing: 2) {
+                        ForEach(0..<12, id: \.self) { index in
+                            RoundedRectangle(cornerRadius: 1)
+                                .fill(segmentOn(index) ? Theme.textTertiary : Theme.panelLift)
+                                .frame(height: 4)
+                        }
+                    }
+                }
+            }
+            StatCard(title: "Library") {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Fmt.count(library.tracks.count, "song"))
+                        .font(Theme.title(14))
+                        .foregroundColor(Theme.textPrimary)
+                    Text(Fmt.count(app.playCount, "play"))
+                        .font(Theme.title(14))
+                        .foregroundColor(Theme.textPrimary)
+                    Text("\(Fmt.percent(library.hiResShare)) hi-res")
+                        .font(Theme.title(14))
+                        .foregroundColor(Theme.accent)
+                }
+            }
+        }
+    }
+
+    /// Crest's segmented level bar, as listening share of a 10-hour reference.
+    private func segmentOn(_ index: Int) -> Bool {
+        let fraction = min(1, app.listeningSeconds / (10 * 3600))
+        return Double(index) / 12.0 < fraction
     }
 
     private var segmented: some View {
@@ -121,18 +248,79 @@ struct LibraryScreen: View {
                         TrackRow(track: track, isCurrent: player.current?.id == track.id)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        TrackMenuItems(track: track)
+                        Divider()
+                        if downloads.isDownloaded(track) {
+                            Button {
+                                downloads.remove(track)
+                            } label: {
+                                Label("Remove download", systemImage: "trash")
+                            }
+                        } else {
+                            Button {
+                                downloads.download([track])
+                            } label: {
+                                Label("Keep offline", systemImage: "arrow.down.circle")
+                            }
+                        }
+                    }
                     Divider().background(Theme.edge).padding(.leading, 58)
                 }
             }
         }
     }
 
+    private var sortedAlbums: [TrackGroup] {
+        let albums = library.albums
+        switch LibraryAlbumSort(rawValue: albumSortRaw) ?? .name {
+        case .name:
+            return albums.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case .nameDescending:
+            return albums.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedDescending }
+        case .artist:
+            return albums.sorted { $0.subtitle.localizedCaseInsensitiveCompare($1.subtitle) == .orderedAscending }
+        }
+    }
+
+    /// Sort and column count for the albums grid. Both are remembered.
+    private var albumControls: some View {
+        let sort = LibraryAlbumSort(rawValue: albumSortRaw) ?? .name
+        return HStack(spacing: 10) {
+            Menu {
+                ForEach(LibraryAlbumSort.allCases) { choice in
+                    Button(choice.title) { albumSortRaw = choice.rawValue }
+                }
+            } label: {
+                Label("Sort: \(sort.title)", systemImage: "arrow.up.arrow.down")
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textSecondary)
+            }
+            Spacer(minLength: 0)
+            Menu {
+                Button("2 columns") { albumColumns = 2 }
+                Button("3 columns") { albumColumns = 3 }
+            } label: {
+                Label(albumColumns == 3 ? "3 columns" : "2 columns",
+                      systemImage: albumColumns == 3 ? "square.grid.3x3" : "square.grid.2x2")
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .panel(radius: Theme.corner)
+    }
+
     private var albumGrid: some View {
         LazyVGrid(
-            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+            columns: Array(
+                repeating: GridItem(.flexible(), spacing: albumColumns >= 3 ? 10 : 12),
+                count: albumColumns >= 3 ? 3 : 2
+            ),
             spacing: 16
         ) {
-            ForEach(library.albums) { album in
+            ForEach(sortedAlbums) { album in
                 NavigationLink(destination: AlbumDetailScreen(group: album)) {
                     GroupCard(group: album)
                 }
@@ -168,6 +356,21 @@ struct LibraryScreen: View {
                 .buttonStyle(.plain)
                 Divider().background(Theme.edge).padding(.leading, 58)
             }
+        }
+    }
+}
+
+/// How the albums grid is ordered. Remembered in Library's controls.
+enum LibraryAlbumSort: String, CaseIterable, Identifiable {
+    case name, nameDescending, artist
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .name: return "Name"
+        case .nameDescending: return "Name, Z to A"
+        case .artist: return "Artist"
         }
     }
 }

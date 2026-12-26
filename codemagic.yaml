@@ -24,6 +24,15 @@ workflows:
           source: true
       cancel_previous_builds: true
     scripts:
+      - name: Check vendored code
+        script: |
+          set -eo pipefail
+          # A demo program left inside Packages/ compiles happily and then
+          # collides with the app's own main at link time — which is exactly how
+          # the Opus build failed once ("duplicate symbol '_main'"). Cheap here,
+          # expensive after a full compile.
+          python3 tools/check_vendor.py
+
       - name: Install XcodeGen
         script: |
           set -eo pipefail
@@ -89,6 +98,9 @@ workflows:
           set -eo pipefail
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/Prism.app Payload/
+          # Sign with the Keychain group the session is stored in, so a reinstall (TrollStore)
+          # finds the same items. Packaging only: the Xcode project is not changed.
+          codesign --force --deep --sign - --entitlements Prism/App/Prism.entitlements Payload/Prism.app
           zip -r Prism.ipa Payload
 
       # Tests run last and are advisory: the app target compiling is what
@@ -136,6 +148,15 @@ workflows:
           source: true
       cancel_previous_builds: true
     scripts:
+      - name: Check vendored code
+        script: |
+          set -eo pipefail
+          # A demo program left inside Packages/ compiles happily and then
+          # collides with the app's own main at link time — which is exactly how
+          # the Opus build failed once ("duplicate symbol '_main'"). Cheap here,
+          # expensive after a full compile.
+          python3 tools/check_vendor.py
+
       - name: Install XcodeGen
         script: |
           set -eo pipefail

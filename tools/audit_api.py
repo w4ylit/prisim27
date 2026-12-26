@@ -63,7 +63,11 @@ KNOWN = {
 }
 
 DECL_RE = re.compile(
-    r"^\s*(?:@\w+\s+)*(?:public |private |fileprivate |internal )*(?:static |final |class )*"
+    r"^\s*(?:@\w+\s+)*(?:public |private |fileprivate |internal )*"
+    # `private(set) var` / `internal(set) var` are declarations too, and missing them
+    # turns every read-only published property into a false positive.
+    r"(?:private\(set\) |internal\(set\) |fileprivate\(set\) )?"
+    r"(?:static |final |class )*"
     r"(?:let|var|func)\s+(\w+)",
     re.MULTILINE,
 )
