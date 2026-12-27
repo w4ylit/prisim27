@@ -399,6 +399,13 @@ private struct PlayerBody: View {
             // Off under full screen artwork for the same reason as the drift: its fade would show the
             // lights through the artwork.
             // Not under full screen artwork: there the lights are drawn over the blur inside the layer.
+            if app.playerSolidBackdrop && !app.playerFullscreenArt {
+                // The still alternative to the moving field: same colours, same damping, no circles.
+                SolidBackdrop(
+                    colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+                )
+                .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+            }
             if app.playerBackdropMotion && !app.playerFullscreenArt {
                 // The field follows the same palette as the gradient now: it used to
                 // bucket the artwork itself, so the two could disagree about the record.
@@ -433,7 +440,12 @@ private struct PlayerBody: View {
                         )
                         .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
                         .blendMode(.plusLighter)
-                    ) : nil
+                    ) : (app.playerSolidBackdrop ? AnyView(
+                        SolidBackdrop(
+                            colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
+                        )
+                        .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+                    ) : nil)
                 )
             }
         }

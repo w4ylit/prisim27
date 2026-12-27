@@ -34,8 +34,21 @@ final class AppState: ObservableObject {
     }
     /// Slow drift of that backdrop. Experimental by design: it animates a full-screen
     /// image forever, so it is a switch rather than a decision.
+    /// Motion and the solid backdrop are alternatives: switching one on switches the other off,
+    /// and Settings will not offer both at once.
     @Published var playerBackdropMotion: Bool = true {
-        didSet { defaults.set(playerBackdropMotion, forKey: Keys.backdropMotion) }
+        didSet {
+            defaults.set(playerBackdropMotion, forKey: Keys.backdropMotion)
+            if playerBackdropMotion { playerSolidBackdrop = false }
+        }
+    }
+    /// The same colours as the moving backdrop, as one still gradient softened by a blur. No
+    /// circles and no movement. Alternative to `playerBackdropMotion`; see there.
+    @Published var playerSolidBackdrop: Bool = false {
+        didSet {
+            defaults.set(playerSolidBackdrop, forKey: Keys.solidBackdrop)
+            if playerSolidBackdrop { playerBackdropMotion = false }
+        }
     }
     /// Skip to the next track when a dislike is set on the one playing.
     @Published var skipOnDislike: Bool = false {
@@ -116,6 +129,7 @@ final class AppState: ObservableObject {
         static let fullscreenArt = "prism.playerFullscreenArt.v1"
         static let backdropMotion = "prism.playerBackdropMotion.v2"
         static let backdropCover = "prism.playerBackdropCover.v1"
+        static let solidBackdrop = "prism.playerSolidBackdrop.v1"
         static let accentName = "prism.accentName"
         static let plainLook = "prism.plainLook"
         static let skipOnDislike = "prism.skipOnDislike"
@@ -138,6 +152,11 @@ final class AppState: ObservableObject {
         }
         if defaults.object(forKey: Keys.backdropMotion) != nil {
             playerBackdropMotion = defaults.bool(forKey: Keys.backdropMotion)
+        }
+        // Motion and the solid backdrop never run together. If a save somehow holds both, motion
+        // (the existing setting) wins and the solid backdrop is cleared.
+        if defaults.bool(forKey: Keys.solidBackdrop) && !playerBackdropMotion {
+            playerSolidBackdrop = true
         }
         // The cover backdrop is on by default wherever backdrop motion is on, and off where it is
         // not. A saved choice always wins.

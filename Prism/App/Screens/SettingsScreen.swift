@@ -380,10 +380,18 @@ struct SettingsScreen: View {
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }
             divider
-            settingRow("Slow background motion", "The blurred background drifts slowly. This is experimental and uses more battery.") {
+            settingRow("Slow background motion", "The blurred background drifts slowly. This is experimental and uses more battery. Not used together with Solid background.") {
                 Toggle("", isOn: $app.playerBackdropMotion)
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                    .disabled(app.playerSolidBackdrop)
+            }
+            divider
+            settingRow("Solid background", "The album colours as one still, blurred gradient. It does not move. Not used together with Slow background motion.") {
+                Toggle("", isOn: $app.playerSolidBackdrop)
+                    .labelsHidden()
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+                    .disabled(app.playerBackdropMotion)
             }
             divider
             settingRow("Large cover at the top", "Shows the cover large and sharp at the top of the player.") {
