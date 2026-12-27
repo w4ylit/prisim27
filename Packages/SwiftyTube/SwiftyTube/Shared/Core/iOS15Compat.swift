@@ -30,6 +30,12 @@ public struct Duration: Comparable, Hashable, Sendable {
         Duration(nanoseconds: Int64(value) * 1_000_000)
     }
 
+    /// The Sabr code keeps its intervals as Int64 milliseconds. Without this overload the call
+    /// falls back to the stdlib's iOS 16 `Duration`, which is what the build reported.
+    public static func milliseconds(_ value: Int64) -> Duration {
+        Duration(nanoseconds: value * 1_000_000)
+    }
+
     public static func < (lhs: Duration, rhs: Duration) -> Bool { lhs.nanoseconds < rhs.nanoseconds }
 
     public static func + (lhs: Duration, rhs: Duration) -> Duration {
@@ -68,6 +74,9 @@ struct ContinuousClock {
         }
 
         func duration(to other: Instant) -> Duration { other - self }
+
+        /// `Instant.advanced(by:)` from the stdlib, which is iOS 16+.
+        func advanced(by duration: Duration) -> Instant { self + duration }
 
         static func + (lhs: Instant, rhs: Duration) -> Instant {
             Instant(nanos: UInt64(max(0, Int64(lhs.nanos) + rhs.nanoseconds)))

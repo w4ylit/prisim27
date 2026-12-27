@@ -107,7 +107,8 @@ final class SabrResponseBody: NSObject, URLSessionDataDelegate, @unchecked Senda
                 lock.unlock()
                 if let deadline {
                     Task { [weak self] in
-                        try? await Task.sleep(until: deadline, clock: .continuous)
+                        let wait = deadline - ContinuousClock.now
+                        try? await Task.sleep(for: wait)
                         self?.resumeWaiter(.timeout, id: id)
                     }
                 }
