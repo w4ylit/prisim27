@@ -184,12 +184,17 @@ enum RemoteLyrics {
 
         if let body = await get(exactURL(title: cleanTitle, artist: cleanArtist, seconds: seconds)),
            let text = syncedLyrics(inExact: body),
-           let document = makeDocument(text) {
+           var document = makeDocument(text) {
+            let named = names(in: body)
+            document.album = named.album
+            document.artist = named.artist
             return document
         }
         if let body = await get(searchURL(title: cleanTitle, artist: cleanArtist)),
-           let text = bestSearchHit(in: body, seconds: seconds),
-           let document = makeDocument(text) {
+           let match = bestSearchMatch(in: body, seconds: seconds),
+           var document = makeDocument(match.text) {
+            document.album = match.album
+            document.artist = match.artist
             return document
         }
         return nil
@@ -233,6 +238,25 @@ enum RemoteLyrics {
     static func syncedLyrics(inExact body: Data) -> String? {
         guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
         return nonEmpty(object["syncedLyrics"] as? String)
+    }
+
+    /// The album and artist an LRCLIB record names. Empty strings are read as nil.
+    static func names(in body: Data) -> (album: String?, artist: String?) {
+        guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return (nil, nil) }
+        return (nonEmpty(object["albumName"] as? String), nonEmpty(object["artistName"] as? String))
+    }
+
+    /// The same choice as `bestSearchHit`, with the album and artist of the hit it picks.
+    static func bestSearchMatch(in body: Data, seconds: Int) -> (text: String, album: String?, artist: String?)? {
+        guard let hits = try? JSONSerialization.jsonObject(with: body) as? [[String: Any]] else { return nil }
+        let usable = hits.compactMap { hit -> (text: String, album: String?, artist: String?, delta: Int)? in
+            guard let text = nonEmpty(hit["syncedLyrics"] as? String) else { return nil }
+            let length = (hit["duration"] as? Double) ?? Double(hit["duration"] as? Int ?? 0)
+            return (text, nonEmpty(hit["albumName"] as? String), nonEmpty(hit["artistName"] as? String),
+                    abs(Int(length.rounded()) - seconds))
+        }
+        guard let best = usable.min(by: { $0.delta < $1.delta }) else { return nil }
+        return (best.text, best.album, best.artist)
     }
 
     /// Picks the hit whose length is closest to the audio we are playing: the

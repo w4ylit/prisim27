@@ -7,8 +7,9 @@ import UIKit
 struct Track: Identifiable, Hashable, Codable {
     var url: URL
     let title: String
-    let artist: String
-    let album: String
+    /// Filled in from a lyric source when a streamed song came without them. See `adoptMetadata`.
+    var artist: String
+    var album: String
     let duration: TimeInterval
     let sampleRate: Double
     let bitDepth: Int

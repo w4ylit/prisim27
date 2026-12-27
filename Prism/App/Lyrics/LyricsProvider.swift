@@ -3,6 +3,10 @@ import Foundation
 
 /// One track's lyrics, ready for the panel.
 struct LyricsDocument {
+    /// The album and artist the source names for this recording, when it names them. Used to fill in a
+    /// streamed song that came without them. Nil for sources that do not say.
+    var album: String? = nil
+    var artist: String? = nil
     enum Source: String {
         case sidecar = "LRC file"
         case embedded = "Embedded"

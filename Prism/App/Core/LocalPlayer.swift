@@ -994,12 +994,45 @@ final class LocalPlayer: ObservableObject {
         loadLyrics(for: track)
     }
 
+    /// The first artist of a credit: "A, B" and "A & B" are read as "A", for a search.
+    static func primaryArtist(_ credit: String) -> String {
+        var first = credit
+        for separator in [",", " & ", " feat. ", " ft. ", " x "] {
+            if let range = first.range(of: separator, options: .caseInsensitive) {
+                first = String(first[..<range.lowerBound])
+            }
+        }
+        return first.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Fills in a missing album or artist from what the lyric source states for the same song. Only the
+    /// song that is still in the queue at that id is changed, and only where the song has nothing.
+    private func adoptMetadata(_ document: LyricsDocument, for id: String) {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        var song = queue[index]
+        var changed = false
+        if song.album.isEmpty, let album = document.album, !album.isEmpty {
+            song.album = album
+            changed = true
+        }
+        if song.artist.isEmpty, let artist = document.artist, !artist.isEmpty {
+            song.artist = artist
+            changed = true
+        }
+        guard changed else { return }
+        queue[index] = song
+        if current?.id == id { current = song }
+    }
+
     private func loadLyrics(for track: Track) {
         lyrics = nil
         lyricsRequestID = track.id
         let wantsRemote = onlineLyricsEnabled
         let provider = LyricsPrefs.shared.provider
         LyricsRace.shared.begin(track.id)
+        // The search is made with the first artist, the title and the duration: never with the line
+        // shown under the name, which can be an album, a year or a list of several artists.
+        let searchArtist = Self.primaryArtist(track.artist)
         Task.detached(priority: .utility) { [weak self] in
             // Filesystem first: it is instant and it is the owner's own data.
             var document = LyricsProvider.load(for: track)
@@ -1008,7 +1041,7 @@ final class LocalPlayer: ObservableObject {
                 // checked, so the pen can grey out the ones that do not have this song.
                 await RemoteLyrics.race(
                     title: track.title,
-                    artist: track.artist,
+                    artist: searchArtist,
                     album: track.album,
                     duration: track.duration,
                     videoID: track.videoID,
@@ -1016,6 +1049,7 @@ final class LocalPlayer: ObservableObject {
                         Task { @MainActor in
                             guard let self, self.lyricsRequestID == track.id else { return }
                             self.lyrics = found
+                            self.adoptMetadata(found, for: track.id)
                         }
                     },
                     onChecked: { source, found in
@@ -1029,15 +1063,17 @@ final class LocalPlayer: ObservableObject {
             if document == nil, wantsRemote {
                 document = await RemoteLyrics.fetch(
                     title: track.title,
-                    artist: track.artist,
+                    artist: searchArtist,
                     album: track.album,
                     duration: track.duration,
                     videoID: track.videoID,
                     provider: provider
                 )
                 let found = document != nil
+                let fetched = document
                 await MainActor.run {
                     LyricsRace.shared.record(provider, found: found, for: track.id)
+                    if let fetched { self?.adoptMetadata(fetched, for: track.id) }
                 }
                 if !found {
                     // The source the owner picked has no lyrics for this song. The others are asked,
@@ -1053,6 +1089,7 @@ final class LocalPlayer: ObservableObject {
                             Task { @MainActor in
                                 guard let self, self.lyricsRequestID == track.id else { return }
                                 self.lyrics = found
+                                self.adoptMetadata(found, for: track.id)
                             }
                         },
                         onChecked: { source, found in
