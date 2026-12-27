@@ -67,7 +67,24 @@ enum LyricParser {
                 out.append(LyricLine(time: time, text: text))
             }
         }
-        return out.sorted { $0.time < $1.time }
+        // Stable by time: lines that start together keep the order they had in the file.
+        let sorted = out.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
+        return attachSameTimeLines(sorted)
+    }
+
+    /// A line that starts at the same time as the line before it is an ad-lib of that line: it is
+    /// attached as backing and not shown as a line of its own. The first line at a time is the lead.
+    /// Instrumental breaks (empty text) are never attached.
+    static func attachSameTimeLines(_ sorted: [LyricLine]) -> [LyricLine] {
+        var result: [LyricLine] = []
+        for line in sorted {
+            if let lead = result.last, lead.time == line.time, !lead.text.isEmpty, !line.text.isEmpty {
+                result[result.count - 1].backing.append(line.text)
+            } else {
+                result.append(line)
+            }
+        }
+        return result
     }
 
     /// Removes word-timing tags (`<mm:ss.xx>`) from a line of enhanced LRC. The line keeps its own
