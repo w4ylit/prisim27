@@ -1018,7 +1018,7 @@ final class LocalPlayer: ObservableObject {
                 let found = await MetadataLookup.find(title: song.title, artist: song.artist, duration: song.duration)
                 await MainActor.run {
                     guard let self, let found else { return }
-                    self.adoptMetadata(LyricsDocument(lines: [], source: .remote, album: found.album, artist: found.artist), for: song.id)
+                    self.adoptMetadata(album: found.album, artist: found.artist, for: song.id)
                 }
             }
         }
@@ -1027,14 +1027,19 @@ final class LocalPlayer: ObservableObject {
     /// Fills in a missing album or artist from what the lyric source states for the same song. Only the
     /// song that is still in the queue at that id is changed, and only where the song has nothing.
     private func adoptMetadata(_ document: LyricsDocument, for id: String) {
+        adoptMetadata(album: document.album, artist: document.artist, for: id)
+    }
+
+    /// Fills only the fields that are empty, so a name the listener's library already has is kept.
+    func adoptMetadata(album: String?, artist: String?, for id: String) {
         guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
         var song = queue[index]
         var changed = false
-        if song.album.isEmpty, let album = document.album, !album.isEmpty {
+        if song.album.isEmpty, let album, !album.isEmpty {
             song.album = album
             changed = true
         }
-        if song.artist.isEmpty, let artist = document.artist, !artist.isEmpty {
+        if song.artist.isEmpty, let artist, !artist.isEmpty {
             song.artist = artist
             changed = true
         }
