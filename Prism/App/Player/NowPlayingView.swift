@@ -316,7 +316,7 @@ private struct PlayerBody: View {
     }
 
     private func background(pillTop: CGFloat) -> some View {
-        let blurred = (app.playerBackdropBlur || app.playerSolidBackdrop)
+        let blurred = app.playerBackdropBlur
             ? BlurredArt.image(
                 for: player.current?.artworkData,
                 key: StreamCache.artworkKey(player.current?.id ?? ""),
@@ -325,7 +325,7 @@ private struct PlayerBody: View {
             : nil
         // The artwork stays as it was. The colour layers are masked by `mixSeam`, so the scrubber sets
         // how they meet the artwork: a hard edge at 0, a smooth blend at 1.
-        let artworkOpacity: Double = app.playerSolidBackdrop ? 1 : 0.62
+        let artworkOpacity: Double = 0.62
         return ZStack {
             // Opaque first, always. The player used to be a translucent card over
             // whatever tab you came from, which meant Home showed through the
@@ -384,7 +384,6 @@ private struct PlayerBody: View {
                 }
                 .transition(.opacity)
             }
-            if !app.playerSolidBackdrop {
             LinearGradient(
                 colors: backdropStops,
                 startPoint: .top,
@@ -394,7 +393,6 @@ private struct PlayerBody: View {
             // the same day would fight: a pale record's wash is a pale tone at 0.92, and
             // veiling that afterwards leaves neither the record nor the dark room.
             washColor.opacity(washAmount * (1 - darkVeil))
-            }
             // Above the wash and below the field: the record's hue survives underneath,
             // the field still moves on top, and the middle is dark either way.
             Theme.background.opacity(darkVeil)
@@ -406,14 +404,6 @@ private struct PlayerBody: View {
             // Off under full screen artwork for the same reason as the drift: its fade would show the
             // lights through the artwork.
             // Not under full screen artwork: there the lights are drawn over the blur inside the layer.
-            if app.playerSolidBackdrop && !app.playerFullscreenArt {
-                // The still alternative to the moving field: same colours, same damping, no circles.
-                SolidBackdrop(
-                    colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-                )
-                .opacity(0.85 * (1 - darkVeil * 0.85))
-                .mask(mixSeam)
-            }
             if app.playerBackdropMotion && !app.playerFullscreenArt {
                 // The field follows the same palette as the gradient now: it used to
                 // bucket the artwork itself, so the two could disagree about the record.
@@ -449,12 +439,6 @@ private struct PlayerBody: View {
                         )
                         .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
                         .blendMode(.plusLighter)
-                        .mask(mixSeam)
-                    ) : (app.playerSolidBackdrop ? AnyView(
-                        SolidBackdrop(
-                            colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
-                        )
-                        .opacity(0.85 * (1 - darkVeil * 0.85))
                         .mask(mixSeam)
                     ) : nil)
                 )

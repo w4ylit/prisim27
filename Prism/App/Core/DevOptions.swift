@@ -97,8 +97,8 @@ final class DevOptions: ObservableObject {
     @Published var backdropBlur: Double { didSet { save() } }
     /// How strongly the field is blended over the wash.
     @Published var fieldOpacity: Double { didSet { save() } }
-    /// How the artwork and the colour mix behind the player, for both Solid background and Slow
-    /// background motion. 0 is the artwork alone; 1 is the colour alone. 0.5 is the look as shipped.
+    /// How the colour joins the artwork behind the player under Slow background motion: 0 is a hard
+    /// edge with no mixing, 1 a smooth blend across the cover.
     @Published var backdropMix: Double { didSet { save() } }
     /// Trail the sheets' dismissal by this much, to feel the difference.
     @Published var sheetDragThreshold: Double { didSet { save() } }
