@@ -323,13 +323,9 @@ private struct PlayerBody: View {
                 radius: CGFloat(DevOptions.shared.backdropBlur)
             )
             : nil
-        // The mix between the artwork and the colour, from the Workbench scrubber. Solid: the cover is
-        // always full and the colour tints it by the mix. Motion: the artwork fades as the colour grows.
-        // At 0.5 the motion look is the one that shipped (0.62 artwork, full colour).
-        let mix = DevOptions.shared.backdropMix
-        let artworkOpacity: Double = app.playerSolidBackdrop
-            ? 1
-            : (app.playerBackdropMotion ? min(1, 1.24 * (1 - mix)) : 0.62)
+        // The artwork stays as it was. The colour layers are masked by `mixSeam`, so the scrubber sets
+        // how they meet the artwork: a hard edge at 0, a smooth blend at 1.
+        let artworkOpacity: Double = app.playerSolidBackdrop ? 1 : 0.62
         return ZStack {
             // Opaque first, always. The player used to be a translucent card over
             // whatever tab you came from, which meant Home showed through the
@@ -415,7 +411,8 @@ private struct PlayerBody: View {
                 SolidBackdrop(
                     colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
                 )
-                .opacity(DevOptions.shared.backdropMix * (1 - darkVeil * 0.85))
+                .opacity(0.85 * (1 - darkVeil * 0.85))
+                .mask(mixSeam)
             }
             if app.playerBackdropMotion && !app.playerFullscreenArt {
                 // The field follows the same palette as the gradient now: it used to
@@ -426,8 +423,9 @@ private struct PlayerBody: View {
                     // A pale record's field is drawn `plusLighter`, which would lift the
                     // veil straight back off — so it is damped in proportion. The veil is
                     // the one thing that has to survive.
-                    .opacity(DevOptions.shared.fieldOpacity * min(1, 2 * mix) * (1 - darkVeil * 0.85))
+                    .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
                     .blendMode(.plusLighter)
+                    .mask(mixSeam)
                     // The lights show across the whole player, cover backdrop included. The square
                     // cover sits above the background, so the lights are never drawn over the sleeve.
             }
@@ -449,18 +447,38 @@ private struct PlayerBody: View {
                         ColorField(
                             colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
                         )
-                        .opacity(DevOptions.shared.fieldOpacity * min(1, 2 * mix) * (1 - darkVeil * 0.85))
+                        .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
                         .blendMode(.plusLighter)
+                        .mask(mixSeam)
                     ) : (app.playerSolidBackdrop ? AnyView(
                         SolidBackdrop(
                             colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
                         )
-                        .opacity(DevOptions.shared.backdropMix * (1 - darkVeil * 0.85))
+                        .opacity(0.85 * (1 - darkVeil * 0.85))
+                        .mask(mixSeam)
                     ) : nil)
                 )
             }
         }
         .ignoresSafeArea()
+    }
+
+    /// The Workbench "Artwork to colour" scrubber, as the shape of the join. The colour is kept fully
+    /// on below the seam and off above it. At 0 the seam is a hard edge with no mixing; at 1 the colour
+    /// fades in across the whole cover.
+    private var mixSeam: some View {
+        let mix = max(0, min(1, DevOptions.shared.backdropMix))
+        let seam = 0.5
+        let half = 0.001 + 0.499 * mix
+        return LinearGradient(
+            stops: [
+                .init(color: .clear, location: max(0, seam - half)),
+                .init(color: .black, location: min(1, seam + half)),
+                .init(color: .black, location: 1),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     // MARK: - Cover
