@@ -1083,8 +1083,10 @@ private struct PlayerBody: View {
             // else positions it.
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
-                        queueRow(track: track, index: index)
+                    // Identity is the position, the same as the scroll target below. Mixing the track id
+                    // with a position id left removed rows on screen until the queue was reopened.
+                    ForEach(player.queue.indices, id: \.self) { index in
+                        queueRow(track: player.queue[index], index: index)
                             .id(index)
                     }
                     // At the bottom of the list: asks the radio for its next part when it shows.
@@ -1118,9 +1120,71 @@ private struct PlayerBody: View {
     @State private var queueDrag: QueueDrag?
     @State private var queueRowHeight: CGFloat = 56
 
+    /// A swipe left on an upcoming row: the row, and how far it has moved (never past `queueSwipeMax`).
+    private struct QueueSwipe: Equatable {
+        var index: Int
+        var offset: CGFloat
+    }
+
+    @State private var queueSwipe: QueueSwipe?
+    private let queueSwipeMax: CGFloat = 140
+    private let queueSwipeRemove: CGFloat = 110
+
     private func queueRow(track: Track, index: Int) -> some View {
         let isCurrent = index == player.queueIndex
-        return HStack(spacing: 10) {
+        let swipe: CGFloat = queueSwipe?.index == index ? (queueSwipe?.offset ?? 0) : 0
+        return ZStack(alignment: .trailing) {
+            // Shown only while the row is pulled left: the red strip grows with the row.
+            if !isCurrent, swipe < 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("Remove")
+                        .font(Theme.title(13))
+                }
+                .foregroundColor(.white)
+                .frame(width: -swipe)
+                .frame(maxHeight: .infinity)
+                .background(Color.red.opacity(0.85))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            queueRowContent(track: track, index: index, isCurrent: isCurrent)
+                .offset(x: swipe)
+        }
+        .offset(y: queueShift(for: index))
+        .zIndex(queueDrag?.from == index ? 1 : 0)
+        // Swipe left on an upcoming row to remove it. Only a mostly-horizontal drag counts, so a
+        // scroll or a reorder press does not start one.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 16)
+                .onChanged { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
+                    let offset = min(0, max(value.translation.width, -queueSwipeMax))
+                    queueSwipe = QueueSwipe(index: index, offset: offset)
+                }
+                .onEnded { value in
+                    guard queueSwipe?.index == index else { return }
+                    if value.translation.width < -queueSwipeRemove, player.queue.indices.contains(index) {
+                        queueSwipe = nil
+                        withAnimation(Motion.quick) { player.removeFromQueue(at: index) }
+                    } else {
+                        withAnimation(Motion.quick) { queueSwipe = nil }
+                    }
+                },
+            including: isCurrent ? GestureMask.none : GestureMask.all
+        )
+        // Reorder: press and hold a row, then drag it up or down the upcoming songs, the way the
+        // Apple Music queue works. The playing song and the ones before it do not move.
+        .gesture(
+            queueReorder(index: index),
+            including: index > player.queueIndex && !isCurrent ? GestureMask.all : GestureMask.none
+        )
+    }
+
+    /// One queue row's contents. Tapping it plays from that song.
+    private func queueRowContent(track: Track, index: Int, isCurrent: Bool) -> some View {
+        HStack(spacing: 10) {
             ArtworkView(image: track.artwork, size: 42, radius: 7)
             // The text column takes what is left and cuts its own lines. Its width is set here,
             // not by the length of the title.
@@ -1146,34 +1210,15 @@ private struct PlayerBody: View {
                 Image(systemName: "waveform")
                     .font(.system(size: 11))
                     .foregroundColor(Theme.accent)
-            } else {
-                Button {
-                    player.removeFromQueue(at: index)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(ink.tertiary)
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
             }
         }
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .onTapGesture { player.jump(to: index) }
-        // Reorder: press and hold a row, then drag it up or down the upcoming songs, the way the
-        // Apple Music queue works. The playing song and the ones before it do not move.
         .background(
             GeometryReader { geo in
                 Color.clear.onAppear { queueRowHeight = max(geo.size.height, 1) }
             }
-        )
-        .offset(y: queueShift(for: index))
-        .zIndex(queueDrag?.from == index ? 1 : 0)
-        .gesture(
-            queueReorder(index: index),
-            including: index > player.queueIndex && !isCurrent ? GestureMask.all : GestureMask.none
         )
     }
 
