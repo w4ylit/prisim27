@@ -23,6 +23,9 @@ struct Track: Identifiable, Hashable, Codable {
     /// applied as a preamp when the setting is on.
     var replayGainTrack: Double? = nil
     var replayGainAlbum: Double? = nil
+    /// The track's peak, linear (1.0 is full scale), from the same tags. Caps the gain so a boosted
+    /// song never goes past full scale.
+    var replayGainTrackPeak: Double? = nil
     /// The album's YouTube Music page, for a streamed song. Opening the album from the player
     /// goes to this page rather than searching for the album by name.
     var albumID: String? = nil
@@ -419,9 +422,11 @@ final class LocalLibrary: ObservableObject {
         // FLAC title, artist, album, cover and true bit depth.
         var replayGainTrack: Double?
         var replayGainAlbum: Double?
+        var replayGainTrackPeak: Double?
         if url.pathExtension.lowercased() == "flac", let flac = FlacTags.read(contentsOf: url) {
             replayGainTrack = flac.replayGainTrack
             replayGainAlbum = flac.replayGainAlbum
+            replayGainTrackPeak = flac.replayGainTrackPeak
             if title == nil { title = flac.title }
             if artist.isEmpty { artist = flac.artist ?? "" }
             if album.isEmpty { album = flac.album ?? "" }
@@ -454,7 +459,8 @@ final class LocalLibrary: ObservableObject {
             artworkData: artworkData,
             sizeBytes: fileSize(at: url),
             replayGainTrack: replayGainTrack,
-            replayGainAlbum: replayGainAlbum
+            replayGainAlbum: replayGainAlbum,
+            replayGainTrackPeak: replayGainTrackPeak
         )
     }
 }

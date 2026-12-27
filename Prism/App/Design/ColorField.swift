@@ -7,7 +7,26 @@ import SwiftUI
 /// repeating animation is replaced or silently dropped — which is exactly the "nothing
 /// moves" the owner saw. `TimelineView(.animation)` recomputes the positions from the
 /// current time on every frame, so movement cannot be cancelled by a redraw.
+/// The moving colour field. Core Animation draws it by default; the SwiftUI version below is kept as
+/// the backup, switched on in Dev settings ("Backdrop motion on Core Animation").
 struct ColorField: View {
+    let colors: [Color]
+
+    @ObservedObject private var dev = DevOptions.shared
+
+    var body: some View {
+        if dev.coreAnimationField {
+            ColorFieldLayer(colors: colors, motion: dev.motion)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        } else {
+            ColorFieldTimeline(colors: colors)
+        }
+    }
+}
+
+/// The SwiftUI version: redraws every blob each frame. Kept as the backup.
+struct ColorFieldTimeline: View {
     let colors: [Color]
 
     @ObservedObject private var dev = DevOptions.shared

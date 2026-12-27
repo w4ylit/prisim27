@@ -56,7 +56,7 @@ final class LocalPlayer: ObservableObject {
     @Published var fadeOnPause = true {
         didSet { defaults.set(fadeOnPause, forKey: Keys.fadeOnPause) }
     }
-    @Published var replayGainEnabled = false {
+    @Published var replayGainEnabled = true {
         didSet {
             defaults.set(replayGainEnabled, forKey: Keys.replayGain)
             applyEqualizer()
@@ -170,7 +170,7 @@ final class LocalPlayer: ObservableObject {
 
     init() {
         onlineLyricsEnabled = defaults.object(forKey: Keys.onlineLyrics) as? Bool ?? true
-        replayGainEnabled = defaults.object(forKey: Keys.replayGain) as? Bool ?? false
+        replayGainEnabled = defaults.object(forKey: Keys.replayGain) as? Bool ?? true
         fadeOnPause = defaults.object(forKey: Keys.fadeOnPause) as? Bool ?? true
         bitPerfectMode = defaults.object(forKey: Keys.bitPerfect) as? Bool ?? false
         fallback.onFinish = { [weak self] in
@@ -528,6 +528,9 @@ final class LocalPlayer: ObservableObject {
     private func loadCurrent(from time: TimeInterval, autoplay: Bool) {
         guard queue.indices.contains(queueIndex) else { return }
         let track = queue[queueIndex]
+        // The gain belongs to this song. It was only set when the setting changed, so the last song's
+        // level carried over into this one.
+        applyEqualizer()
 
         // A pending entry has a title and no audio: YouTube Music put it here and
         // the streaming layer is fetching the file. Ask, swap the real file in
@@ -1162,8 +1165,17 @@ final class LocalPlayer: ObservableObject {
     private var replayGainDB: Double? {
         guard replayGainEnabled, !bitPerfectMode, let track = current else { return nil }
         let wholeAlbum = queue.allSatisfy { $0.albumKey == track.albumKey }
-        if wholeAlbum, let album = track.replayGainAlbum { return album }
-        return track.replayGainTrack
+        let gain: Double?
+        if wholeAlbum, let album = track.replayGainAlbum {
+            gain = album
+        } else {
+            gain = track.replayGainTrack
+        }
+        guard let gain else { return nil }
+        // Never past full scale: the gain is held back so the song's own peak stays at or under 1.0.
+        // Without a peak tag there is nothing to check against, so the gain is used as it is.
+        guard let peak = track.replayGainTrackPeak, peak > 0 else { return gain }
+        return min(gain, -20 * log10(peak))
     }
 
     // MARK: - Session, lock screen, interruptions
