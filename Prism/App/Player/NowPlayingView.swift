@@ -1,7 +1,6 @@
 import AVKit
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 /// The player, in the shape of the record: a large cover with its own blur behind
 /// it, and one panel holding everything you touch.
@@ -1092,8 +1091,12 @@ private struct PlayerBody: View {
         }
     }
 
-    /// The queue row being dragged. A drop on another row moves that song to where it lands.
-    @State private var queueDragIndex: Int?
+    /// The queue drag in progress: where the dragged song is now, the row it started from, how far
+    /// the finger has moved it off its slot, and the height of one row.
+    @State private var dragPos: Int?
+    @State private var dragOrigin: Int?
+    @State private var dragShift: CGFloat = 0
+    @State private var rowHeight: CGFloat = 0
 
     private var queuePage: some View {
         ScrollViewReader { proxy in
@@ -1170,14 +1173,14 @@ private struct PlayerBody: View {
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        // Long press and drag to move a song among the upcoming ones. The playing song and the ones
-        // before it do not move (`moveUpcoming` refuses them).
-        .onDrag {
-            Trace.mark("queue: drag start at \(index)")
-            queueDragIndex = index
-            return NSItemProvider(object: String(index) as NSString)
-        }
-        .onDrop(of: [UTType.plainText], delegate: QueueDropDelegate(target: index, player: player, dragging: $queueDragIndex))
+        .offset(y: dragPos == index ? dragShift : 0)
+        .zIndex(dragPos == index ? 1 : 0)
+        .background(GeometryReader { geo in
+            Color.clear.onAppear { if rowHeight == 0 { rowHeight = geo.size.height } }
+        })
+        // Long press, then drag, to move a song among the upcoming ones. Each step is committed as it
+        // happens, so letting go keeps the order. The playing song and the ones before it do not move.
+        .gesture(queueReorder(from: index))
         // The playing song is not removed from here; the rest are.
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if !isCurrent {
@@ -1188,6 +1191,40 @@ private struct PlayerBody: View {
                 }
             }
         }
+    }
+
+    /// Long press, then drag. The song follows the finger, and each row it passes is a real move in the
+    /// queue, so there is nothing to snap back on release.
+    private func queueReorder(from index: Int) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .onChanged { value in
+                guard case .second(true, let drag?) = value else { return }
+                if dragOrigin == nil {
+                    guard index > player.queueIndex else { return }
+                    dragOrigin = index
+                    dragPos = index
+                }
+                guard let origin = dragOrigin, let pos = dragPos else { return }
+                let h = rowHeight > 0 ? rowHeight : 52
+                let first = player.queueIndex + 1
+                let last = player.queue.count - 1
+                let steps = Int((drag.translation.height / h).rounded())
+                let desired = min(max(origin + steps, first), last)
+                if desired != pos {
+                    withAnimation(Motion.quick) { player.moveUpcoming(from: pos, to: desired) }
+                    dragPos = desired
+                }
+                // The song stays under the finger, whatever slot it is in now.
+                dragShift = drag.translation.height - CGFloat(desired - origin) * h
+            }
+            .onEnded { _ in
+                withAnimation(Motion.quick) {
+                    dragPos = nil
+                    dragOrigin = nil
+                    dragShift = 0
+                }
+            }
     }
 
     // MARK: - Grab
@@ -1468,34 +1505,5 @@ private struct ClearListBackground: UIViewRepresentable {
                 node = current.superview
             }
         }
-    }
-}
-
-/// Drop target for a queue row. The song moves as the drag reaches a row, so the list reorders while
-/// the finger is still down. Only upcoming songs move (`moveUpcoming` refuses the rest).
-private struct QueueDropDelegate: DropDelegate {
-    let target: Int
-    let player: LocalPlayer
-    @Binding var dragging: Int?
-
-    func dropEntered(info: DropInfo) {
-        guard let from = dragging, from != target else { return }
-        Trace.mark("queue: move \(from) to \(target)")
-        withAnimation(Motion.quick) { player.moveUpcoming(from: from, to: target) }
-        // The song now sits at `target`, so the next row is reached from there.
-        dragging = target
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
-    }
-
-    func validateDrop(info: DropInfo) -> Bool {
-        dragging != nil
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        dragging = nil
-        return true
     }
 }
