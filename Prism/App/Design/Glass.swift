@@ -44,6 +44,18 @@ struct GlassSurface: View {
     }
 }
 
+extension Color {
+    /// This colour moved `fraction` of the way toward `other`. Used to let a surface take on the cover.
+    func mixed(_ other: Color, _ fraction: Double) -> Color {
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 1
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 1
+        UIColor(self).getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+        UIColor(other).getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        let t = CGFloat(max(0, min(1, fraction)))
+        return Color(red: r1 + (r2 - r1) * t, green: g1 + (g2 - g1) * t, blue: b1 + (b2 - b1) * t, opacity: Double(a1))
+    }
+}
+
 // MARK: - Scrubber
 
 /// One slider, used for both the track position and the volume, because they

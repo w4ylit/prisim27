@@ -685,7 +685,7 @@ private struct PlayerBody: View {
         .background(
             GlassSurface(
                 radius: 22,
-                tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
+                tint: pillBase,
                 strength: Glass.enabled ? DevOptions.shared.pillStrength : 0.94
             )
         )
@@ -889,6 +889,14 @@ private struct PlayerBody: View {
         }
     }
 
+    /// The pills' own colour, with the cover's accent mixed in by the Workbench amount. Off with the
+    /// cover-colour setting, it is the grey pill it always was.
+    private var pillBase: Color {
+        let base = ink.isLight ? Color(white: 0.93) : Theme.panel
+        guard app.coverAccentEnabled else { return base }
+        return base.mixed(player.coverAccent, DevOptions.shared.pillCover)
+    }
+
     private var chipFill: Color {
         let strength = DevOptions.shared.pillTint
         return ink.isLight ? Color.black.opacity(strength) : Color.white.opacity(strength)
@@ -992,7 +1000,7 @@ private struct PlayerBody: View {
             // row, drag or shadow can be drawn or touched outside the translucent pill.
             .background(GlassSurface(
                 radius: 26,
-                tint: ink.isLight ? Color(white: 0.93) : Theme.panel,
+                tint: pillBase,
                 strength: route == .lyrics ? lyricsPane : (Glass.enabled ? 0.30 : 0.96),
                 materialOpacity: route == .lyrics ? lyricsPaneMaterial : 1
             ))

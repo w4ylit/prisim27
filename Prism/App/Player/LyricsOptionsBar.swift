@@ -61,6 +61,10 @@ struct LyricsOptionsBar: View {
                 .fill(.ultraThinMaterial)
                 .overlay(
                     RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(player.coverAccent.opacity(dev.pillCover * 0.5))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                 )
         )

@@ -129,6 +129,8 @@ final class DevOptions: ObservableObject {
     @Published var pillTint: Double { didSet { save() } }
     /// How much the player's pill is tinted and thickened: the translucency knob.
     @Published var pillStrength: Double { didSet { save() } }
+    /// How much of the cover's colour the translucent pills take on. 0 is the plain grey pill.
+    @Published var pillCover: Double { didSet { save() } }
     /// Blur on the artwork while the lyrics are open, so the lines can be read.
     @Published var lyricsArtBlur: Double { didSet { save() } }
     /// Full screen artwork: the blur bands' strength, as a multiple of the default radii.
@@ -187,6 +189,7 @@ final class DevOptions: ObservableObject {
         static let paletteSource = "prism.dev.paletteSource.v2"
         static let pillTint = "prism.dev.pillTint.v2"
         static let pillStrength = "prism.dev.pillStrength.v2"
+        static let pillCover = "prism.dev.pillCover.v1"
         static let lyricsArtBlur = "prism.dev.lyricsArtBlur.v1"
         static let fullscreenBlur = "prism.dev.fullscreenBlur.v2"
         static let fullscreenZoom = "prism.dev.fullscreenZoom.v1"
@@ -230,6 +233,7 @@ final class DevOptions: ObservableObject {
             ?? PaletteSource.combined.rawValue
         pillTint = d.object(forKey: Keys.pillTint) as? Double ?? 0.16
         pillStrength = d.object(forKey: Keys.pillStrength) as? Double ?? 0.0
+        pillCover = d.object(forKey: Keys.pillCover) as? Double ?? 0.25
         lyricsArtBlur = d.object(forKey: Keys.lyricsArtBlur) as? Double ?? 6
         fullscreenBlur = d.object(forKey: Keys.fullscreenBlur) as? Double ?? 0.45
         fullscreenZoom = d.object(forKey: Keys.fullscreenZoom) as? Double ?? 1
@@ -264,6 +268,7 @@ final class DevOptions: ObservableObject {
         defaults.set(paletteSource, forKey: Keys.paletteSource)
         defaults.set(pillTint, forKey: Keys.pillTint)
         defaults.set(pillStrength, forKey: Keys.pillStrength)
+        defaults.set(pillCover, forKey: Keys.pillCover)
         defaults.set(lyricsArtBlur, forKey: Keys.lyricsArtBlur)
         defaults.set(fullscreenBlur, forKey: Keys.fullscreenBlur)
         defaults.set(fullscreenZoom, forKey: Keys.fullscreenZoom)
@@ -284,7 +289,7 @@ final class DevOptions: ObservableObject {
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
         inkForce = 1; lyricsEdgeFade = 44
         paletteSource = PaletteSource.combined.rawValue; pillTint = 0.16
-        pillStrength = 0.0; lyricsArtBlur = 6
+        pillStrength = 0.0; pillCover = 0.25; lyricsArtBlur = 6
         lyricsWaveDelay = 45; lyricsWaveBounce = 0.86; lyricsWaveJump = 1
     }
 }
@@ -368,6 +373,7 @@ struct DevSection: View {
 
             row("Pill tint", value: dev.pillTint, range: 0...0.35, suffix: "") { dev.pillTint = $0 }
             row("Pill translucency", value: dev.pillStrength, range: 0...1, suffix: "") { dev.pillStrength = $0 }
+            row("Pill cover colour", value: dev.pillCover, range: 0...1, suffix: "") { dev.pillCover = $0 }
             row("Lyrics artwork blur", value: dev.lyricsArtBlur, range: 0...30, suffix: "pt") { dev.lyricsArtBlur = $0 }
             row("Full screen blur", value: dev.fullscreenBlur, range: 0...3, suffix: "×") { dev.fullscreenBlur = $0 }
             row("Full screen zoom", value: dev.fullscreenZoom, range: 0.8...1.5, suffix: "×") { dev.fullscreenZoom = $0 }
