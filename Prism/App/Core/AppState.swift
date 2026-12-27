@@ -34,7 +34,7 @@ final class AppState: ObservableObject {
     }
     /// Slow drift of that backdrop. Experimental by design: it animates a full-screen
     /// image forever, so it is a switch rather than a decision.
-    @Published var playerBackdropMotion: Bool = true {
+    @Published var playerBackdropMotion: Bool = false {
         didSet { defaults.set(playerBackdropMotion, forKey: Keys.backdropMotion) }
     }
     /// Skip to the next track when a dislike is set on the one playing.
@@ -114,7 +114,7 @@ final class AppState: ObservableObject {
         static let coverAccent = "prism.coverAccentEnabled"
         static let backdropBlur = "prism.playerBackdropBlur.v6"
         static let fullscreenArt = "prism.playerFullscreenArt.v1"
-        static let backdropMotion = "prism.playerBackdropMotion.v2"
+        static let backdropMotion = "prism.playerBackdropMotion.v3"
         static let backdropCover = "prism.playerBackdropCover.v1"
         static let accentName = "prism.accentName"
         static let plainLook = "prism.plainLook"
@@ -144,7 +144,7 @@ final class AppState: ObservableObject {
         if defaults.object(forKey: Keys.backdropCover) != nil {
             playerBackdropCover = defaults.bool(forKey: Keys.backdropCover)
         } else {
-            playerBackdropCover = playerBackdropMotion
+            playerBackdropCover = true
         }
         // Property observers do not run during init, so the full screen rule is applied here too.
         if defaults.object(forKey: Keys.coverAccent) != nil {
