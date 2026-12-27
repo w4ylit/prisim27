@@ -1173,6 +1173,7 @@ private struct PlayerBody: View {
         // Long press and drag to move a song among the upcoming ones. The playing song and the ones
         // before it do not move (`moveUpcoming` refuses them).
         .onDrag {
+            Trace.mark("queue: drag start at \(index)")
             queueDragIndex = index
             return NSItemProvider(object: String(index) as NSString)
         }
@@ -1470,7 +1471,8 @@ private struct ClearListBackground: UIViewRepresentable {
     }
 }
 
-/// Drop target for a queue row. A song dragged onto it takes its place; only upcoming songs move.
+/// Drop target for a queue row. The dragged row's index travels in the drag itself, so the move
+/// does not depend on shared state. Only upcoming songs move.
 private struct QueueDropDelegate: DropDelegate {
     let target: Int
     let player: LocalPlayer
@@ -1481,13 +1483,24 @@ private struct QueueDropDelegate: DropDelegate {
     }
 
     func validateDrop(info: DropInfo) -> Bool {
-        dragging != nil
+        info.hasItemsConforming(to: [UTType.plainText])
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        defer { dragging = nil }
-        guard let from = dragging, from != target else { return false }
-        withAnimation(Motion.quick) { player.moveUpcoming(from: from, to: target) }
+        dragging = nil
+        guard let provider = info.itemProviders(for: [UTType.plainText]).first else { return false }
+        let target = target
+        let player = player
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let text = object as? String, let from = Int(text), from != target else {
+                Trace.mark("queue: drop ignored")
+                return
+            }
+            DispatchQueue.main.async {
+                Trace.mark("queue: move \(from) to \(target)")
+                withAnimation(Motion.quick) { player.moveUpcoming(from: from, to: target) }
+            }
+        }
         return true
     }
 }
