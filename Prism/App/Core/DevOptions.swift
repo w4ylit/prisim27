@@ -97,6 +97,9 @@ final class DevOptions: ObservableObject {
     @Published var backdropBlur: Double { didSet { save() } }
     /// How strongly the field is blended over the wash.
     @Published var fieldOpacity: Double { didSet { save() } }
+    /// How the artwork and the colour mix behind the player, for both Solid background and Slow
+    /// background motion. 0 is the artwork alone; 1 is the colour alone. 0.5 is the look as shipped.
+    @Published var backdropMix: Double { didSet { save() } }
     /// Trail the sheets' dismissal by this much, to feel the difference.
     @Published var sheetDragThreshold: Double { didSet { save() } }
 
@@ -174,6 +177,7 @@ final class DevOptions: ObservableObject {
         static let lineAnimation = "prism.dev.lineAnimation.v1"
         static let blur = "prism.dev.blur.v2"
         static let field = "prism.dev.fieldOpacity.v2"
+        static let backdropMix = "prism.dev.backdropMix.v1"
         static let drag = "prism.dev.drag"
         static let fps = "prism.dev.fps"
         static let lyricsScaleDown = "prism.dev.lyricsScaleDown.v2"
@@ -212,6 +216,7 @@ final class DevOptions: ObservableObject {
         // radius costs a single pass, not a frame. The owner's call.
         backdropBlur = d.object(forKey: Keys.blur) as? Double ?? 60
         fieldOpacity = d.object(forKey: Keys.field) as? Double ?? 1
+        backdropMix = d.object(forKey: Keys.backdropMix) as? Double ?? 0.5
         songSource = SongSource(rawValue: d.string(forKey: Keys.songSource) ?? "") ?? .download
         sheetDragThreshold = d.object(forKey: Keys.drag) as? Double ?? 90
         showFPS = d.object(forKey: Keys.fps) as? Bool ?? false
@@ -249,6 +254,7 @@ final class DevOptions: ObservableObject {
         defaults.set(showLineAnimation, forKey: Keys.lineAnimation)
         defaults.set(backdropBlur, forKey: Keys.blur)
         defaults.set(fieldOpacity, forKey: Keys.field)
+        defaults.set(backdropMix, forKey: Keys.backdropMix)
         defaults.set(sheetDragThreshold, forKey: Keys.drag)
         defaults.set(showFPS, forKey: Keys.fps)
         defaults.set(lyricsScaleDown, forKey: Keys.lyricsScaleDown)
@@ -274,7 +280,7 @@ final class DevOptions: ObservableObject {
 
     func reset() {
         motion = 2; scrubSpeed = 1; lyricScale = 1; boldCurrent = false; showCurrentLine = true; showLineAnimation = true
-        backdropBlur = 60; fieldOpacity = 1; sheetDragThreshold = 90; showFPS = false
+        backdropBlur = 60; fieldOpacity = 1; backdropMix = 0.5; sheetDragThreshold = 90; showFPS = false
         lyricsScaleDown = 1.0; lyricsFade = 0.7; lyricsPanelTint = 0.16
         inkForce = 1; lyricsEdgeFade = 44
         paletteSource = PaletteSource.combined.rawValue; pillTint = 0.16
@@ -327,6 +333,7 @@ struct DevSection: View {
             row("Lyrics panel tint", value: dev.lyricsPanelTint, range: 0.0...0.9, suffix: "") { dev.lyricsPanelTint = $0 }
             row("Lyric size", value: dev.lyricScale, range: 0.8...1.6, suffix: "×") { dev.lyricScale = $0 }
             row("Field opacity", value: dev.fieldOpacity, range: 0...1, suffix: "") { dev.fieldOpacity = $0 }
+            row("Artwork to colour", value: dev.backdropMix, range: 0...1, suffix: "") { dev.backdropMix = $0 }
 
             Toggle("Blurred backdrop", isOn: $app.playerBackdropBlur)
                 .font(Theme.body(13))

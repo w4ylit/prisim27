@@ -1,6 +1,7 @@
 import AVKit
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// The player, in the shape of the record: a large cover with its own blur behind
 /// it, and one panel holding everything you touch.
@@ -315,13 +316,20 @@ private struct PlayerBody: View {
     }
 
     private func background(pillTop: CGFloat) -> some View {
-        let blurred = app.playerBackdropBlur
+        let blurred = (app.playerBackdropBlur || app.playerSolidBackdrop)
             ? BlurredArt.image(
                 for: player.current?.artworkData,
                 key: StreamCache.artworkKey(player.current?.id ?? ""),
                 radius: CGFloat(DevOptions.shared.backdropBlur)
             )
             : nil
+        // The mix between the artwork and the colour, from the Workbench scrubber. Solid: the cover is
+        // always full and the colour tints it by the mix. Motion: the artwork fades as the colour grows.
+        // At 0.5 the motion look is the one that shipped (0.62 artwork, full colour).
+        let mix = DevOptions.shared.backdropMix
+        let artworkOpacity: Double = app.playerSolidBackdrop
+            ? 1
+            : (app.playerBackdropMotion ? min(1, 1.24 * (1 - mix)) : 0.62)
         return ZStack {
             // Opaque first, always. The player used to be a translucent card over
             // whatever tab you came from, which meant Home showed through the
@@ -331,7 +339,7 @@ private struct PlayerBody: View {
                 Image(uiImage: blurred)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .opacity(0.62)
+                    .opacity(artworkOpacity)
                     .modifier(SlowDrift(active: app.playerBackdropMotion))
                     .mask(fullscreenMotionMask())
             }
@@ -380,6 +388,7 @@ private struct PlayerBody: View {
                 }
                 .transition(.opacity)
             }
+            if !app.playerSolidBackdrop {
             LinearGradient(
                 colors: backdropStops,
                 startPoint: .top,
@@ -389,6 +398,7 @@ private struct PlayerBody: View {
             // the same day would fight: a pale record's wash is a pale tone at 0.92, and
             // veiling that afterwards leaves neither the record nor the dark room.
             washColor.opacity(washAmount * (1 - darkVeil))
+            }
             // Above the wash and below the field: the record's hue survives underneath,
             // the field still moves on top, and the middle is dark either way.
             Theme.background.opacity(darkVeil)
@@ -405,7 +415,7 @@ private struct PlayerBody: View {
                 SolidBackdrop(
                     colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
                 )
-                .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+                .opacity(DevOptions.shared.backdropMix * (1 - darkVeil * 0.85))
             }
             if app.playerBackdropMotion && !app.playerFullscreenArt {
                 // The field follows the same palette as the gradient now: it used to
@@ -416,7 +426,7 @@ private struct PlayerBody: View {
                     // A pale record's field is drawn `plusLighter`, which would lift the
                     // veil straight back off — so it is damped in proportion. The veil is
                     // the one thing that has to survive.
-                    .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+                    .opacity(DevOptions.shared.fieldOpacity * min(1, 2 * mix) * (1 - darkVeil * 0.85))
                     .blendMode(.plusLighter)
                     // The lights show across the whole player, cover backdrop included. The square
                     // cover sits above the background, so the lights are never drawn over the sleeve.
@@ -439,13 +449,13 @@ private struct PlayerBody: View {
                         ColorField(
                             colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
                         )
-                        .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+                        .opacity(DevOptions.shared.fieldOpacity * min(1, 2 * mix) * (1 - darkVeil * 0.85))
                         .blendMode(.plusLighter)
                     ) : (app.playerSolidBackdrop ? AnyView(
                         SolidBackdrop(
                             colors: player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
                         )
-                        .opacity(DevOptions.shared.fieldOpacity * (1 - darkVeil * 0.85))
+                        .opacity(DevOptions.shared.backdropMix * (1 - darkVeil * 0.85))
                     ) : nil)
                 )
             }
@@ -956,13 +966,6 @@ private struct PlayerBody: View {
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(ink.primary)
                     Spacer()
-                    if route == .queue, player.upNext.count > 1 {
-                        Button(queueEdit.isEditing ? "Done" : "Reorder") {
-                            withAnimation(Motion.quick) { queueEdit = queueEdit.isEditing ? .inactive : .active }
-                        }
-                        .font(Theme.micro(10))
-                        .foregroundColor(accent)
-                    }
                     if route == .queue, !player.upNext.isEmpty {
                         Button("Clear") { player.clearUpNext() }
                             .font(Theme.micro(10))
@@ -1087,12 +1090,12 @@ private struct PlayerBody: View {
         }
     }
 
-    /// Reorder is native list editing: the Reorder button turns on the drag handles.
-    @State private var queueEdit: EditMode = .inactive
+    /// The queue row being dragged. A drop on another row moves that song to where it lands.
+    @State private var queueDragIndex: Int?
 
     private var queuePage: some View {
         ScrollViewReader { proxy in
-            // A native list, as Trop's queue is. Rows swipe left to remove; Reorder shows the handles.
+            // A native list. Rows swipe left to remove; a long press drags a song to a new place.
             List {
                 // Clears the list's own background; see `ClearListBackground`. A zero-height row.
                 ClearListBackground()
@@ -1105,12 +1108,6 @@ private struct PlayerBody: View {
                     queueRow(track: player.queue[index], index: index)
                         .id(index)
                 }
-                .onMove { source, destination in
-                    // One song at a time. `moveUpcoming` keeps the playing song and the ones before it still.
-                    guard let from = source.first, source.count == 1 else { return }
-                    let target = destination > from ? destination - 1 : destination
-                    player.moveUpcoming(from: from, to: target)
-                }
 
                 // At the bottom of the list: asks the radio for its next part when it shows.
                 QueueMoreRow(accent: accent)
@@ -1120,7 +1117,6 @@ private struct PlayerBody: View {
             }
             .listStyle(.plain)
             .environment(\.colorScheme, .dark)
-            .environment(\.editMode, $queueEdit)
             // Opening the queue lands on the song that is playing now, not the top of the list.
             .onAppear {
                 Trace.mark("queue: open, \(player.queue.count) songs, playing \(player.queueIndex)")
@@ -1138,10 +1134,7 @@ private struct PlayerBody: View {
 
     private func queueRow(track: Track, index: Int) -> some View {
         let isCurrent = index == player.queueIndex
-        return Button {
-            player.jump(to: index)
-        } label: {
-            HStack(spacing: 10) {
+        return HStack(spacing: 10) {
                 ArtworkView(image: track.artwork, size: 42, radius: 7)
                 // The text column takes what is left and cuts its own lines. Its width is set here,
                 // not by the length of the title.
@@ -1171,11 +1164,17 @@ private struct PlayerBody: View {
             }
             .padding(.vertical, 5)
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        .onTapGesture { player.jump(to: index) }
         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
+        // Long press and drag to move a song among the upcoming ones. The playing song and the ones
+        // before it do not move (`moveUpcoming` refuses them).
+        .onDrag {
+            queueDragIndex = index
+            return NSItemProvider(object: String(index) as NSString)
+        }
+        .onDrop(of: [UTType.plainText], delegate: QueueDropDelegate(target: index, player: player, dragging: $queueDragIndex))
         // The playing song is not removed from here; the rest are.
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if !isCurrent {
@@ -1466,5 +1465,27 @@ private struct ClearListBackground: UIViewRepresentable {
                 node = current.superview
             }
         }
+    }
+}
+
+/// Drop target for a queue row. A song dragged onto it takes its place; only upcoming songs move.
+private struct QueueDropDelegate: DropDelegate {
+    let target: Int
+    let player: LocalPlayer
+    @Binding var dragging: Int?
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func validateDrop(info: DropInfo) -> Bool {
+        dragging != nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer { dragging = nil }
+        guard let from = dragging, from != target else { return false }
+        withAnimation(Motion.quick) { player.moveUpcoming(from: from, to: target) }
+        return true
     }
 }
