@@ -13,6 +13,27 @@ import Foundation
 /// The order matters: an exact `get` keyed on artist + title + duration, then a
 /// fuzzy `search`, because catalogue titles carry "(From ...)" and
 /// "| Official Video" noise the exact endpoint will never match.
+/// What the pen shows for the song playing: which sources were checked for it, and which had it.
+/// A source checked and not found is greyed out.
+final class LyricsRace: ObservableObject {
+    static let shared = LyricsRace()
+
+    @Published private(set) var songID: String?
+    @Published private(set) var checked: [OnlineLyricsProvider: Bool] = [:]
+
+    private init() {}
+
+    func begin(_ id: String) {
+        songID = id
+        checked = [:]
+    }
+
+    func record(_ provider: OnlineLyricsProvider, found: Bool, for id: String) {
+        guard songID == id else { return }
+        checked[provider] = found
+    }
+}
+
 enum RemoteLyrics {
     /// LRCLIB asks callers to identify themselves.
     private static let userAgent = "Prism/1.0 (personal use; github.com/w4ylit/prisim27)"
@@ -41,6 +62,49 @@ enum RemoteLyrics {
             await LyricsCache.shared.store(found, key: key)
         }
         return found
+    }
+
+    /// Every source at once. The first one with lyrics goes to `onFound` straight away, and the rest
+    /// are still waited for. Each source reports whether it had the song (`onChecked`), so the pen can
+    /// grey out the ones that did not. A source that needs a YouTube video id is not asked without one.
+    static func race(
+        title: String,
+        artist: String,
+        album: String,
+        duration: TimeInterval,
+        videoID: String?,
+        onFound: @escaping (LyricsDocument) -> Void,
+        onChecked: @escaping (OnlineLyricsProvider, Bool) -> Void
+    ) async {
+        let sources = OnlineLyricsProvider.allCases.filter { $0 != .auto }
+        await withTaskGroup(of: (OnlineLyricsProvider, LyricsDocument?).self) { group in
+            for source in sources {
+                let needsVideo = source == .simpMusic || source == .limusic || source == .youTubeMusic
+                if needsVideo && videoID == nil {
+                    onChecked(source, false)
+                    continue
+                }
+                group.addTask {
+                    let document = await RemoteLyrics.fetch(
+                        title: title,
+                        artist: artist,
+                        album: album,
+                        duration: duration,
+                        videoID: videoID,
+                        provider: source
+                    )
+                    return (source, document)
+                }
+            }
+            var found = false
+            for await (source, document) in group {
+                onChecked(source, document != nil)
+                if let document, !found {
+                    found = true
+                    onFound(document)
+                }
+            }
+        }
     }
 
     private static func fetchFromSource(

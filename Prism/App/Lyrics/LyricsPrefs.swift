@@ -110,12 +110,12 @@ final class LyricsPrefs: ObservableObject {
     private enum Keys {
         static let style = "prism.lyrics.style.v1"
         static let size = "prism.lyrics.size.v1"
-        static let provider = "prism.lyrics.provider.v1"
+        static let provider = "prism.lyrics.provider.v2"
     }
 
     private init() {
         style = LyricsStyle(rawValue: defaults.string(forKey: Keys.style) ?? "") ?? .plain
         size = LyricsSize(rawValue: defaults.string(forKey: Keys.size) ?? "") ?? .standard
-        provider = OnlineLyricsProvider(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .lrclib
+        provider = OnlineLyricsProvider(rawValue: defaults.string(forKey: Keys.provider) ?? "") ?? .auto
     }
 }

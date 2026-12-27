@@ -6,6 +6,7 @@ import SwiftUI
 struct LyricsOptionsBar: View {
     @ObservedObject private var prefs = LyricsPrefs.shared
     @ObservedObject private var dev = DevOptions.shared
+    @ObservedObject private var race = LyricsRace.shared
     @EnvironmentObject private var player: LocalPlayer
 
     var body: some View {
@@ -14,7 +15,9 @@ struct LyricsOptionsBar: View {
                 OptionChips(
                     options: OnlineLyricsProvider.allCases,
                     selected: prefs.provider,
-                    title: { $0.title }
+                    title: { $0.title },
+                    // Checked for this song and not there: greyed out, and not chosen.
+                    isUnavailable: { race.checked[$0] == false }
                 ) { choice in
                     prefs.provider = choice
                     // The file is the same, but the lines may come from a different place.
@@ -80,11 +83,27 @@ private struct OptionChips<Option: Identifiable & Hashable>: View {
     let options: [Option]
     let selected: Option
     let title: (Option) -> String
+    var isUnavailable: (Option) -> Bool = { _ in false }
     let pick: (Option) -> Void
+
+    init(
+        options: [Option],
+        selected: Option,
+        title: @escaping (Option) -> String,
+        isUnavailable: @escaping (Option) -> Bool = { _ in false },
+        pick: @escaping (Option) -> Void
+    ) {
+        self.options = options
+        self.selected = selected
+        self.title = title
+        self.isUnavailable = isUnavailable
+        self.pick = pick
+    }
 
     var body: some View {
         HStack(spacing: 6) {
             ForEach(options) { option in
+                let unavailable = isUnavailable(option)
                 Button {
                     pick(option)
                 } label: {
@@ -97,8 +116,10 @@ private struct OptionChips<Option: Identifiable & Hashable>: View {
                         .background(
                             Capsule().fill(option == selected ? Color.white : Color.white.opacity(0.14))
                         )
+                        .opacity(unavailable ? 0.3 : 1)
                 }
                 .buttonStyle(PressShrinkStyle())
+                .disabled(unavailable)
             }
         }
     }

@@ -996,9 +996,33 @@ final class LocalPlayer: ObservableObject {
         lyricsRequestID = track.id
         let wantsRemote = onlineLyricsEnabled
         let provider = LyricsPrefs.shared.provider
+        LyricsRace.shared.begin(track.id)
         Task.detached(priority: .utility) { [weak self] in
             // Filesystem first: it is instant and it is the owner's own data.
             var document = LyricsProvider.load(for: track)
+            if document == nil, wantsRemote, provider == .auto {
+                // Auto asks every source at once. The first with lyrics is shown; the rest are still
+                // checked, so the pen can grey out the ones that do not have this song.
+                await RemoteLyrics.race(
+                    title: track.title,
+                    artist: track.artist,
+                    album: track.album,
+                    duration: track.duration,
+                    videoID: track.videoID,
+                    onFound: { found in
+                        Task { @MainActor in
+                            guard let self, self.lyricsRequestID == track.id else { return }
+                            self.lyrics = found
+                        }
+                    },
+                    onChecked: { source, found in
+                        Task { @MainActor in
+                            LyricsRace.shared.record(source, found: found, for: track.id)
+                        }
+                    }
+                )
+                return
+            }
             if document == nil, wantsRemote {
                 document = await RemoteLyrics.fetch(
                     title: track.title,
@@ -1008,6 +1032,10 @@ final class LocalPlayer: ObservableObject {
                     videoID: track.videoID,
                     provider: provider
                 )
+                let found = document != nil
+                await MainActor.run {
+                    LyricsRace.shared.record(provider, found: found, for: track.id)
+                }
             }
             let resolved = document
             await MainActor.run {
