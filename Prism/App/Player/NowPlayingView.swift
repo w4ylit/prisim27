@@ -1141,7 +1141,9 @@ private struct PlayerBody: View {
             }
             .onChange(of: player.queue.count) { count in
                 Trace.mark("queue: now \(count) songs")
+                player.resolveMissingAlbums()
             }
+            .onAppear { player.resolveMissingAlbums() }
         }
     }
 

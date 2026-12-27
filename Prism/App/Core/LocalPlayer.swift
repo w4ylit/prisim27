@@ -1005,6 +1005,25 @@ final class LocalPlayer: ObservableObject {
         return first.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Streamed songs that came without an album, asked of Deezer's public search one at a time. Each
+    /// song is asked once per run; a song that is not found stays as it was.
+    private var metadataAsked = Set<String>()
+
+    func resolveMissingAlbums() {
+        let pending = queue.filter { $0.videoID != nil && $0.album.isEmpty && !metadataAsked.contains($0.id) }
+        guard !pending.isEmpty else { return }
+        for song in pending { metadataAsked.insert(song.id) }
+        Task { [weak self] in
+            for song in pending {
+                let found = await MetadataLookup.find(title: song.title, artist: song.artist, duration: song.duration)
+                await MainActor.run {
+                    guard let self, let found else { return }
+                    self.adoptMetadata(LyricsDocument(lines: [], source: .remote, album: found.album, artist: found.artist), for: song.id)
+                }
+            }
+        }
+    }
+
     /// Fills in a missing album or artist from what the lyric source states for the same song. Only the
     /// song that is still in the queue at that id is changed, and only where the song has nothing.
     private func adoptMetadata(_ document: LyricsDocument, for id: String) {
