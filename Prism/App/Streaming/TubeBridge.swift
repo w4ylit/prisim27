@@ -9,7 +9,10 @@ enum TubeBridge {
     /// Search rows for a query. With the switch on, the SwiftyTube parser answers and `kind` picks the
     /// filter. With it off, `InnerTube` answers with `prismFilter`, as before.
     static func rows(_ query: String, kind: RemoteKind?, prismFilter: String?) async throws -> [RemoteSearchItem] {
-        if isOn {
+        // "All" has no filter, and the unfiltered answer spreads its rows over more than one shelf
+        // type (the top card's rows are not in the list shelf the SwiftyTube parser reads). Only the
+        // card showed. InnerTube's parser walks the whole answer, so it takes "All".
+        if isOn && (kind != nil || prismFilter != nil) {
             return try await searchItems(query, kind: kind)
         }
         return try await InnerTube.searchItems(query, filter: prismFilter)
