@@ -1036,6 +1036,30 @@ final class LocalPlayer: ObservableObject {
                 await MainActor.run {
                     LyricsRace.shared.record(provider, found: found, for: track.id)
                 }
+                if !found {
+                    // The source the owner picked has no lyrics for this song. The others are asked,
+                    // and the first with lyrics is shown, as Auto does.
+                    await RemoteLyrics.race(
+                        title: track.title,
+                        artist: track.artist,
+                        album: track.album,
+                        duration: track.duration,
+                        videoID: track.videoID,
+                        exclude: provider,
+                        onFound: { found in
+                            Task { @MainActor in
+                                guard let self, self.lyricsRequestID == track.id else { return }
+                                self.lyrics = found
+                            }
+                        },
+                        onChecked: { source, found in
+                            Task { @MainActor in
+                                LyricsRace.shared.record(source, found: found, for: track.id)
+                            }
+                        }
+                    )
+                    return
+                }
             }
             let resolved = document
             await MainActor.run {

@@ -73,10 +73,12 @@ enum RemoteLyrics {
         album: String,
         duration: TimeInterval,
         videoID: String?,
+        exclude: OnlineLyricsProvider? = nil,
         onFound: @escaping (LyricsDocument) -> Void,
         onChecked: @escaping (OnlineLyricsProvider, Bool) -> Void
     ) async {
-        let sources = OnlineLyricsProvider.allCases.filter { $0 != .auto }
+        // `exclude` is a source already asked (the one the owner picked, which failed).
+        let sources = OnlineLyricsProvider.allCases.filter { $0 != .auto && $0 != exclude }
         await withTaskGroup(of: (OnlineLyricsProvider, LyricsDocument?).self) { group in
             for source in sources {
                 let needsVideo = source == .simpMusic || source == .limusic || source == .youTubeMusic
