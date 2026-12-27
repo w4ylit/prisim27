@@ -766,7 +766,7 @@ private struct PlayerBody: View {
     private func lowerKeys(_ track: Track, compact: Bool) -> some View {
         HStack(spacing: compact ? 8 : 10) {
             HStack(spacing: 6) {
-                AudioRouteButton(accent: accent)
+                AudioRouteButton()
                     .frame(width: compact ? 30 : 34, height: compact ? 30 : 34)
                 LiquidScrubber(
                     value: volume.level,
@@ -1293,21 +1293,20 @@ private struct PlayerBody: View {
 /// to one, belong to iOS. Wrapping it is the difference between a button that
 /// works everywhere and a menu that pretends to.
 struct AudioRouteButton: UIViewRepresentable {
-    /// The same accent as the other keys in the row (the cover's colour when that is on), so the
-    /// system's route glyph is not the one grey icon among them.
-    var accent: Color
-
+    /// A `UIViewRepresentable` cannot read the ink environment cheaply from
+    /// `makeUIView`, and a route glyph does not need to invert: it sits on the panel,
+    /// which already follows the ink, so the app's own secondary tone is correct here.
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
-        view.tintColor = UIColor(accent)
-        view.activeTintColor = UIColor(accent)
+        view.tintColor = UIColor(Theme.textSecondary)
+        view.activeTintColor = UIColor(Theme.accent)
         view.prioritizesVideoDevices = false
         return view
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {
-        uiView.tintColor = UIColor(accent)
-        uiView.activeTintColor = UIColor(accent)
+        uiView.tintColor = UIColor(Theme.textSecondary)
+        uiView.activeTintColor = UIColor(Theme.accent)
     }
 }
 
