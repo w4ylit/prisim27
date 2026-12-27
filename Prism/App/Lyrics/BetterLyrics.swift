@@ -75,11 +75,13 @@ final class TTMLLines: NSObject, XMLParserDelegate {
         parser.delegate = reader
         // A partial parse still keeps the lines already read, so the result is used either way.
         _ = parser.parse()
-        return reader.lines.sorted { $0.time < $1.time }
+        let sorted = reader.lines.sorted { $0.time < $1.time }
+        return LyricParser.attachSameEndLines(LyricParser.attachSameTimeLines(sorted))
     }
 
     private var lines: [LyricLine] = []
     private var lineStart: TimeInterval?
+    private var lineEnd: TimeInterval?
     private var lineWords: [LyricWord] = []
     private var plainText = ""
     /// Depth inside a skipped span (background vocals or a translation).
@@ -104,6 +106,7 @@ final class TTMLLines: NSObject, XMLParserDelegate {
         switch localName(elementName) {
         case "p":
             lineStart = Self.time(attributeDict["begin"])
+            lineEnd = Self.time(attributeDict["end"])
             lineWords = []
             plainText = ""
         case "span":
@@ -173,7 +176,8 @@ final class TTMLLines: NSObject, XMLParserDelegate {
     private func emitLine(at start: TimeInterval) {
         let text = plainText.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         guard !text.isEmpty else { return }
-        lines.append(LyricLine(time: start, text: text))
+        // The line ends where its own `end` says, or where its last word ends.
+        lines.append(LyricLine(time: start, text: text, end: lineEnd ?? lineWords.last?.end))
     }
 
     private func localName(_ name: String) -> String {

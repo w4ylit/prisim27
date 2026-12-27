@@ -15,6 +15,8 @@ struct LyricLine: Identifiable, Equatable {
     /// Backing vocals (`[bg:...]` lines) that belong to this line. Only the Mornye style shows
     /// them, under the lead line, once it is sung. Other styles never draw them.
     var backing: [String] = []
+    /// When the line stops, if the source says so (word-synced TTML). Line-synced LRC has no end.
+    var end: TimeInterval? = nil
 }
 
 /// One sung word with its own start and end, in seconds.
@@ -74,6 +76,21 @@ enum LyricParser {
 
     /// A line that starts at the same time as the line before it is an ad-lib of that line: it is
     /// attached as backing and not shown as a line of its own. The first line at a time is the lead.
+    /// A line that ends at the same time as the line before it is an ad-lib of that line, the same as
+    /// a line that starts together with it. Only lines that carry an end time are compared.
+    static func attachSameEndLines(_ sorted: [LyricLine]) -> [LyricLine] {
+        var result: [LyricLine] = []
+        for line in sorted {
+            if let lead = result.last, let leadEnd = lead.end, let end = line.end,
+               abs(leadEnd - end) < 0.01, !lead.text.isEmpty, !line.text.isEmpty {
+                result[result.count - 1].backing.append(line.text)
+            } else {
+                result.append(line)
+            }
+        }
+        return result
+    }
+
     /// Instrumental breaks (empty text) are never attached.
     static func attachSameTimeLines(_ sorted: [LyricLine]) -> [LyricLine] {
         var result: [LyricLine] = []
