@@ -1188,7 +1188,7 @@ private struct PlayerBody: View {
         })
         // Long press, then drag, to move a song among the upcoming ones. Each step is committed as it
         // happens, so letting go keeps the order. The playing song and the ones before it do not move.
-        .gesture(queueReorder(from: index))
+        .simultaneousGesture(queueReorder(from: index))
         // The playing song is not removed from here; the rest are.
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if !isCurrent {
