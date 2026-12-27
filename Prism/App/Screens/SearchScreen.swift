@@ -43,8 +43,11 @@ struct SearchScreen: View {
         return library.artists.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
     }
 
+    /// The "No results" note only when the search has finished and nothing is on screen, including
+    /// YouTube Music's top card. It used to ignore the card, so a query with a top result showed the
+    /// note above it.
     private var showsNothingAtAll: Bool {
-        isEmptyResult && streaming.results.isEmpty && streaming.state != .loading
+        isEmptyResult && streaming.results.isEmpty && streaming.top == nil && streaming.state == .loaded
     }
 
     private var isEmptyResult: Bool {

@@ -42,6 +42,46 @@ enum TubeBridge {
         }
     }
 
+    /// The personal front page (`YTMusicHome.feed`) as Discover sections. Songs are rows; albums,
+    /// artists and playlists are cards that open their page.
+    static func discoverSections(from shelves: [HomeShelf]) -> [DiscoverSection] {
+        shelves.enumerated().compactMap { index, shelf -> DiscoverSection? in
+            let items: [RemoteSearchItem] = shelf.items.map { item in
+                if let track = item.remote {
+                    return RemoteSearchItem(
+                        id: item.id,
+                        title: item.title,
+                        subtitle: item.subtitle,
+                        artworkURL: item.artworkURL,
+                        kind: .song,
+                        track: track,
+                        browseID: nil
+                    )
+                }
+                let browse = item.browseID ?? ""
+                let kind: RemoteKind = browse.hasPrefix("UC") ? .artist
+                    : browse.hasPrefix("MPRE") ? .album
+                    : .playlist
+                return RemoteSearchItem(
+                    id: item.id,
+                    title: item.title,
+                    subtitle: item.subtitle,
+                    artworkURL: item.artworkURL,
+                    kind: kind,
+                    track: nil,
+                    browseID: item.browseID
+                )
+            }
+            guard !items.isEmpty else { return nil }
+            return DiscoverSection(
+                id: "home-\(index)",
+                title: shelf.title,
+                isCards: items.first?.track == nil,
+                items: items
+            )
+        }
+    }
+
     static func row(_ item: YouTubeMusicItem) -> RemoteSearchItem? {
         switch item {
         case .song(let song):

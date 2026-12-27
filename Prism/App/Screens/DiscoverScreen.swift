@@ -57,6 +57,12 @@ struct DiscoverScreen: View {
                 load()
             }
         }
+        // Signing in or out changes the personal shelves, so the page is read again.
+        .onReceive(YouTubeSession.shared.$generation.dropFirst()) { _ in
+            guard ports.swiftyTube else { return }
+            phase = .idle
+            load()
+        }
     }
 
     @ViewBuilder
@@ -193,12 +199,19 @@ struct DiscoverScreen: View {
             return
         }
         phase = .loading
+        // Signed in, YouTube Music's own front page is personal: its shelves come first, then the
+        // Explore page, which is the same for everyone. Signed out, only Explore is shown.
+        var personal: [DiscoverSection] = []
+        if ListeningHistory.signedIn, let shelves = try? await YTMusicHome.feed() {
+            personal = TubeBridge.discoverSections(from: shelves)
+        }
         do {
-            let found = try await TubeBridge.discoverSections()
-            sections = found
-            phase = found.isEmpty ? .empty : .loaded
+            let explore = try await TubeBridge.discoverSections()
+            sections = personal + explore
+            phase = sections.isEmpty ? .empty : .loaded
         } catch {
-            phase = .failed
+            sections = personal
+            phase = personal.isEmpty ? .failed : .loaded
         }
     }
 }

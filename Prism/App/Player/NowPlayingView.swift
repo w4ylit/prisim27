@@ -1,5 +1,6 @@
 import AVKit
 import SwiftUI
+import UIKit
 
 /// The player, in the shape of the record: a large cover with its own blur behind
 /// it, and one panel holding everything you touch.
@@ -680,7 +681,9 @@ private struct PlayerBody: View {
         // The current lyric line, just above the pill: painted in the accent up to where the line has
         // been sung, grey after it. It sits in the gap above the pill, as BitChord's sits on its scrubber.
         .overlay(alignment: .top) {
-            NowPlayingLyricLine(accent: accent)
+            NowPlayingLyricLine(accent: accent, onOpen: {
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) { route = .lyrics }
+            })
                 .padding(.horizontal, 14)
                 .frame(height: 14)
                 .offset(y: -18)
@@ -953,6 +956,13 @@ private struct PlayerBody: View {
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(ink.primary)
                     Spacer()
+                    if route == .queue, player.upNext.count > 1 {
+                        Button(queueEdit.isEditing ? "Done" : "Reorder") {
+                            withAnimation(Motion.quick) { queueEdit = queueEdit.isEditing ? .inactive : .active }
+                        }
+                        .font(Theme.micro(10))
+                        .foregroundColor(accent)
+                    }
                     if route == .queue, !player.upNext.isEmpty {
                         Button("Clear") { player.clearUpNext() }
                             .font(Theme.micro(10))
@@ -1077,24 +1087,40 @@ private struct PlayerBody: View {
         }
     }
 
+    /// Reorder is native list editing: the Reorder button turns on the drag handles.
+    @State private var queueEdit: EditMode = .inactive
+
     private var queuePage: some View {
         ScrollViewReader { proxy in
-            // One plain vertical list. It is cut to the pill by the sheet's own shape, and nothing
-            // else positions it.
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    // Identity is the position, the same as the scroll target below. Mixing the track id
-                    // with a position id left removed rows on screen until the queue was reopened.
-                    ForEach(player.queue.indices, id: \.self) { index in
-                        queueRow(track: player.queue[index], index: index)
-                            .id(index)
-                    }
-                    // At the bottom of the list: asks the radio for its next part when it shows.
-                    QueueMoreRow(accent: accent)
+            // A native list, as Trop's queue is. Rows swipe left to remove; Reorder shows the handles.
+            List {
+                // Clears the list's own background; see `ClearListBackground`. A zero-height row.
+                ClearListBackground()
+                    .frame(height: 0)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
+                ForEach(player.queue.indices, id: \.self) { index in
+                    queueRow(track: player.queue[index], index: index)
+                        .id(index)
                 }
-                .padding(.top, 6)
-                .padding(.horizontal, 16)
+                .onMove { source, destination in
+                    // One song at a time. `moveUpcoming` keeps the playing song and the ones before it still.
+                    guard let from = source.first, source.count == 1 else { return }
+                    let target = destination > from ? destination - 1 : destination
+                    player.moveUpcoming(from: from, to: target)
+                }
+
+                // At the bottom of the list: asks the radio for its next part when it shows.
+                QueueMoreRow(accent: accent)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
+            .listStyle(.plain)
+            .environment(\.colorScheme, .dark)
+            .environment(\.editMode, $queueEdit)
             // Opening the queue lands on the song that is playing now, not the top of the list.
             .onAppear {
                 Trace.mark("queue: open, \(player.queue.count) songs, playing \(player.queueIndex)")
@@ -1110,155 +1136,56 @@ private struct PlayerBody: View {
         }
     }
 
-    /// A queue drag in progress: the row being moved, where it would land, and how far it has moved.
-    private struct QueueDrag: Equatable {
-        var from: Int
-        var to: Int
-        var shift: CGFloat
-    }
-
-    @State private var queueDrag: QueueDrag?
-    @State private var queueRowHeight: CGFloat = 56
-
-    /// A swipe left on an upcoming row: the row, and how far it has moved (never past `queueSwipeMax`).
-    private struct QueueSwipe: Equatable {
-        var index: Int
-        var offset: CGFloat
-    }
-
-    @State private var queueSwipe: QueueSwipe?
-    private let queueSwipeMax: CGFloat = 140
-    private let queueSwipeRemove: CGFloat = 110
-
     private func queueRow(track: Track, index: Int) -> some View {
         let isCurrent = index == player.queueIndex
-        let swipe: CGFloat = queueSwipe?.index == index ? (queueSwipe?.offset ?? 0) : 0
-        return ZStack(alignment: .trailing) {
-            // Shown only while the row is pulled left: the red strip grows with the row.
-            if !isCurrent, swipe < 0 {
-                HStack(spacing: 6) {
-                    Image(systemName: "trash")
-                        .font(.system(size: 13, weight: .semibold))
-                    Text("Remove")
-                        .font(Theme.title(13))
+        return Button {
+            player.jump(to: index)
+        } label: {
+            HStack(spacing: 10) {
+                ArtworkView(image: track.artwork, size: 42, radius: 7)
+                // The text column takes what is left and cuts its own lines. Its width is set here,
+                // not by the length of the title.
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(track.title)
+                        .font(Theme.title(14))
+                        .foregroundColor(isCurrent ? Theme.accent : ink.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(track.artistKey)
+                        .font(Theme.body(11))
+                        .foregroundColor(ink.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-                .foregroundColor(.white)
-                .frame(width: -swipe)
-                .frame(maxHeight: .infinity)
-                .background(Color.red.opacity(0.85))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            queueRowContent(track: track, index: index, isCurrent: isCurrent)
-                .offset(x: swipe)
-        }
-        .offset(y: queueShift(for: index))
-        .zIndex(queueDrag?.from == index ? 1 : 0)
-        // Swipe left on an upcoming row to remove it. Only a mostly-horizontal drag counts, so a
-        // scroll or a reorder press does not start one.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 16)
-                .onChanged { value in
-                    guard abs(value.translation.width) > abs(value.translation.height) * 1.5 else { return }
-                    let offset = min(0, max(value.translation.width, -queueSwipeMax))
-                    queueSwipe = QueueSwipe(index: index, offset: offset)
-                }
-                .onEnded { value in
-                    guard queueSwipe?.index == index else { return }
-                    if value.translation.width < -queueSwipeRemove, player.queue.indices.contains(index) {
-                        queueSwipe = nil
-                        withAnimation(Motion.quick) { player.removeFromQueue(at: index) }
-                    } else {
-                        withAnimation(Motion.quick) { queueSwipe = nil }
-                    }
-                },
-            including: isCurrent ? GestureMask.none : GestureMask.all
-        )
-        // Reorder: press and hold a row, then drag it up or down the upcoming songs, the way the
-        // Apple Music queue works. The playing song and the ones before it do not move.
-        .gesture(
-            queueReorder(index: index),
-            including: index > player.queueIndex && !isCurrent ? GestureMask.all : GestureMask.none
-        )
-    }
-
-    /// One queue row's contents. Tapping it plays from that song.
-    private func queueRowContent(track: Track, index: Int, isCurrent: Bool) -> some View {
-        HStack(spacing: 10) {
-            ArtworkView(image: track.artwork, size: 42, radius: 7)
-            // The text column takes what is left and cuts its own lines. Its width is set here,
-            // not by the length of the title.
-            VStack(alignment: .leading, spacing: 1) {
-                Text(track.title)
-                    .font(Theme.title(14))
-                    .foregroundColor(isCurrent ? Theme.accent : ink.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Text(track.artistKey)
-                    .font(Theme.body(11))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // A song the radio has not resolved yet has no length of its own. A dash says so;
+                // 0:00 read as a song that is empty.
+                Text(track.duration > 0 ? Fmt.time(track.duration) : "—")
+                    .font(Theme.mono(9))
                     .foregroundColor(ink.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if isCurrent {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.accent)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // A song the radio has not resolved yet has no length of its own. A dash says so;
-            // 0:00 read as a song that is empty.
-            Text(track.duration > 0 ? Fmt.time(track.duration) : "—")
-                .font(Theme.mono(9))
-                .foregroundColor(ink.tertiary)
-            if isCurrent {
-                Image(systemName: "waveform")
-                    .font(.system(size: 11))
-                    .foregroundColor(Theme.accent)
+            .padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        // The playing song is not removed from here; the rest are.
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if !isCurrent {
+                Button(role: .destructive) {
+                    withAnimation(Motion.quick) { player.removeFromQueue(at: index) }
+                } label: {
+                    Label("Remove", systemImage: "trash")
+                }
             }
         }
-        .padding(.vertical, 5)
-        .contentShape(Rectangle())
-        .onTapGesture { player.jump(to: index) }
-        .background(
-            GeometryReader { geo in
-                Color.clear.onAppear { queueRowHeight = max(geo.size.height, 1) }
-            }
-        )
-    }
-
-    /// Where the row is while a drag is on: the dragged row follows the finger, and the rows it
-    /// passes step aside by one row.
-    private func queueShift(for index: Int) -> CGFloat {
-        guard let drag = queueDrag else { return 0 }
-        if index == drag.from { return drag.shift }
-        if drag.to > drag.from, index > drag.from, index <= drag.to { return -queueRowHeight }
-        if drag.to < drag.from, index < drag.from, index >= drag.to { return queueRowHeight }
-        return 0
-    }
-
-    private func queueReorder(index: Int) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.25)
-            .sequenced(before: DragGesture())
-            .onChanged { value in
-                guard case .second(true, let drag?) = value else { return }
-                let first = player.queueIndex + 1
-                let last = player.queue.count - 1
-                let steps = Int((drag.translation.height / queueRowHeight).rounded())
-                let target = min(max(index + steps, first), last)
-                queueDrag = QueueDrag(from: index, to: target, shift: drag.translation.height)
-            }
-            .onEnded { value in
-                guard case .second(true, let drag?) = value else {
-                    queueDrag = nil
-                    return
-                }
-                let first = player.queueIndex + 1
-                let last = player.queue.count - 1
-                let steps = Int((drag.translation.height / queueRowHeight).rounded())
-                let target = min(max(index + steps, first), last)
-                withAnimation(Motion.quick) {
-                    queueDrag = nil
-                }
-                if target != index {
-                    player.moveUpcoming(from: index, to: target)
-                }
-            }
     }
 
     // MARK: - Grab
@@ -1438,6 +1365,8 @@ private struct NowPlayingLyricLine: View {
     @ObservedObject private var clock = PlaybackClock.shared
     @ObservedObject private var dev = DevOptions.shared
     var accent: Color
+    /// Opens the lyrics sheet. Tapping the line is the same as tapping the lyrics key.
+    var onOpen: () -> Void = {}
 
     var body: some View {
         if dev.showCurrentLine, let lyrics = player.lyrics, lyrics.isSynced,
@@ -1453,6 +1382,8 @@ private struct NowPlayingLyricLine: View {
                 // The line never leaves the pill: everything past its width is cut here.
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .clipped()
+                .contentShape(Rectangle())
+                .onTapGesture { onOpen() }
         } else {
             Color.clear
         }
@@ -1511,4 +1442,29 @@ private struct LyricTextWidthKey: PreferenceKey {
 private struct LyricBoxWidthKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Makes the List it sits in transparent. iOS 15 has no `scrollContentBackground`, so the table's
+/// own background is cleared once the table exists. Placed as a row, so its superview chain
+/// reaches the table.
+private struct ClearListBackground: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        DispatchQueue.main.async {
+            var node: UIView? = uiView
+            while let current = node {
+                if let table = current as? UITableView {
+                    table.backgroundColor = .clear
+                    table.backgroundView = nil
+                    return
+                }
+                node = current.superview
+            }
+        }
+    }
 }
