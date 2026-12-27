@@ -80,6 +80,8 @@ struct LiquidScrubber: View {
     @ObservedObject private var dev = DevOptions.shared
     @State private var dragFraction: Double?
     @State private var dragging = false
+    /// True for a moment after the finger lifts, while the fill settles on the seek point.
+    @State private var settling = false
 
     private var fraction: Double { min(max(dragFraction ?? value, 0), 1) }
 
@@ -99,8 +101,10 @@ struct LiquidScrubber: View {
                 // The fill follows the value on release too, not only the thickness.
                 // Without this the bar snapped to wherever the seek landed — the "ugly"
                 // part of letting go — while the growth was already springing nicely.
+                // Only while the finger is on the bar, or just after it lifts. During playback the fill
+                // follows the clock straight, not with a spring chasing it on every tick.
                 .animation(
-                    .interpolatingSpring(stiffness: 260 * dev.scrubSpeed, damping: 26),
+                    dragging || settling ? .interpolatingSpring(stiffness: 260 * dev.scrubSpeed, damping: 26) : nil,
                     value: fraction
                 )
                 // A single interpolating spring for thickness and colour: the GIF's
@@ -122,6 +126,8 @@ struct LiquidScrubber: View {
                             let released = dragFraction ?? value
                             dragging = false
                             dragFraction = nil
+                            settling = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { settling = false }
                             onCommit?(released)
                         }
                 )

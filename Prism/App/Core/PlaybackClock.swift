@@ -60,6 +60,7 @@ struct ClockProgress: View {
         }
         .frame(height: 2)
         .clipShape(Capsule())
-        .id(clock.tick % 2)
+        // No `.id` here: an identity that changes with every tick rebuilt the bar on every tick.
+        // The bar redraws from `clock` on its own.
     }
 }
