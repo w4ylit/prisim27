@@ -354,6 +354,12 @@ final class StreamCache: ObservableObject {
     /// refused, as the download path does: a refused address is not played by the streaming
     /// player either.
     private func youTubeStreamTrack(for remote: RemoteTrack) async -> Track? {
+        // The SwiftyTube resolver first, behind the Dev switch. If it gives no usable address, the
+        // `YouTubeAudio` path below runs as before.
+        if let swifty = await SwiftyTubeAudio.format(videoID: remote.id),
+           await addressAnswers(swifty.url, userAgent: swifty.userAgent) {
+            return await youTubeTrack(from: swifty, for: remote)
+        }
         var after: String?
         for _ in 0..<2 {
             guard let format = try? await YouTubeAudio.audioURL(videoID: remote.id, after: after) else {
