@@ -32,6 +32,12 @@ struct HomeScreen: View {
         app.recentlyPlayed(in: library.tracks)
     }
 
+    /// Signed in the way Settings's Account page counts it (a saved sign-in the server has refused
+    /// does not count).
+    private var signedIn: Bool {
+        (session.isSignedIn && session.verified != false) || YouTubeAuth.isSignedIn
+    }
+
     /// The greeting the reference home opens with, from the phone's clock.
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
@@ -47,6 +53,11 @@ struct HomeScreen: View {
                 VStack(alignment: .leading, spacing: 18) {
                     // YouTube Music's Speed Dial when the feed has one, as Metrolist shows it; the
                     // album Speed Dial stays as the fallback until the feed arrives.
+                    // BitChord's sign-in banner: while signed out, it opens the sign-in page.
+                    if !signedIn {
+                        SignInBanner()
+                    }
+
                     if !feed.speedDial.isEmpty {
                         youTubeSpeedDial
                     } else if !speedDialGroups.isEmpty {
@@ -105,7 +116,7 @@ struct HomeScreen: View {
                         if recentsList {
                             recentColumns(recent)
                         } else {
-                            recentHeroes(recent)
+                            recentShelf(recent)
                         }
                     }
 
@@ -503,8 +514,6 @@ struct HomeScreen: View {
             .padding(.vertical, 6)
         }
 
-        // The first shelf of cards (not songs) leads with big cards, as BitChord's Home does.
-        let heroIndex = feed.shelves.firstIndex { !$0.items.isEmpty && !$0.items.allSatisfy({ $0.videoID != nil }) }
         ForEach(Array(feed.shelves.enumerated()), id: \.element.id) { index, shelf in
             // A Group gives the conditional one view, so the transition and animation below attach to it.
             Group {
@@ -513,11 +522,7 @@ struct HomeScreen: View {
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         shelfHeader(shelf)
-                        if index == heroIndex {
-                            heroRow(shelf)
-                        } else {
-                            shelfRow(shelf)
-                        }
+                        shelfRow(shelf)
                     }
                 }
             }
@@ -727,38 +732,18 @@ struct HomeScreen: View {
     }
 
     private func card(_ item: HomeItem) -> some View {
-        ShelfCard(width: ShelfMetrics.cardWidth, title: item.title, subtitle: item.subtitle) {
-            RemoteArtwork(url: item.artworkURL, size: ShelfMetrics.cardWidth, radius: 12)
+        VStack(alignment: .leading, spacing: 5) {
+            RemoteArtwork(url: item.artworkURL, size: 104, radius: 8)
+            Text(item.title)
+                .font(Theme.body(12))
+                .foregroundColor(Theme.textPrimary)
+                .lineLimit(1)
+            Text(item.subtitle)
+                .font(Theme.micro(10))
+                .foregroundColor(Theme.textTertiary)
+                .lineLimit(1)
         }
-    }
-
-    /// BitChord's HeroCardsRow: big cards, 70% of the screen wide, so the next one peeks in.
-    private func heroRow(_ shelf: HomeShelf) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: ShelfMetrics.cardSpacing) {
-                ForEach(shelf.items) { item in
-                    feedHero(item)
-                }
-            }
-            .padding(.vertical, 2)
-        }
-    }
-
-    /// One hero card, opening what a card in the row opens.
-    @ViewBuilder
-    private func feedHero(_ item: HomeItem) -> some View {
-        let hero = HeroCard(width: ShelfMetrics.heroWidth, title: item.title, subtitle: item.subtitle) { side in
-            RemoteArtwork(url: item.artworkURL, size: side, radius: 0)
-        }
-        if let browseID = item.browseID, item.videoID == nil {
-            NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) { hero }
-                .buttonStyle(RowPressStyle())
-                .homeItemMenu(item)
-        } else {
-            Button { play(item) } label: { hero }
-                .buttonStyle(RowPressStyle())
-                .homeItemMenu(item)
-        }
+        .frame(width: 104, alignment: .leading)
     }
 
     /// A song card starts playback through the same chain the search results use,
@@ -788,7 +773,7 @@ struct HomeScreen: View {
                             recentTrackRow(track, in: items)
                         }
                     }
-                    .frame(width: ShelfMetrics.trackColumnWidth, alignment: .top)
+                    .frame(width: (UIScreen.main.bounds.width - 2 * Theme.gutter) * 0.86, alignment: .top)
                 }
             }
             .padding(.vertical, 2)
@@ -800,15 +785,15 @@ struct HomeScreen: View {
             player.play(track, in: items)
         } label: {
             HStack(spacing: 12) {
-                ArtworkView(image: track.artwork, size: 48, radius: 7)
+                ArtworkView(image: track.artwork, size: 40, radius: 6)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(Theme.body(13))
                         .foregroundColor(Theme.textPrimary)
                         .lineLimit(1)
                     Text(track.artistKey)
-                        .font(.system(size: 12))
-                        .foregroundColor(Theme.textSecondary)
+                        .font(Theme.micro(10))
+                        .foregroundColor(Theme.textTertiary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -820,17 +805,22 @@ struct HomeScreen: View {
         .contextMenu { TrackMenuItems(track: track) }
     }
 
-    /// BitChord's grid layout for Recents: big cards, as the other shelves draw them.
-    private func recentHeroes(_ items: [Track]) -> some View {
+    private func recentShelf(_ items: [Track]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: ShelfMetrics.cardSpacing) {
+            HStack(spacing: 12) {
                 ForEach(items) { track in
-                    Button {
+                    Button(action: {
                         player.play(track, in: items)
-                    } label: {
-                        HeroCard(width: ShelfMetrics.heroWidth, title: track.title, subtitle: track.artistKey) { side in
-                            ArtworkView(image: track.artwork, size: side, radius: 0)
+                    }) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ArtworkView(image: track.artwork, size: 96, radius: 10)
+                            Text(track.title)
+                                .font(Theme.title(13))
+                                .foregroundColor(Theme.textPrimary)
+                                .lineLimit(1)
+                                .padding(.top, 6)
                         }
+                        .frame(width: 96, alignment: .leading)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { TrackMenuItems(track: track) }
@@ -860,9 +850,7 @@ struct HomeScreen: View {
             HStack(alignment: .top, spacing: 12) {
                 ForEach(library.albums) { album in
                     NavigationLink(destination: AlbumDetailScreen(group: album)) {
-                        ShelfCard(width: ShelfMetrics.cardWidth, title: album.title, subtitle: album.subtitle) {
-                            ArtworkView(image: album.artwork, size: ShelfMetrics.cardWidth, radius: 12)
-                        }
+                        GroupCard(group: album, width: 132)
                     }
                     .buttonStyle(.plain)
                 }
@@ -929,6 +917,8 @@ struct AlbumDetailScreen: View {
                 rows
                     .padding(.horizontal, Theme.gutter)
                     .padding(.top, 18)
+                    // The sleeve's blur carries on down behind the songs, as it does behind the header.
+                    .background(alignment: .top) { songsWash }
             }
         }
         .bottomContentInset()
@@ -1125,6 +1115,25 @@ struct AlbumDetailScreen: View {
         }
         .sheet(item: $infoTrack) { track in
             SongInfoScreen(track: track)
+        }
+    }
+
+    /// The blurred sleeve, behind the song list: it fades into the page colour at the foot, so the
+    /// rows read against the record's colour and the page ends smoothly.
+    @ViewBuilder
+    private var songsWash: some View {
+        if let hero {
+            Image(uiImage: hero)
+                .resizable()
+                .scaledToFill()
+                .overlay(
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.25), Theme.background.opacity(0.95)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .clipped()
         }
     }
 

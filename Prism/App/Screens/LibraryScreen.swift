@@ -187,27 +187,23 @@ struct LibraryScreen: View {
         return Double(index) / 12.0 < fraction
     }
 
-    /// BitChord's Library shelves: a heading, then a row of at most five square cards. Show all
-    /// turns the row into the full grid (albums, with the sort and column controls) or list.
+    /// The Albums and Artists shelves: a title, then a row of at most five cards. Show all opens the
+    /// full grid (albums, with the sort and column controls) or the full list (artists).
     private var albumsShelf: some View {
         let albums = sortedAlbums
         return VStack(alignment: .leading, spacing: 0) {
             if !albums.isEmpty {
-                ShelfHeading(title: "Albums", subtitle: Fmt.count(albums.count, "album"),
-                             showAllTitle: showAllAlbums ? "Show less" : "Show all",
-                             onShowAll: albums.count > Self.shelfCap ? { showAllAlbums.toggle() } : nil)
+                shelfTitle("Albums", showAll: albums.count > Self.shelfCap, expanded: $showAllAlbums)
                 if showAllAlbums {
                     albumControls
                         .padding(.bottom, 6)
                     albumGrid
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: ShelfMetrics.cardSpacing) {
+                        HStack(alignment: .top, spacing: 12) {
                             ForEach(Array(albums.prefix(Self.shelfCap))) { album in
                                 NavigationLink(destination: AlbumDetailScreen(group: album)) {
-                                    ShelfCard(width: ShelfMetrics.cardWidth, title: album.title, subtitle: album.subtitle) {
-                                        ArtworkView(image: album.artwork, size: ShelfMetrics.cardWidth, radius: 12)
-                                    }
+                                    GroupCard(group: album)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -217,27 +213,28 @@ struct LibraryScreen: View {
                 }
             }
         }
-        .padding(.bottom, ShelfMetrics.shelfBottom)
     }
 
     private var artistsShelf: some View {
         let artists = library.artists
         return VStack(alignment: .leading, spacing: 0) {
             if !artists.isEmpty {
-                ShelfHeading(title: "Artists", subtitle: Fmt.count(artists.count, "artist"),
-                             showAllTitle: showAllArtists ? "Show less" : "Show all",
-                             onShowAll: artists.count > Self.shelfCap ? { showAllArtists.toggle() } : nil)
+                shelfTitle("Artists", showAll: artists.count > Self.shelfCap, expanded: $showAllArtists)
                 if showAllArtists {
                     artistList
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: ShelfMetrics.cardSpacing) {
+                        HStack(alignment: .top, spacing: 16) {
                             ForEach(Array(artists.prefix(Self.shelfCap))) { artist in
                                 NavigationLink(destination: AlbumDetailScreen(group: artist)) {
-                                    ShelfCard(width: ShelfMetrics.cardWidth, title: artist.title,
-                                              subtitle: Fmt.count(artist.tracks.count, "song")) {
-                                        ArtworkView(image: artist.artwork, size: ShelfMetrics.cardWidth, radius: 12)
+                                    VStack(spacing: 8) {
+                                        ArtworkView(image: artist.artwork, size: 88, radius: 44)
+                                        Text(artist.title)
+                                            .font(Theme.body(12))
+                                            .foregroundColor(Theme.textPrimary)
+                                            .lineLimit(1)
                                     }
+                                    .frame(width: 88)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -247,15 +244,33 @@ struct LibraryScreen: View {
                 }
             }
         }
-        .padding(.bottom, ShelfMetrics.shelfBottom)
     }
 
-    /// Five cards to a row, as BitChord's library shelves.
+    /// Five cards to a shelf before Show all.
     private static let shelfCap = 5
+
+    /// A shelf's title with Show all / Show less, when there is more than the shelf holds.
+    private func shelfTitle(_ title: String, showAll: Bool, expanded: Binding<Bool>) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            ShelfTitle(text: title)
+            if showAll {
+                Button {
+                    expanded.wrappedValue.toggle()
+                } label: {
+                    Text(expanded.wrappedValue ? "Show less" : "Show all")
+                        .font(Theme.detail(13))
+                        .foregroundColor(Theme.accent)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
 
     private var songsShelf: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ShelfHeading(title: "Songs", subtitle: Fmt.count(library.tracks.count, "song"))
+            ShelfTitle(text: "Songs")
             songList
         }
     }

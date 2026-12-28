@@ -974,11 +974,6 @@ private struct PlayerBody: View {
                         .font(.system(size: 20, weight: .bold))
                         .foregroundColor(ink.primary)
                     Spacer()
-                    if route == .queue, !player.upNext.isEmpty {
-                        Button("Clear") { player.clearUpNext() }
-                            .font(Theme.micro(10))
-                            .foregroundColor(accent)
-                    }
                     if route == .lyrics, let document = player.lyrics, !document.lines.isEmpty {
                         // In the title row, so it is level with "Lyrics" by construction.
                         LyricsPenButton(open: $lyricsOptionsOpen)
@@ -1116,9 +1111,29 @@ private struct PlayerBody: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
-                ForEach(player.queue.indices, id: \.self) { index in
-                    queueRow(track: player.queue[index], index: index)
-                        .id(index)
+                // BitChord's queue layout: what was played, what is playing, then what is next. Only
+                // the next songs can be dragged, removed or cleared.
+                let now = player.queueIndex
+                let played = Array(player.queue.indices.prefix(max(0, now)))
+                let upcoming = player.queue.indices.filter { $0 > now }
+                if !played.isEmpty {
+                    queueHeading("Previously played")
+                    ForEach(played, id: \.self) { index in
+                        queueRow(track: player.queue[index], index: index)
+                            .id(index)
+                    }
+                }
+                if player.queue.indices.contains(now) {
+                    queueHeading("Now playing")
+                    queueRow(track: player.queue[now], index: now)
+                        .id(now)
+                }
+                if !upcoming.isEmpty {
+                    queueHeading("Next in queue", clearable: true)
+                    ForEach(upcoming, id: \.self) { index in
+                        queueRow(track: player.queue[index], index: index)
+                            .id(index)
+                    }
                 }
 
                 // At the bottom of the list: asks the radio for its next part when it shows.
@@ -1146,9 +1161,42 @@ private struct PlayerBody: View {
         }
     }
 
+    /// A queue section's heading (BitChord's QueueHeading): a title, and Clear on the upcoming songs.
+    private func queueHeading(_ title: String, clearable: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(Theme.title(15))
+                .foregroundColor(ink.secondary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            if clearable, !player.upNext.isEmpty {
+                Button("Clear") {
+                    withAnimation(Motion.quick) { player.clearUpNext() }
+                }
+                .font(Theme.detail(13))
+                .foregroundColor(accent)
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 14)
+        .padding(.bottom, 4)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
     private func queueRow(track: Track, index: Int) -> some View {
         let isCurrent = index == player.queueIndex
+        let isUpcoming = index > player.queueIndex
         return HStack(spacing: 10) {
+                // The handle says an upcoming song can be moved; the long press below does the moving.
+                if isUpcoming {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(ink.tertiary)
+                        .frame(width: 16)
+                }
                 ArtworkView(image: track.artwork, size: 42, radius: 7)
                 // The text column takes what is left and cuts its own lines. Its width is set here,
                 // not by the length of the title.
@@ -1174,6 +1222,19 @@ private struct PlayerBody: View {
                     Image(systemName: "waveform")
                         .font(.system(size: 11))
                         .foregroundColor(Theme.accent)
+                }
+                // Upcoming songs can also be removed from their own row, as BitChord's queue does.
+                if isUpcoming {
+                    Button {
+                        withAnimation(Motion.quick) { player.removeFromQueue(at: index) }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundColor(ink.tertiary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.borderless)
                 }
             }
             .padding(.vertical, 5)

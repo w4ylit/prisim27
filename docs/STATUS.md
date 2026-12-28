@@ -2085,3 +2085,20 @@ Six techniques were listed from another repository's stream resolver. Each was c
 
 **Also:** the brace check in `/tmp` did not skip Swift's triple-quoted strings, so it reported a
 false failure on the tests. It now does.
+
+---
+
+## 6. Do later (owner's list, not started)
+
+- **Replay.** BitChord's yearly Replay page and its Library card. Parked: the owner asked for it on
+  a later list, not in the current pass. Copy it with the sizes rule from `BRIEF.md` §5.
+- **Lyrics screen in BitChord's style.** Waiting until the player and queue are checked on the SE.
+- **Player: BitChord's full layout and its animations.** Only the queue has been copied so far.
+  The rest of the player waits for the owner's check on the SE.
+
+## 7. Last tranche (Arena agent, build 388)
+
+- Screens (Home, Library) were edited at the owner's direction, although §2 gives Screens to the
+  z.ai agent. Their changes are limited to the shelves and the sign-in banner.
+- Player: the queue only (sections, handles, remove, Clear on the upcoming songs). Owner's review
+  is needed before the rest of the player is copied.
