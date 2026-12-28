@@ -40,6 +40,11 @@ packages:
   # do not clash with SwiftyTube's. See Packages/BitChordStreams/LICENSE-BitChord.
   BitChordStreams:
     path: ../Packages/BitChordStreams
+  # Perception: the iOS 15 backport of @Observable (@Perceptible), the same package BitChord uses.
+  # Added ahead of the @Observable conversion; nothing imports it yet. MIT.
+  Perception:
+    url: https://github.com/pointfreeco/swift-perception.git
+    from: 2.0.0
 
 targets:
   Prism:
@@ -66,6 +71,7 @@ targets:
       - package: SwiftyTube
       - package: BitChordStreams
         product: StreamResolution
+      - package: Perception
     info:
       path: Generated/Info.plist
       properties:

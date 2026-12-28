@@ -2285,3 +2285,16 @@ Comparison with BitChord (section 20 of the previous round) led to these four it
 
 - Not compiled. On the SE, check: the 200+ song pages (scroll smoothness), the Dev toggle off vs on, and the
   next song starting without a gap on a short track.
+
+## 22. Perception package added (Arena agent)
+
+The owner chose the Perception package over the compat helpers (plan §5 item 1).
+
+- `Prism/project.yml`: `Perception` added as a remote package (`https://github.com/pointfreeco/swift-perception.git`,
+  `from: 2.0.0`, the same range BitChord uses; upstream latest is 2.0.12), and linked to the `Prism` target.
+- Nothing imports it yet. The `@Observable` conversion is the next batch: `LocalPlayer` first, then the other
+  `ObservableObject`s, with `WithPerceptionTracking` at the view sites. Not started.
+- Not compiled. The YAML parses. On the Mac, check that the package resolves and the build is green before
+  the conversion starts.
+- Still open from the performance list: the disk audio cache with read-ahead (item 4 above), and pre-buffering
+  the next player item (engine S2).
