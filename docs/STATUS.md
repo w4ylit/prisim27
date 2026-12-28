@@ -2157,3 +2157,14 @@ false failure on the tests. It now does.
   the modules not to port, the slices in order (S0 seams, S1 crossfade, S2 gapless,
   S3 audio processing, S4 system), and the decisions needed from the owner.
 - No engine code yet. Waiting for the owner's decisions in section 5.
+
+## 13. Build 395: system integration, plan S4 (Arena agent)
+
+- Resume after an interruption, when iOS says `shouldResume` and the track was playing when it
+  began (`LocalPlayer.handleInterruption`). Before, a call pausing playback never resumed it.
+- Pause when the headphones are unplugged (`handleRouteChange`, `oldDeviceUnavailable`). Before,
+  playback carried on through the speaker.
+- Lock-screen Stop pauses and keeps the queue (`configureRemoteCommands`).
+- S3 (skip silence, audio processor) is not started. Prism has no skip-silence feature, so it is
+  a product decision first.
+- Not compiled.

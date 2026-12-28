@@ -126,6 +126,8 @@ final class LocalPlayer: ObservableObject {
     /// the graph's format. Held so it can be cancelled on a skip or a seek.
     private var streamer: StreamConverter?
     private var lyricsRequestID: String?
+    /// True when an audio interruption began while the track was playing (see `handleInterruption`).
+    private var interruptedWhilePlaying = false
     private var timer: Timer?
     private var lastTick: CFTimeInterval = 0
     private var isAdvancing = false
@@ -185,6 +187,12 @@ final class LocalPlayer: ObservableObject {
             self,
             selector: #selector(handleInterruption(_:)),
             name: AVAudioSession.interruptionNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleRouteChange(_:)),
+            name: AVAudioSession.routeChangeNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
@@ -1295,6 +1303,11 @@ final class LocalPlayer: ObservableObject {
             self?.previous()
             return .success
         }
+        center.stopCommand.addTarget { [weak self] _ in
+            // Pause, not `stop()`: the lock screen's Stop should keep the queue for the next play.
+            self?.pause()
+            return .success
+        }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let self,
                   let position = event as? MPChangePlaybackPositionCommandEvent
@@ -1310,10 +1323,35 @@ final class LocalPlayer: ObservableObject {
               let type = AVAudioSession.InterruptionType(rawValue: raw)
         else { return }
         if type == .began {
+            // Only a track that was playing comes back on its own.
+            interruptedWhilePlaying = isPlaying
             isPlaying = false
             node.pause()
             stopClock()
             persistPosition()
+        } else if type == .ended {
+            // Resume only when iOS says it is appropriate (a call ended, not a timer or Siri
+            // that the listener dismissed), and the track was playing when it began.
+            let options = AVAudioSession.InterruptionOptions(rawValue: (info[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0)
+            let shouldResume = options.contains(.shouldResume)
+            let wasPlaying = interruptedWhilePlaying
+            interruptedWhilePlaying = false
+            if shouldResume, wasPlaying {
+                resume()
+            }
+        }
+    }
+
+    /// Headphones or another output going away. The engine keeps playing into the speaker unless
+    /// something pauses it, so the track is paused, as iOS's own players do.
+    @objc private func handleRouteChange(_ note: Notification) {
+        guard let info = note.userInfo,
+              let raw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+              reason == .oldDeviceUnavailable
+        else { return }
+        if isPlaying {
+            pause()
         }
     }
 
