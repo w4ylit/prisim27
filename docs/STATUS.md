@@ -2177,3 +2177,27 @@ false failure on the tests. It now does.
 - BitChord lyric rows: 10pt vertical padding (BitChord's glow room), was 8pt.
 - Discover: reviewed the tile geometry (title clears the rotated cover). No change.
 - Measured from the layout numbers, not rendered. Check on the SE.
+
+## 15. Build 397: BitChord's YouTube resolver (Arena agent)
+
+- The owner asked for BitChord's YouTube playback "as it is", including the cipher tier, so that it
+  works. This overrides the `YouTubeAudio` rule (no cipher, no PO token) for this path only.
+- New package `Packages/BitChordStreams` (GPL-3.0, `LICENSE-BitChord` copied from BitChord):
+  - `StreamResolution`: BitChord's `Sources/StreamResolution/` as copied (33 files with `BitChordCore`
+    and `BitChordCompat`, about 5,900 lines). Its own module, so its 18 clashing names do not reach SwiftyTube.
+  - `BitChordCompat`: BitChord's iOS 15 backport shims. The Perception and NavigationBackport re-exports
+    are removed, because the resolver does not use them and the package must not depend on them.
+    So **no Perception package is needed** for this path.
+  - `BitChordCore`: `BitChordHTTP`, `TrackLog`. The file-log path and `os.Logger` are removed, and
+    `DebugLog.describe` and `PortLogText.cap` are small local shims (`PortShims.swift`).
+  - `nonisolated(nonsending)` is removed from `TrackLog.about`: it needs a Swift 6.2 compiler, and the app is Swift 5.0.
+- `App/Streaming/BitChordYouTube.swift`: the bridge. It returns the existing `YouTubeAudio.Format`.
+- `StreamCache.swift`: BitChord runs first for YouTube Music songs (`youTubeStreamTrack`) and for
+  videos (`videoStreamTrack`). The address must answer before it is used. Otherwise the SwiftyTube and
+  `YouTubeAudio` paths run as before.
+- Dev switch `PortSwitches.shared.bitChordStreams` (default on), in Dev Settings. Trace marks `bitchord:`.
+- `YouTubeAudio.swift` header: the no-cipher rule now says it covers the fallback only.
+- Not compiled: there is no Swift toolchain in the sandbox. Check the build on the Mac. Likely
+  trouble spots: the copied SwiftUI shims against Xcode's SDK, and `Regex` or iOS 16+ calls
+  in the copied files that the grep did not catch.
+- Not yet verified on the SE: that the cipher tier resolves, and that playback starts.

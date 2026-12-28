@@ -1,0 +1,35 @@
+import Foundation
+import StreamResolution
+
+/// BitChord's YouTube stream resolver, used as it stands (GPL-3.0, see Packages/BitChordStreams).
+///
+/// It runs first for YouTube Music songs and for videos. Its cipher tier is part of it: when the
+/// direct-URL clients refuse, it deciphers the signature itself. When it gives nothing usable, the
+/// caller falls through to SwiftyTube and then to `YouTubeAudio`, so a failure here never leaves a
+/// song unplayable.
+///
+/// The resolver is one shared actor. It keeps its own visitor data and cipher cache, as in BitChord.
+enum BitChordYouTube {
+    private static let resolver = StreamResolver.standard()
+
+    /// A playable audio address for `videoID`, in the shape the rest of the streaming code expects.
+    /// Nil on any failure, and nil while the Dev switch is off.
+    static func format(videoID: String) async -> YouTubeAudio.Format? {
+        guard await MainActor.run(body: { PortSwitches.shared.bitChordStreams }) else { return nil }
+        do {
+            let stream = try await resolver.resolve(videoID)
+            Trace.mark("bitchord: \(stream.profileId) itag \(stream.itag) for \(videoID.prefix(8))")
+            return YouTubeAudio.Format(
+                url: stream.url,
+                itag: stream.itag,
+                mimeType: stream.mimeType,
+                bitrateKbps: stream.kbps,
+                client: stream.profileId,
+                userAgent: stream.mediaHeaders["User-Agent"] ?? "Mozilla/5.0"
+            )
+        } catch {
+            Trace.mark("bitchord: no address for \(videoID.prefix(8)): \(error.localizedDescription)")
+            return nil
+        }
+    }
+}

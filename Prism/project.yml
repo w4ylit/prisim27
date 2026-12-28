@@ -36,6 +36,10 @@ packages:
   # decoder, and the owner's .m4a files are Opus in an MP4 container.
   Opus:
     path: ../Packages/Opus
+  # BitChord's YouTube stream resolver, copied as it stands (GPL-3.0). Its own module, so its names
+  # do not clash with SwiftyTube's. See Packages/BitChordStreams/LICENSE-BitChord.
+  BitChordStreams:
+    path: ../Packages/BitChordStreams
 
 targets:
   Prism:
@@ -60,6 +64,8 @@ targets:
       - package: Opus
       - package: GRDB
       - package: SwiftyTube
+      - package: BitChordStreams
+        product: StreamResolution
     info:
       path: Generated/Info.plist
       properties:

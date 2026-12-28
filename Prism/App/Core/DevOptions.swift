@@ -66,6 +66,12 @@ final class PortSwitches: ObservableObject {
 
     /// Video playback: on takes the muxed address (picture and sound), when SwiftyTube gives one;
     /// off takes only the audio-only address. Built on, so the muxed path is what runs by default.
+    /// BitChord's YouTube resolver, tried first for YouTube Music songs and videos. Off, the
+    /// SwiftyTube and `YouTubeAudio` paths run as before.
+    @Published var bitChordStreams: Bool {
+        didSet { UserDefaults.standard.set(bitChordStreams, forKey: Keys.bitChordStreams) }
+    }
+
     @Published var videoMuxed: Bool {
         didSet { UserDefaults.standard.set(videoMuxed, forKey: Keys.videoMuxed) }
     }
@@ -73,11 +79,13 @@ final class PortSwitches: ObservableObject {
     private enum Keys {
         static let swiftyTube = "prism.dev.swiftyTube.v1"
         static let videoMuxed = "prism.dev.videoMuxed.v1"
+        static let bitChordStreams = "prism.dev.bitChordStreams.v1"
     }
 
     private init() {
         swiftyTube = UserDefaults.standard.object(forKey: Keys.swiftyTube) as? Bool ?? false
         videoMuxed = UserDefaults.standard.object(forKey: Keys.videoMuxed) as? Bool ?? true
+        bitChordStreams = UserDefaults.standard.object(forKey: Keys.bitChordStreams) as? Bool ?? true
     }
 }
 
@@ -432,6 +440,11 @@ struct DevSection: View {
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
 
             Toggle("Lazy lists", isOn: $layout.virtualized)
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textPrimary)
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+            Toggle("BitChord YouTube resolver (first; cipher tier included)", isOn: $ports.bitChordStreams)
                 .font(Theme.body(13))
                 .foregroundColor(Theme.textPrimary)
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))

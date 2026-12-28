@@ -355,6 +355,10 @@ final class StreamCache: ObservableObject {
     /// A YouTube video, played as a song. SwiftyTube first; the `YouTubeAudio` path is the fallback.
     /// The artist is the uploader and the album is blank, whichever path answers.
     private func videoStreamTrack(for remote: RemoteTrack) async -> Track? {
+        if let bit = await BitChordYouTube.format(videoID: remote.id),
+           await addressAnswers(bit.url, userAgent: bit.userAgent) {
+            return await youTubeTrack(from: bit, for: remote, album: "")
+        }
         if let address = await VideoPlayback.address(videoID: remote.id),
            await addressAnswers(address.format.url, userAgent: address.format.userAgent) {
             return await youTubeTrack(from: address.format, for: remote, artist: address.author, album: "")
@@ -366,7 +370,12 @@ final class StreamCache: ObservableObject {
     /// refused, as the download path does: a refused address is not played by the streaming
     /// player either.
     private func youTubeStreamTrack(for remote: RemoteTrack, album: String? = nil) async -> Track? {
-        // The SwiftyTube resolver first, behind the Dev switch. Then the `YouTubeAudio` path.
+        // BitChord's resolver first (with its cipher tier), then SwiftyTube behind its Dev switch,
+        // then the `YouTubeAudio` path.
+        if let bit = await BitChordYouTube.format(videoID: remote.id),
+           await addressAnswers(bit.url, userAgent: bit.userAgent) {
+            return await youTubeTrack(from: bit, for: remote, album: album)
+        }
         if let swifty = await SwiftyTubeAudio.format(videoID: remote.id),
            await addressAnswers(swifty.url, userAgent: swifty.userAgent) {
             return await youTubeTrack(from: swifty, for: remote, album: album)

@@ -12,6 +12,9 @@ import Foundation
 /// - A format that offers only `signatureCipher` is **skipped**, not deciphered.
 ///   Solving that transform is a JavaScript engine and a maintenance burden; a
 ///   client that returns a plain `url` is cheaper and honest about what it is.
+///   **This rule covers this fallback only.** BitChord's resolver runs first
+///   (`BitChordYouTube`), and it deciphers through its own cipher tier, as the
+///   owner asked, so that playback works.
 /// - No PO token is requested. Without one the CDN may cap the bitrate, which is
 ///   audibly reduced but correct audio — and far better than silence for a song
 ///   nothing else serves. `docs/STREAMING.md` records the trade.
