@@ -68,6 +68,7 @@ say "building (simulator, unsigned)"
 xcodebuild \
   -project "$PROJECT" \
   -scheme "$SCHEME" \
+  -skipMacroValidation \
   -configuration Debug \
   -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath "$APP_DIR/Generated/DerivedData" \
@@ -87,6 +88,7 @@ if [ "$RUN_TESTS" -eq 1 ]; then
     xcodebuild \
       -project "$PROJECT" \
       -scheme "$SCHEME" \
+  -skipMacroValidation \
       -destination "platform=iOS Simulator,name=$SIM_NAME" \
       -derivedDataPath "$APP_DIR/Generated/DerivedData" \
       CODE_SIGNING_ALLOWED=NO \
@@ -102,6 +104,7 @@ if [ "$RUN_DEVICE" -eq 1 ]; then
   xcodebuild \
     -project "$PROJECT" \
     -scheme "$SCHEME" \
+  -skipMacroValidation \
     -configuration Debug \
     -destination 'generic/platform=iOS' \
     -derivedDataPath "$APP_DIR/Generated/DerivedData" \

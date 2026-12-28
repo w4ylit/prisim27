@@ -2354,3 +2354,19 @@ commit to go back to `ObservableObject`.
 **Build 404:** `BuildInfo.push = 404`.
 
 Not started: the disk audio cache with read-ahead (performance item 1).
+
+## 25. Build 405: the build fix for the Perception macro (Arena agent)
+
+The first CI build of build 404 (`build_unsigned_app.log (23)`, Xcode 27.2) failed before compiling any
+Swift: `Macro "PerceptionMacros" from package "swift-perception" must be enabled before it can be used`.
+Xcode will not run a package's macro until it is trusted, and CI cannot answer the prompt.
+
+- `codemagic.yaml` (`prism-ipa`): `-skipMacroValidation` added to the Prism build and to the Prism test run.
+  The `prism27-ipa` template is unchanged; it does not use Perception.
+- `tools/verify.sh`: the same flag on its three `xcodebuild` calls, so the local build matches CI.
+- The build stopped at the package graph, so Swift compile errors may still appear after this one. Those
+  would be new information, not a repeat of this error.
+- On a Mac with Xcode open, the first build may ask to trust the macro. Choose Trust, or use `verify.sh`.
+- Build 405: `BuildInfo.push = 405`.
+
+Not compiled in the sandbox; the Mac and CI are the checks.

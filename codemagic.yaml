@@ -88,6 +88,7 @@ workflows:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            -skipMacroValidation \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -118,6 +119,7 @@ workflows:
           if xcodebuild test \
             -project Prism/Prism.xcodeproj \
             -scheme Prism \
+            -skipMacroValidation \
             -destination "id=$UDID" \
             2>&1 | tee test.log; then
             echo "TESTS PASSED"
