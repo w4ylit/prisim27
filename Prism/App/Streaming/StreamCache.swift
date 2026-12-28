@@ -189,6 +189,8 @@ final class StreamCache: ObservableObject {
     /// the order the download path uses: the add-ons, then JioSaavn, then YouTube Music. The first
     /// address that answers is used. nil when none does, and the caller downloads instead.
     func streamTrack(for remote: RemoteTrack) async -> Track? {
+        // A user-uploaded video: its own address, its uploader as the artist, and no album.
+        if remote.isVideo { return await videoStreamTrack(for: remote) }
         if ProviderPrefs.shared.fasterLoadingOn {
             let raced = await firstStreamTrack(for: remote)
             if let raced { streamedTracks[remote.id] = raced }
@@ -350,16 +352,30 @@ final class StreamCache: ObservableObject {
         return track
     }
 
+    /// A YouTube video, played as a song. SwiftyTube first; the `YouTubeAudio` path is the fallback.
+    /// The artist is the uploader and the album is blank, whichever path answers.
+    private func videoStreamTrack(for remote: RemoteTrack) async -> Track? {
+        if let address = await VideoPlayback.address(videoID: remote.id),
+           await addressAnswers(address.format.url, userAgent: address.format.userAgent) {
+            return await youTubeTrack(from: address.format, for: remote, artist: address.author, album: "")
+        }
+        return await youTubeAudioStreamTrack(for: remote, album: "")
+    }
+
     /// YouTube Music's address. The client that minted it is asked again, once, if its address is
     /// refused, as the download path does: a refused address is not played by the streaming
     /// player either.
-    private func youTubeStreamTrack(for remote: RemoteTrack) async -> Track? {
-        // The SwiftyTube resolver first, behind the Dev switch. If it gives no usable address, the
-        // `YouTubeAudio` path below runs as before.
+    private func youTubeStreamTrack(for remote: RemoteTrack, album: String? = nil) async -> Track? {
+        // The SwiftyTube resolver first, behind the Dev switch. Then the `YouTubeAudio` path.
         if let swifty = await SwiftyTubeAudio.format(videoID: remote.id),
            await addressAnswers(swifty.url, userAgent: swifty.userAgent) {
-            return await youTubeTrack(from: swifty, for: remote)
+            return await youTubeTrack(from: swifty, for: remote, album: album)
         }
+        return await youTubeAudioStreamTrack(for: remote, album: album)
+    }
+
+    /// The `YouTubeAudio` path, as it was before SwiftyTube.
+    private func youTubeAudioStreamTrack(for remote: RemoteTrack, album: String? = nil) async -> Track? {
         var after: String?
         for _ in 0..<2 {
             guard let format = try? await YouTubeAudio.audioURL(videoID: remote.id, after: after) else {
@@ -371,7 +387,7 @@ final class StreamCache: ObservableObject {
                 ? true
                 : await addressAnswers(format.url, userAgent: format.userAgent)
             if usable {
-                return await youTubeTrack(from: format, for: remote)
+                return await youTubeTrack(from: format, for: remote, album: album)
             }
             Trace.mark("stream: \(format.client) address refused for \(remote.title.prefix(18))")
             after = format.client
@@ -390,14 +406,14 @@ final class StreamCache: ObservableObject {
         return http.statusCode == 200 || http.statusCode == 206
     }
 
-    private func youTubeTrack(from format: YouTubeAudio.Format, for remote: RemoteTrack) async -> Track {
+    private func youTubeTrack(from format: YouTubeAudio.Format, for remote: RemoteTrack, artist: String? = nil, album: String? = nil) async -> Track {
         let cover = await ArtworkSource.current.coverURL(for: remote)
         let artwork = await artworkData(url: cover, key: remote.id)
         var track = Track(
             url: format.url,
             title: remote.title,
-            artist: remote.artist,
-            album: remote.album,
+            artist: artist ?? remote.artist,
+            album: album ?? remote.album,
             duration: remote.duration,
             sampleRate: 44_100,
             bitDepth: 0,

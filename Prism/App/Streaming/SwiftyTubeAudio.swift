@@ -9,12 +9,12 @@ import SwiftyTube
 enum SwiftyTubeAudio {
     /// One InnerTube client for YouTube Music, built on first use. Nothing is requested until the
     /// Dev switch is on and a song needs an address.
-    private static let music = InnerTubeClient(config: .music)
+    static let client = InnerTubeClient(config: .music)
 
     static func format(videoID: String) async -> YouTubeAudio.Format? {
         guard await MainActor.run(body: { PortSwitches.shared.swiftyTube }) else { return nil }
         do {
-            let result = try await StreamFallback.resolveFirstValid(.playback(videoId: videoID), using: music)
+            let result = try await StreamFallback.resolveFirstValid(.playback(videoId: videoID), using: client)
             guard !result.isLive, !result.hasVideoContent else {
                 Trace.mark("swifty: skipped live or video for \(videoID.prefix(8))")
                 return nil

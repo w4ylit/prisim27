@@ -30,6 +30,7 @@ enum TubeBridge {
         case .album: return .albums
         case .artist: return .artists
         case .playlist: return .playlists
+        case .video: return .videos
         case .unknown, nil: return nil
         }
     }
@@ -89,7 +90,8 @@ enum TubeBridge {
         switch item {
         case .song(let song):
             let artist = song.artists.map(\.name).joined(separator: ", ")
-            let album = song.album ?? ""
+            // A video has no album: its artist is the uploader, and the album is left blank.
+            let album = song.isVideo ? "" : (song.album ?? "")
             let artwork = song.thumbnailUrl.flatMap { URL(string: $0) }
             var links: [String: String] = [:]
             for credit in song.artists {
@@ -105,14 +107,15 @@ enum TubeBridge {
                 albumID: song.albumId,
                 artistID: song.artists.first?.browseId,
                 artistLinks: links,
-                isExplicit: song.isExplicit
+                isExplicit: song.isExplicit,
+                isVideo: song.isVideo
             )
             return RemoteSearchItem(
                 id: song.videoId,
                 title: song.title,
                 subtitle: [artist, album].filter { !$0.isEmpty }.joined(separator: " · "),
                 artworkURL: artwork,
-                kind: .song,
+                kind: song.isVideo ? .video : .song,
                 track: track,
                 browseID: nil
             )

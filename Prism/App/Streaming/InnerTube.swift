@@ -20,13 +20,15 @@ struct RemoteTrack: Identifiable, Hashable {
     /// YouTube Music marks explicit songs with a badge on the row. The listener sees it; the
     /// matcher never reads it.
     var isExplicit: Bool = false
+    /// A user-uploaded video rather than a catalogue song. Its artist is the uploader and it has no album.
+    var isVideo: Bool = false
 }
 
 /// What a catalogue search row is. Songs play; the rest open a page. Before this existed
 /// every row was assumed to be a song, which is why the Albums and Artists scopes could not
 /// work even as filters — there was nothing to hold an album in.
 enum RemoteKind: String, Hashable {
-    case song, album, artist, playlist, unknown
+    case song, album, artist, playlist, video, unknown
 }
 
 /// One row of a catalogue search.

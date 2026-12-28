@@ -6,7 +6,7 @@ import SwiftUI
 /// Nothing here blocks the library — a dead network leaves the local half intact.
 struct SearchScreen: View {
     enum Scope: String, CaseIterable, Identifiable {
-        case all, songs, albums, artists, playlists
+        case all, songs, albums, artists, playlists, videos
 
         var id: String { rawValue }
         var title: String { rawValue.capitalized }
@@ -58,6 +58,8 @@ struct SearchScreen: View {
         case .artists: return artists.isEmpty
         // Playlists come from YouTube Music only; the local library has none.
         case .playlists: return true
+        // Videos come from YouTube Music's own search only, as playlists do.
+        case .videos: return true
         }
     }
 
@@ -281,6 +283,7 @@ struct SearchScreen: View {
         case .artists: return InnerTube.artistFilter
         // No playlist filter is known; the kind below narrows the unfiltered answer to playlists.
         case .playlists: return nil
+        case .videos: return nil
         }
     }
 
@@ -291,6 +294,7 @@ struct SearchScreen: View {
         case .albums: return .album
         case .artists: return .artist
         case .playlists: return .playlist
+        case .videos: return .video
         }
     }
 
@@ -375,7 +379,7 @@ struct SearchScreen: View {
     private var scopePills: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(Scope.allCases) { entry in
+                ForEach(Scope.allCases.filter { $0 != .videos || PortSwitches.shared.swiftyTube }) { entry in
                     let selected = entry == scope
                     Button {
                         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { scope = entry }

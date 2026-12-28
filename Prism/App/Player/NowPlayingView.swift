@@ -440,7 +440,6 @@ private struct PlayerBody: View {
                         .blendMode(.plusLighter)
                         .mask(mixSeam)
                     ) : nil)
-                )
             }
         }
         .ignoresSafeArea()
