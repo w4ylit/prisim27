@@ -64,12 +64,20 @@ final class PortSwitches: ObservableObject {
         didSet { UserDefaults.standard.set(swiftyTube, forKey: Keys.swiftyTube) }
     }
 
+    /// Video playback: on takes the muxed address (picture and sound), when SwiftyTube gives one;
+    /// off takes only the audio-only address. Built on, so the muxed path is what runs by default.
+    @Published var videoMuxed: Bool {
+        didSet { UserDefaults.standard.set(videoMuxed, forKey: Keys.videoMuxed) }
+    }
+
     private enum Keys {
         static let swiftyTube = "prism.dev.swiftyTube.v1"
+        static let videoMuxed = "prism.dev.videoMuxed.v1"
     }
 
     private init() {
         swiftyTube = UserDefaults.standard.object(forKey: Keys.swiftyTube) as? Bool ?? false
+        videoMuxed = UserDefaults.standard.object(forKey: Keys.videoMuxed) as? Bool ?? true
     }
 }
 
@@ -429,6 +437,11 @@ struct DevSection: View {
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
 
             Toggle("SwiftyTube (YouTube Music data)", isOn: $ports.swiftyTube)
+                .font(Theme.body(13))
+                .foregroundColor(Theme.textPrimary)
+                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+            Toggle("Videos: muxed stream (on) or audio only (off)", isOn: $ports.videoMuxed)
                 .font(Theme.body(13))
                 .foregroundColor(Theme.textPrimary)
                 .toggleStyle(SwitchToggleStyle(tint: Theme.accent))

@@ -16,7 +16,8 @@ enum VideoPlayback {
     }
 
     static func address(videoID: String) async -> Address? {
-        guard await MainActor.run(body: { PortSwitches.shared.swiftyTube }) else { return nil }
+        let (enabled, muxedOn) = await MainActor.run { (PortSwitches.shared.swiftyTube, PortSwitches.shared.videoMuxed) }
+        guard enabled else { return nil }
         do {
             let request = StreamResolveRequest(
                 videoId: videoID,
@@ -29,25 +30,29 @@ enum VideoPlayback {
                 Trace.mark("video: live for \(videoID.prefix(8)) not played")
                 return nil
             }
-            let url: URL
-            let mime: String
-            if let muxed = result.muxedStreamUrl, let muxedURL = URL(string: muxed) {
-                url = muxedURL
-                mime = "video/mp4"
-            } else if !result.hasVideoContent, let plain = URL(string: result.streamUrl),
-                      result.mimeType.lowercased().hasPrefix("audio/mp4") || result.mimeType.lowercased().hasPrefix("audio/m4a") {
-                url = plain
-                mime = result.mimeType
-            } else {
-                Trace.mark("video: no playable address for \(videoID.prefix(8))")
+            // The audio-only address: only when the resolver's main address has no picture.
+            let mime = result.mimeType.lowercased()
+            let audioOnly: (url: URL, mime: String)? = {
+                guard !result.hasVideoContent, mime.hasPrefix("audio/mp4") || mime.hasPrefix("audio/m4a"),
+                      let url = URL(string: result.streamUrl) else { return nil }
+                return (url, result.mimeType)
+            }()
+            // The muxed address: picture and sound together. Only taken while the Dev toggle is on.
+            let muxed: (url: URL, mime: String)? = result.muxedStreamUrl
+                .flatMap { URL(string: $0) }
+                .map { ($0, "video/mp4") }
+            let chosen = muxedOn ? (muxed ?? audioOnly) : audioOnly
+            guard let chosen else {
+                Trace.mark("video: no \(muxedOn ? "muxed or audio" : "audio-only") address for \(videoID.prefix(8))")
                 return nil
             }
+            Trace.mark("video: \(chosen.mime.hasPrefix("video") ? "muxed" : "audio-only") for \(videoID.prefix(8))")
             let agent = ClientFallbackChain.youtube.first { $0.client.clientName == result.clientName }?.client.userAgent
                 ?? "Mozilla/5.0"
             let format = YouTubeAudio.Format(
-                url: url,
+                url: chosen.url,
                 itag: result.itag,
-                mimeType: mime,
+                mimeType: chosen.mime,
                 bitrateKbps: result.bitrate / 1_000,
                 client: result.clientName,
                 userAgent: agent
