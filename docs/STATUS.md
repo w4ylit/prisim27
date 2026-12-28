@@ -2150,3 +2150,10 @@ false failure on the tests. It now does.
   stays drawn for `DockMotion.closeHold` (0.75s), long enough for the spring to settle.
 - Slide-down still does not follow the finger; the slide starts on release (as before).
 - Not compiled.
+
+## 12. Build 394: playback engine plan (Arena agent)
+
+- `docs/ENGINE_PORT_PLAN.md`: the engine's modules, their sizes and imports, what Prism has,
+  the modules not to port, the slices in order (S0 seams, S1 crossfade, S2 gapless,
+  S3 audio processing, S4 system), and the decisions needed from the owner.
+- No engine code yet. Waiting for the owner's decisions in section 5.
