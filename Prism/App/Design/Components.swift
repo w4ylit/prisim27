@@ -16,7 +16,7 @@ struct SectionLabel: View {
                     .clipShape(Capsule())
                 Text(text.uppercased())
                     .font(Theme.micro())
-                    .kerning(1.4)
+                    .letterSpacing(1.4)
                     .foregroundColor(Theme.textSecondary)
             }
             .accessibilityAddTraits(.isHeader)
@@ -131,7 +131,7 @@ struct StatCard<Content: View>: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title.uppercased())
                     .font(Theme.micro(10))
-                    .kerning(1.3)
+                    .letterSpacing(1.3)
                     .foregroundColor(Theme.textTertiary)
                 content
             }
@@ -208,7 +208,7 @@ struct TrackRow: View {
                         if track.isHiRes {
                             Text("HI-RES")
                                 .font(Theme.micro(9))
-                                .kerning(0.8)
+                                .letterSpacing(0.8)
                                 .foregroundColor(Theme.accent)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
@@ -228,7 +228,7 @@ struct TrackRow: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(track.format)
                             .font(Theme.micro(10))
-                            .kerning(0.8)
+                            .letterSpacing(0.8)
                             .foregroundColor(Theme.textSecondary)
                         Text(Fmt.time(track.duration))
                             .font(Theme.mono(10))
@@ -263,7 +263,7 @@ struct GroupCard: View {
                         if group.isHiRes {
                             Text("HI-RES")
                                 .font(Theme.micro(9))
-                                .kerning(0.8)
+                                .letterSpacing(0.8)
                                 .foregroundColor(Theme.background)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)

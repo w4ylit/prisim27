@@ -130,7 +130,7 @@ struct RecapStory: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("YOUR RECAP")
                     .font(Theme.micro(10))
-                    .kerning(1.2)
+                    .letterSpacing(1.2)
                     .foregroundColor(.white)
                 Text(rangeLabel)
                     .font(Theme.detail(12))
@@ -174,7 +174,7 @@ struct RecapStory: View {
             StoryRise(delay: 0) {
                 Text("LISTENING SINCE")
                     .font(Theme.micro(11))
-                    .kerning(1.4)
+                    .letterSpacing(1.4)
                     .foregroundColor(.white.opacity(0.8))
             }
             StoryRise(delay: 0.2) {
@@ -201,7 +201,7 @@ struct RecapStory: View {
             StoryRise(delay: 0) {
                 Text("YOU LISTENED FOR")
                     .font(Theme.micro(11))
-                    .kerning(1.4)
+                    .letterSpacing(1.4)
                     .foregroundColor(.white.opacity(0.8))
             }
             StoryRise(delay: 0.1) {
@@ -240,7 +240,7 @@ struct RecapStory: View {
             StoryRise(delay: 0) {
                 Text("YOUR NUMBER ONE ARTIST")
                     .font(Theme.micro(11))
-                    .kerning(1.4)
+                    .letterSpacing(1.4)
                     .foregroundColor(.white.opacity(0.8))
             }
             StoryRise(delay: 0.15) {
@@ -273,7 +273,7 @@ struct RecapStory: View {
             StoryRise(delay: 0) {
                 Text(kicker)
                     .font(Theme.micro(11))
-                    .kerning(1.4)
+                    .letterSpacing(1.4)
                     .foregroundColor(.white.opacity(0.8))
             }
             StoryRise(delay: 0.1) {
@@ -299,7 +299,7 @@ struct RecapStory: View {
             StoryRise(delay: 0) {
                 Text("THANKS FOR LISTENING")
                     .font(Theme.micro(11))
-                    .kerning(1.4)
+                    .letterSpacing(1.4)
                     .foregroundColor(.white.opacity(0.8))
             }
             if let song {

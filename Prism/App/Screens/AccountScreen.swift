@@ -66,7 +66,7 @@ struct AccountScreen: View {
                     }) {
                         Text(entry.title)
                             .font(Theme.micro(10))
-                            .kerning(0.6)
+                            .letterSpacing(0.6)
                             .foregroundColor(selected ? Theme.background : Theme.textSecondary)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 7)

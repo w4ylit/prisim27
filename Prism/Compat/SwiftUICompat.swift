@@ -76,3 +76,16 @@ extension Animation {
         .timingCurve(0.4, 0.0, 0.2, 1.0, duration: 0.32)
     }
 }
+
+extension Text {
+    /// Letter spacing. `Text.tracking(_:)` is iOS 16+ and `Text.kerning(_:)` is iOS 16+ as
+    /// well, so on iOS 15 the spacing is dropped and the text keeps its font and colour.
+    /// Only the uppercase micro-labels lose their extra spacing on iOS 15.
+    func letterSpacing(_ value: CGFloat) -> Text {
+        if #available(iOS 16.0, *) {
+            return self.tracking(value)
+        } else {
+            return self
+        }
+    }
+}

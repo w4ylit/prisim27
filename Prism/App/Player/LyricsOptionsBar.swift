@@ -79,7 +79,7 @@ struct LyricsOptionsBar: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label.uppercased())
                 .font(Theme.micro(8))
-                .kerning(1)
+                .letterSpacing(1)
                 .foregroundColor(.white.opacity(0.55))
             content()
         }

@@ -91,7 +91,7 @@ struct DownloadsScreen: View {
                     .foregroundColor(Theme.textPrimary)
                 Text(Fmt.count(downloads.tracks.count, "song"))
                     .font(Theme.micro(10))
-                    .kerning(0.8)
+                    .letterSpacing(0.8)
                     .foregroundColor(Theme.textTertiary)
                 Spacer(minLength: 0)
             }

@@ -96,7 +96,7 @@ struct HomeScreen: View {
                                             .lineLimit(1)
                                         Text(Fmt.count(pinned.tracks.count, "track"))
                                             .font(Theme.micro(10))
-                                            .kerning(0.8)
+                                            .letterSpacing(0.8)
                                             .foregroundColor(Theme.textTertiary)
                                     }
                                     Spacer()
@@ -1099,7 +1099,7 @@ struct AlbumDetailScreen: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text(track.format)
                                 .font(Theme.micro(10))
-                                .kerning(0.8)
+                                .letterSpacing(0.8)
                                 .foregroundColor(Theme.textSecondary)
                             Text(Fmt.time(track.duration))
                                 .font(Theme.mono(10))

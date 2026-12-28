@@ -26,7 +26,7 @@ struct ArtistSongsScreen: View {
                                 .lineLimit(1)
                             Text(Fmt.count(songs.count, "song"))
                                 .font(Theme.micro(9))
-                                .kerning(0.8)
+                                .letterSpacing(0.8)
                                 .foregroundColor(Theme.textTertiary)
                         }
                         Spacer(minLength: 0)
