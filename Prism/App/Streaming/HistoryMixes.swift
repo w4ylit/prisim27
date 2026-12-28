@@ -96,20 +96,40 @@ enum HistoryReader {
         return out
     }
 
+    /// The token that loads the next page. A page carries several tokens (on the paging item, the
+    /// shelf, and the chips and headers), and dictionary order is random, so the paging token is
+    /// looked for first and the keys are visited in a fixed order. Following a chip's token used to
+    /// return a different subset of history, which is why the read stopped short.
     static func continuation(in node: Any) -> String? {
+        for marker in ["continuationItemRenderer", "nextContinuationData", "continuationCommand"] {
+            if let token = token(under: marker, in: node) { return token }
+        }
+        return nil
+    }
+
+    private static func token(under marker: String, in node: Any) -> String? {
         if let dictionary = node as? [String: Any] {
-            if let command = dictionary["continuationCommand"] as? [String: Any],
-               let token = command["token"] as? String { return token }
-            if let next = dictionary["nextContinuationData"] as? [String: Any],
-               let token = next["continuation"] as? String { return token }
-            for value in dictionary.values {
-                if let token = continuation(in: value) { return token }
+            if let found = dictionary[marker], let token = tokenValue(found) { return token }
+            for key in dictionary.keys.sorted() {
+                if let value = dictionary[key], let token = token(under: marker, in: value) { return token }
             }
         } else if let array = node as? [Any] {
             for value in array {
-                if let token = continuation(in: value) { return token }
+                if let token = token(under: marker, in: value) { return token }
             }
         }
+        return nil
+    }
+
+    private static func tokenValue(_ node: Any) -> String? {
+        guard let dictionary = node as? [String: Any] else { return nil }
+        if let endpoint = dictionary["continuationEndpoint"] as? [String: Any],
+           let command = endpoint["continuationCommand"] as? [String: Any],
+           let token = command["token"] as? String { return token }
+        if let command = dictionary["continuationCommand"] as? [String: Any],
+           let token = command["token"] as? String { return token }
+        if let token = dictionary["continuation"] as? String { return token }
+        if let token = dictionary["token"] as? String { return token }
         return nil
     }
 

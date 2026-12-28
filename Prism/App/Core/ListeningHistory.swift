@@ -28,7 +28,8 @@ struct ListeningPlay: Hashable {
     init(event: PlayEvent, calendar: Calendar = .current) {
         title = event.title
         artist = event.artist
-        album = event.album
+        // Older events hold the "Unknown Album" placeholder; a single's album is its own title.
+        album = event.album == "Unknown Album" ? event.title : event.album
         duration = event.seconds
         artwork = event.artwork
         artistID = event.artistID

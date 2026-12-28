@@ -79,7 +79,9 @@ final class PlayLog: ObservableObject {
                 at: Date(),
                 title: track.title,
                 artist: track.artistKey,
-                album: track.albumKey,
+                // A single's album is its own name. Stored as the album, not the "Unknown Album" placeholder,
+                // so the album pages and stats can tell an album from a missing one.
+                album: track.album.isEmpty ? track.title : track.album,
                 seconds: 0,
                 artwork: track.youTubeArtwork?.absoluteString,
                 artistID: track.artistID,
@@ -214,7 +216,9 @@ final class PlayLog: ObservableObject {
     private func tally(_ list: [PlayEvent], by key: KeyPath<PlayEvent, String>) -> [Tally] {
         var counts: [String: (plays: Int, seconds: Double)] = [:]
         for event in list {
-            let name = event[keyPath: key]
+            // Events recorded before the fix hold the placeholder; it counts as the title, like a single.
+            let raw = event[keyPath: key]
+            let name = raw == "Unknown Album" ? event.title : raw
             guard !name.isEmpty else { continue }
             var entry = counts[name] ?? (0, 0)
             entry.plays += 1

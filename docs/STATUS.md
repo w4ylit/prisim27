@@ -2201,3 +2201,20 @@ false failure on the tests. It now does.
   trouble spots: the copied SwiftUI shims against Xcode's SDK, and `Regex` or iOS 16+ calls
   in the copied files that the grep did not catch.
 - Not yet verified on the SE: that the cipher tier resolves, and that playback starts.
+
+## 16. Build 398: bug batch (Arena agent)
+
+- **Search (bug 1):** `PrismMusicSearch.items` read only `musicShelfRenderer`. The top-result section
+  is a `musicCardShelfRenderer`, which was dropped. Now both are read. Not verified against live data.
+- **History (bug 2, truncation):** `HistoryReader` took the first continuation token it found, and
+  dictionary order is random. A page carries chip and header tokens too, so the read could follow the
+  wrong one and stop short. The paging token is now looked for first, in a fixed order.
+  Recap was December-only because undated periods are skipped and the read stopped early. This fix
+  targets the same cause. Verify with the Trace marks `history: page N`.
+- **Analytics album (bug 4, part):** a play with no album was stored as "Unknown Album", so the
+  single rule (album = its own name) never ran. Now stored as the title. Old events are mapped the same way
+  in the reader and the stats tallies.
+- **ReplayGain:** already implemented in `LocalPlayer.replayGainDB`, with the peak clamp. No change.
+- **Not done in this batch:** artist images (bug 4), the queue album fix, the Core Animation backdrop
+  toggle, metadata providers and add-ons (Flacapi, Mornye), and the lyric transition check (bug 3).
+- Not compiled. Check on the Mac.
