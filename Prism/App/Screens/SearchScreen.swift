@@ -1,5 +1,6 @@
 import QuartzCore
 import SwiftUI
+import Perception
 
 /// Search over the local library **and** YouTube Music, in that order: local
 /// results appear instantly, remote ones fill in underneath once typing pauses.
@@ -14,7 +15,7 @@ struct SearchScreen: View {
 
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @State private var query = ""
     @State private var scope: Scope = .all
     @StateObject private var streaming = StreamingSearch()
@@ -64,120 +65,123 @@ struct SearchScreen: View {
     }
 
     var body: some View {
-        NavigationView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .center) {
-                    Text("Search")
-                        .font(Theme.display(30))
-                        .foregroundColor(Theme.textPrimary)
-                    Spacer(minLength: 0)
-                    SettingsGear(size: 30)
+        WithPerceptionTracking {
+            NavigationView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center) {
+                        Text("Search")
+                            .font(Theme.display(30))
+                            .foregroundColor(Theme.textPrimary)
+                        Spacer(minLength: 0)
+                        SettingsGear(size: 30)
+                    }
+                    .padding(.top, 4)
+                    .background(PendingPageLink(tab: .search))
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(Theme.textTertiary)
+                        TextField("Songs, albums, artists", text: $query)
+                            .font(Theme.body(15))
+                            .foregroundColor(Theme.textPrimary)
+                            .accentColor(Theme.accent)
+                            .disableAutocorrection(true)
+                        if !query.isEmpty {
+                            Button(action: { query = "" }) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 14))
+                                    .foregroundColor(Theme.textTertiary)
+                            }
+                            .accessibilityLabel("Clear search")
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .panel(radius: 14, fill: Theme.panel)
+
+                    if !trimmed.isEmpty {
+                        scopePills
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                    }
+
+                    ScrollView(showsIndicators: false) {
+                        ListStack(alignment: .leading, spacing: 14) {
+                            if trimmed.isEmpty {
+                                EmptyNote(
+                                    icon: "magnifyingglass",
+                                    title: "Search your music",
+                                    message: "Titles, artists and albums in the local library."
+                                )
+                            } else if showsNothingAtAll {
+                                EmptyNote(
+                                    icon: "music.note",
+                                    title: "No results",
+                                    message: "Nothing matches \u{201C}\(trimmed)\u{201D}."
+                                )
+                            } else {
+                                if (scope == .all || scope == .songs) && !songs.isEmpty {
+                                    SectionLabel(text: "Songs")
+                                    ForEach(songs) { track in
+                                        Button(action: { player.play(track, in: songs) }) {
+                                            TrackRow(track: track, isCurrent: player.current?.id == track.id)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                if (scope == .all || scope == .albums) && !albums.isEmpty {
+                                    SectionLabel(text: "Albums")
+                                    ForEach(albums) { album in
+                                        NavigationLink(destination: AlbumDetailScreen(group: album)) {
+                                            groupRow(album, symbol: "square.stack")
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                if (scope == .all || scope == .artists) && !artists.isEmpty {
+                                    SectionLabel(text: "Artists")
+                                    ForEach(artists) { artist in
+                                        NavigationLink(destination: AlbumDetailScreen(group: artist)) {
+                                            groupRow(artist, symbol: "person")
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+
+                            // YouTube Music's own answer to the query, above its list.
+                            if !trimmed.isEmpty, let top = streaming.top {
+                                SectionLabel(text: "Top result")
+                                topCard(top)
+                            }
+
+                            // YouTube Music, always searched: a local library is
+                            // never the whole answer to a query.
+                            if !trimmed.isEmpty {
+                                remoteSection
+                            }
+                        }
+                        .reportsScrollDepth(.search)
+                        .animation(Motion.standard, value: streaming.results.count)
+                    }
+                    .bottomContentInset()
                 }
+                .animation(.spring(response: 0.35, dampingFraction: 0.86), value: trimmed.isEmpty)
+                .padding(.horizontal, Theme.gutter)
                 .padding(.top, 4)
-                .background(PendingPageLink(tab: .search))
-
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundColor(Theme.textTertiary)
-                    TextField("Songs, albums, artists", text: $query)
-                        .font(Theme.body(15))
-                        .foregroundColor(Theme.textPrimary)
-                        .accentColor(Theme.accent)
-                        .disableAutocorrection(true)
-                    if !query.isEmpty {
-                        Button(action: { query = "" }) {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 14))
-                                .foregroundColor(Theme.textTertiary)
-                        }
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .panel(radius: 14, fill: Theme.panel)
-
-                if !trimmed.isEmpty {
-                    scopePills
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-
-                ScrollView(showsIndicators: false) {
-                    ListStack(alignment: .leading, spacing: 14) {
-                        if trimmed.isEmpty {
-                            EmptyNote(
-                                icon: "magnifyingglass",
-                                title: "Search your music",
-                                message: "Titles, artists and albums in the local library."
-                            )
-                        } else if showsNothingAtAll {
-                            EmptyNote(
-                                icon: "music.note",
-                                title: "No results",
-                                message: "Nothing matches \u{201C}\(trimmed)\u{201D}."
-                            )
-                        } else {
-                            if (scope == .all || scope == .songs) && !songs.isEmpty {
-                                SectionLabel(text: "Songs")
-                                ForEach(songs) { track in
-                                    Button(action: { player.play(track, in: songs) }) {
-                                        TrackRow(track: track, isCurrent: player.current?.id == track.id)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            if (scope == .all || scope == .albums) && !albums.isEmpty {
-                                SectionLabel(text: "Albums")
-                                ForEach(albums) { album in
-                                    NavigationLink(destination: AlbumDetailScreen(group: album)) {
-                                        groupRow(album, symbol: "square.stack")
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            if (scope == .all || scope == .artists) && !artists.isEmpty {
-                                SectionLabel(text: "Artists")
-                                ForEach(artists) { artist in
-                                    NavigationLink(destination: AlbumDetailScreen(group: artist)) {
-                                        groupRow(artist, symbol: "person")
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-
-                        // YouTube Music's own answer to the query, above its list.
-                        if !trimmed.isEmpty, let top = streaming.top {
-                            SectionLabel(text: "Top result")
-                            topCard(top)
-                        }
-
-                        // YouTube Music, always searched: a local library is
-                        // never the whole answer to a query.
-                        if !trimmed.isEmpty {
-                            remoteSection
-                        }
-                    }
-                    .reportsScrollDepth(.search)
-                    .animation(Motion.standard, value: streaming.results.count)
-                }
-                .bottomContentInset()
+                .background(Theme.background.ignoresSafeArea())
+                .navigationBarHidden(true)
+                .keepsSwipeBack()
+                .onChange(of: query) { _ in refreshSearch() }
+                // Changing the scope is a different search, not a different filter over the
+                // songs list: it is sent to YouTube Music, and the list is asked for again.
+                .onChange(of: scope) { _ in refreshSearch() }
+                // A sign-in or sign-out changes what the search answers with, so the same query is asked again.
+                .onReceive(YouTubeSession.shared.$generation.dropFirst()) { _ in refreshSearch() }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.86), value: trimmed.isEmpty)
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 4)
-            .background(Theme.background.ignoresSafeArea())
-            .navigationBarHidden(true)
-            .keepsSwipeBack()
-            .onChange(of: query) { _ in refreshSearch() }
-            // Changing the scope is a different search, not a different filter over the
-            // songs list: it is sent to YouTube Music, and the list is asked for again.
-            .onChange(of: scope) { _ in refreshSearch() }
-            // A sign-in or sign-out changes what the search answers with, so the same query is asked again.
-            .onReceive(YouTubeSession.shared.$generation.dropFirst()) { _ in refreshSearch() }
+            .navigationViewStyle(.stack)
+    
         }
-        .navigationViewStyle(.stack)
     }
 
     /// The remote half. Tapping a row downloads it (once) and hands it to the

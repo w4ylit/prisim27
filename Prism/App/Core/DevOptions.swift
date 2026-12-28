@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// Knobs that exist to be turned while looking at the screen.
 ///
@@ -324,7 +325,7 @@ struct DevSection: View {
     /// The backdrop's blur is a switch in Settings, and off it draws nothing — which made
     /// the radius row here look broken. Both belong in the same place.
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     private var inkReading: String {
         let palette = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette
@@ -336,157 +337,160 @@ struct DevSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Song source")
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Song source")
+                        .font(Theme.body(13))
+                        .foregroundColor(Theme.textPrimary)
+                    Picker("Song source", selection: Binding(get: { dev.songSource }, set: { dev.songSource = $0 })) {
+                        ForEach(SongSource.allCases) { source in
+                            Text(source.title).tag(source)
+                        }
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                    Text(dev.songSource.note)
+                        .font(Theme.micro(10))
+                        .foregroundColor(Theme.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                row("Backdrop travel", value: dev.motion, range: 0...3, suffix: "×") { dev.motion = $0 }
+                row("Slider spring", value: dev.scrubSpeed, range: 0.4...2.5, suffix: "×") { dev.scrubSpeed = $0 }
+                row("Lyrics recede", value: dev.lyricsScaleDown, range: 0.80...1.0, suffix: "×") { dev.lyricsScaleDown = $0 }
+                row("Lyrics fade", value: dev.lyricsFade, range: 0.10...1.0, suffix: "s") { dev.lyricsFade = $0 }
+                row("Lyrics panel tint", value: dev.lyricsPanelTint, range: 0.0...0.9, suffix: "") { dev.lyricsPanelTint = $0 }
+                row("Lyric size", value: dev.lyricScale, range: 0.8...1.6, suffix: "×") { dev.lyricScale = $0 }
+                row("Field opacity", value: dev.fieldOpacity, range: 0...1, suffix: "") { dev.fieldOpacity = $0 }
+                row("Artwork to colour", value: dev.backdropMix, range: 0...1, suffix: "") { dev.backdropMix = $0 }
+
+                Toggle("Blurred backdrop", isOn: $app.playerBackdropBlur)
                     .font(Theme.body(13))
                     .foregroundColor(Theme.textPrimary)
-                Picker("Song source", selection: Binding(get: { dev.songSource }, set: { dev.songSource = $0 })) {
-                    ForEach(SongSource.allCases) { source in
-                        Text(source.title).tag(source)
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                row("Backdrop blur", value: dev.backdropBlur, range: 0...60, suffix: "pt") { dev.backdropBlur = $0 }
+
+                row("Lyrics edge fade", value: dev.lyricsEdgeFade, range: 0...120, suffix: "pt") { dev.lyricsEdgeFade = $0 }
+
+                row("Apple wave delay per line", value: dev.lyricsWaveDelay, range: 0...250, suffix: "ms") { dev.lyricsWaveDelay = $0 }
+                row("Apple wave jump", value: dev.lyricsWaveJump, range: 0...2, suffix: "×") { dev.lyricsWaveJump = $0 }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Palette from artwork")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textPrimary)
+                    Picker("Palette from artwork", selection: $dev.paletteSource) {
+                        ForEach(PaletteSource.allCases) { source in
+                            Text(source.title).tag(source.rawValue)
+                        }
                     }
+                    .pickerStyle(MenuPickerStyle())
+                    Text(PaletteSource(rawValue: dev.paletteSource)?.detail ?? "")
+                        .font(Theme.mono(10))
+                        .foregroundColor(Theme.textSecondary)
                 }
-                .pickerStyle(SegmentedPickerStyle())
-                Text(dev.songSource.note)
-                    .font(Theme.micro(10))
-                    .foregroundColor(Theme.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // The colours are computed once per track, so choosing a source has to ask the
+                // picture again — otherwise the picker only takes effect on the next song.
+                .onChange(of: dev.paletteSource) { _ in player.refreshPalette() }
 
-            row("Backdrop travel", value: dev.motion, range: 0...3, suffix: "×") { dev.motion = $0 }
-            row("Slider spring", value: dev.scrubSpeed, range: 0.4...2.5, suffix: "×") { dev.scrubSpeed = $0 }
-            row("Lyrics recede", value: dev.lyricsScaleDown, range: 0.80...1.0, suffix: "×") { dev.lyricsScaleDown = $0 }
-            row("Lyrics fade", value: dev.lyricsFade, range: 0.10...1.0, suffix: "s") { dev.lyricsFade = $0 }
-            row("Lyrics panel tint", value: dev.lyricsPanelTint, range: 0.0...0.9, suffix: "") { dev.lyricsPanelTint = $0 }
-            row("Lyric size", value: dev.lyricScale, range: 0.8...1.6, suffix: "×") { dev.lyricScale = $0 }
-            row("Field opacity", value: dev.fieldOpacity, range: 0...1, suffix: "") { dev.fieldOpacity = $0 }
-            row("Artwork to colour", value: dev.backdropMix, range: 0...1, suffix: "") { dev.backdropMix = $0 }
+                row("Pill tint", value: dev.pillTint, range: 0...0.35, suffix: "") { dev.pillTint = $0 }
+                row("Pill translucency", value: dev.pillStrength, range: 0...1, suffix: "") { dev.pillStrength = $0 }
+                row("Pill cover colour", value: dev.pillCover, range: 0...1, suffix: "") { dev.pillCover = $0 }
+                row("Lyrics artwork blur", value: dev.lyricsArtBlur, range: 0...30, suffix: "pt") { dev.lyricsArtBlur = $0 }
+                row("Full screen blur", value: dev.fullscreenBlur, range: 0...3, suffix: "×") { dev.fullscreenBlur = $0 }
+                row("Full screen zoom", value: dev.fullscreenZoom, range: 0.8...1.5, suffix: "×") { dev.fullscreenZoom = $0 }
+                row("Full screen fade end", value: dev.fullscreenFade, range: 0.3...1.0, suffix: "") { dev.fullscreenFade = $0 }
+                row("Lyrics paint: extra hold after the jump lands", value: dev.lyricsPaintDelay, range: 0...1000, suffix: "ms") { dev.lyricsPaintDelay = $0 }
+                Toggle("Classic cover backdrop (backup)", isOn: $dev.classicCoverBackdrop)
+                Toggle("Backdrop motion on Core Animation", isOn: $dev.coreAnimationField)
 
-            Toggle("Blurred backdrop", isOn: $app.playerBackdropBlur)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
-                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-
-            row("Backdrop blur", value: dev.backdropBlur, range: 0...60, suffix: "pt") { dev.backdropBlur = $0 }
-
-            row("Lyrics edge fade", value: dev.lyricsEdgeFade, range: 0...120, suffix: "pt") { dev.lyricsEdgeFade = $0 }
-
-            row("Apple wave delay per line", value: dev.lyricsWaveDelay, range: 0...250, suffix: "ms") { dev.lyricsWaveDelay = $0 }
-            row("Apple wave jump", value: dev.lyricsWaveJump, range: 0...2, suffix: "×") { dev.lyricsWaveJump = $0 }
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Palette from artwork")
-                    .font(Theme.body(12))
-                    .foregroundColor(Theme.textPrimary)
-                Picker("Palette from artwork", selection: $dev.paletteSource) {
-                    ForEach(PaletteSource.allCases) { source in
-                        Text(source.title).tag(source.rawValue)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("YouTube audio mode")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textPrimary)
+                    Picker("YouTube audio mode", selection: $dev.audioClientOrder) {
+                        Text("Default").tag("default")
+                        Text("Refreshed versions").tag("versions")
+                        Text("PO token (web clients)").tag("potoken")
+                        Text("Metrolist script (all clients)").tag("metrolist")
                     }
+                    .pickerStyle(.menu)
                 }
-                .pickerStyle(MenuPickerStyle())
-                Text(PaletteSource(rawValue: dev.paletteSource)?.detail ?? "")
-                    .font(Theme.mono(10))
-                    .foregroundColor(Theme.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // The colours are computed once per track, so choosing a source has to ask the
-            // picture again — otherwise the picker only takes effect on the next song.
-            .onChange(of: dev.paletteSource) { _ in player.refreshPalette() }
 
-            row("Pill tint", value: dev.pillTint, range: 0...0.35, suffix: "") { dev.pillTint = $0 }
-            row("Pill translucency", value: dev.pillStrength, range: 0...1, suffix: "") { dev.pillStrength = $0 }
-            row("Pill cover colour", value: dev.pillCover, range: 0...1, suffix: "") { dev.pillCover = $0 }
-            row("Lyrics artwork blur", value: dev.lyricsArtBlur, range: 0...30, suffix: "pt") { dev.lyricsArtBlur = $0 }
-            row("Full screen blur", value: dev.fullscreenBlur, range: 0...3, suffix: "×") { dev.fullscreenBlur = $0 }
-            row("Full screen zoom", value: dev.fullscreenZoom, range: 0.8...1.5, suffix: "×") { dev.fullscreenZoom = $0 }
-            row("Full screen fade end", value: dev.fullscreenFade, range: 0.3...1.0, suffix: "") { dev.fullscreenFade = $0 }
-            row("Lyrics paint: extra hold after the jump lands", value: dev.lyricsPaintDelay, range: 0...1000, suffix: "ms") { dev.lyricsPaintDelay = $0 }
-            Toggle("Classic cover backdrop (backup)", isOn: $dev.classicCoverBackdrop)
-            Toggle("Backdrop motion on Core Animation", isOn: $dev.coreAnimationField)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Player ink")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textPrimary)
+                    Picker("Player ink", selection: $dev.inkForce) {
+                        Text("Auto").tag(0)
+                        Text("Dark ink").tag(1)
+                        Text("Light ink").tag(2)
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                    // What the player would decide for the record that is loaded, computed
+                    // here rather than read back: the workbench is open instead of the player.
+                    Text(inkReading)
+                        .font(Theme.mono(10))
+                        .foregroundColor(Theme.accent)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("YouTube audio mode")
-                    .font(Theme.body(12))
+                Toggle("Volume pill", isOn: $dev.volumePill)
+                    .font(Theme.body(13))
                     .foregroundColor(Theme.textPrimary)
-                Picker("YouTube audio mode", selection: $dev.audioClientOrder) {
-                    Text("Default").tag("default")
-                    Text("Refreshed versions").tag("versions")
-                    Text("PO token (web clients)").tag("potoken")
-                    Text("Metrolist script (all clients)").tag("metrolist")
-                }
-                .pickerStyle(.menu)
-            }
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Player ink")
-                    .font(Theme.body(12))
+                Toggle("Lazy lists", isOn: $layout.virtualized)
+                    .font(Theme.body(13))
                     .foregroundColor(Theme.textPrimary)
-                Picker("Player ink", selection: $dev.inkForce) {
-                    Text("Auto").tag(0)
-                    Text("Dark ink").tag(1)
-                    Text("Light ink").tag(2)
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                Toggle("BitChord YouTube resolver (first; cipher tier included)", isOn: $ports.bitChordStreams)
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textPrimary)
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                Toggle("SwiftyTube (YouTube Music data)", isOn: $ports.swiftyTube)
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textPrimary)
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                Toggle("Videos: muxed stream (on) or audio only (off)", isOn: $ports.videoMuxed)
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textPrimary)
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                Toggle("Frame counter", isOn: $dev.showFPS)
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textPrimary)
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                Toggle("Bold current line", isOn: $dev.boldCurrent)
+                Toggle("Current line above pill", isOn: $dev.showCurrentLine)
+                Toggle("Current line animation", isOn: $dev.showLineAnimation)
+                    .font(Theme.body(13))
+                    .foregroundColor(Theme.textPrimary)
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Measured chrome")
+                        .font(Theme.body(12))
+                        .foregroundColor(Theme.textPrimary)
+                    Text(String(
+                        format: "dock %.0f · tabs %.0f · chrome %.0f · inset %.0f",
+                        dev.measuredDock, dev.measuredTabs, dev.measuredChrome, dev.measuredInset
+                    ))
+                        .font(Theme.mono(10))
+                        .foregroundColor(Theme.accent)
                 }
-                .pickerStyle(SegmentedPickerStyle())
-                // What the player would decide for the record that is loaded, computed
-                // here rather than read back: the workbench is open instead of the player.
-                Text(inkReading)
-                    .font(Theme.mono(10))
+
+                Button("Reset workbench") { dev.reset() }
+                    .font(Theme.detail(12))
                     .foregroundColor(Theme.accent)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Toggle("Volume pill", isOn: $dev.volumePill)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
-                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-
-            Toggle("Lazy lists", isOn: $layout.virtualized)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
-                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-
-            Toggle("BitChord YouTube resolver (first; cipher tier included)", isOn: $ports.bitChordStreams)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
-                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-
-            Toggle("SwiftyTube (YouTube Music data)", isOn: $ports.swiftyTube)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
-                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-
-            Toggle("Videos: muxed stream (on) or audio only (off)", isOn: $ports.videoMuxed)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
-                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-
-            Toggle("Frame counter", isOn: $dev.showFPS)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
-                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-
-            Toggle("Bold current line", isOn: $dev.boldCurrent)
-            Toggle("Current line above pill", isOn: $dev.showCurrentLine)
-            Toggle("Current line animation", isOn: $dev.showLineAnimation)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
-                .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Measured chrome")
-                    .font(Theme.body(12))
-                    .foregroundColor(Theme.textPrimary)
-                Text(String(
-                    format: "dock %.0f · tabs %.0f · chrome %.0f · inset %.0f",
-                    dev.measuredDock, dev.measuredTabs, dev.measuredChrome, dev.measuredInset
-                ))
-                    .font(Theme.mono(10))
-                    .foregroundColor(Theme.accent)
-            }
-
-            Button("Reset workbench") { dev.reset() }
-                .font(Theme.detail(12))
-                .foregroundColor(Theme.accent)
+    
         }
     }
 

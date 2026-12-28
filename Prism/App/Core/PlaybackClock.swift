@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import SwiftUI
+import Perception
 
 /// The clock the interface renders from, separate from the player's state.
 ///
@@ -48,19 +49,22 @@ final class PlaybackClock: ObservableObject {
 struct ClockProgress: View {
     let tint: Color
     @ObservedObject private var clock = PlaybackClock.shared
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     var body: some View {
-        let progress = player.progress
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Theme.hairline
-                tint.frame(width: max(0, geo.size.width * progress))
+        WithPerceptionTracking {
+            let progress = player.progress
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Theme.hairline
+                    tint.frame(width: max(0, geo.size.width * progress))
+                }
             }
+            .frame(height: 2)
+            .clipShape(Capsule())
+            // No `.id` here: an identity that changes with every tick rebuilt the bar on every tick.
+            // The bar redraws from `clock` on its own.
+    
         }
-        .frame(height: 2)
-        .clipShape(Capsule())
-        // No `.id` here: an identity that changes with every tick rebuilt the bar on every tick.
-        // The bar redraws from `clock` on its own.
     }
 }

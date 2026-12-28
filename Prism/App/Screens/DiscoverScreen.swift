@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// One shelf of the Explore page. Cards open a page or play a song; rows are a plain list.
 struct DiscoverSection: Identifiable {
@@ -13,7 +14,7 @@ struct DiscoverSection: Identifiable {
 /// through the SwiftyTube port, so it needs the SwiftyTube switch in the Workbench.
 struct DiscoverScreen: View {
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @StateObject private var cache = StreamCache.shared
     @ObservedObject private var ports = PortSwitches.shared
 
@@ -25,34 +26,37 @@ struct DiscoverScreen: View {
     }
 
     var body: some View {
-        NavigationView {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 26) {
-                    Text("Discover")
-                        .font(Theme.display(30))
-                        .foregroundColor(Theme.textPrimary)
-                    content
+        WithPerceptionTracking {
+            NavigationView {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 26) {
+                        Text("Discover")
+                            .font(Theme.display(30))
+                            .foregroundColor(Theme.textPrimary)
+                        content
+                    }
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 8)
                 }
-                .padding(.horizontal, Theme.gutter)
-                .padding(.top, 8)
+                .refreshable { await reload() }
+                .bottomContentInset()
+                .background(Theme.background.ignoresSafeArea())
+                .navigationBarHidden(true)
             }
-            .refreshable { await reload() }
-            .bottomContentInset()
-            .background(Theme.background.ignoresSafeArea())
-            .navigationBarHidden(true)
-        }
-        .onAppear(perform: load)
-        .onChange(of: ports.swiftyTube) { on in
-            if on {
+            .onAppear(perform: load)
+            .onChange(of: ports.swiftyTube) { on in
+                if on {
+                    phase = .idle
+                    load()
+                }
+            }
+            // Signing in or out changes the personal shelves, so the page is read again.
+            .onReceive(YouTubeSession.shared.$generation.dropFirst()) { _ in
+                guard ports.swiftyTube else { return }
                 phase = .idle
                 load()
             }
-        }
-        // Signing in or out changes the personal shelves, so the page is read again.
-        .onReceive(YouTubeSession.shared.$generation.dropFirst()) { _ in
-            guard ports.swiftyTube else { return }
-            phase = .idle
-            load()
+    
         }
     }
 

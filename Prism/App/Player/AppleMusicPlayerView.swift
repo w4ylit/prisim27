@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// The Apple Music player: the visual core of BitChord's player (its `PortraitPlayer`), ported to
 /// run on Prism's `LocalPlayer` and laid out for the iPhone SE. What is here: a blurred backdrop,
@@ -10,7 +11,7 @@ import SwiftUI
 /// Licensed GPL-3.0, as BitChord-iOS is.
 struct AppleMusicPlayerView: View {
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @Environment(\.playerInk) private var ink
     @ObservedObject private var clock = PlaybackClock.shared
 
@@ -25,46 +26,49 @@ struct AppleMusicPlayerView: View {
     private static let touch: CGFloat = 44
 
     var body: some View {
-        ZStack {
-            background
-            GeometryReader { geo in
-                let insets = ScreenMetrics.safeAreaInsets
-                // What is left under the status bar. The fixed-height rows take about 337pt on an SE
-                // (top bar with the inset, title, lyric slot, scrubber, transport, spacer minimums),
-                // which leaves about 230pt for the cover at 42% of 548pt. Full screen's cover is 241pt.
-                let usable = max(0, geo.size.height - insets.top - insets.bottom)
-                let side = max(160, min(geo.size.width - Self.gutter * 2, usable * 0.42))
+        WithPerceptionTracking {
+            ZStack {
+                background
+                GeometryReader { geo in
+                    let insets = ScreenMetrics.safeAreaInsets
+                    // What is left under the status bar. The fixed-height rows take about 337pt on an SE
+                    // (top bar with the inset, title, lyric slot, scrubber, transport, spacer minimums),
+                    // which leaves about 230pt for the cover at 42% of 548pt. Full screen's cover is 241pt.
+                    let usable = max(0, geo.size.height - insets.top - insets.bottom)
+                    let side = max(160, min(geo.size.width - Self.gutter * 2, usable * 0.42))
 
-                VStack(spacing: 0) {
-                    topBar
-                        .padding(.top, insets.top)
+                    VStack(spacing: 0) {
+                        topBar
+                            .padding(.top, insets.top)
 
-                    Spacer(minLength: 8)
+                        Spacer(minLength: 8)
 
-                    cover(side: side)
+                        cover(side: side)
 
-                    Spacer(minLength: 18)
+                        Spacer(minLength: 18)
 
-                    titleBlock
+                        titleBlock
 
-                    lyricLine
-                        .padding(.top, 8)
+                        lyricLine
+                            .padding(.top, 8)
 
-                    Spacer(minLength: 10)
+                        Spacer(minLength: 10)
 
-                    scrubber
+                        scrubber
 
-                    transport
-                        .padding(.top, 6)
-                        .padding(.bottom, max(insets.bottom, 12) + 4)
+                        transport
+                            .padding(.top, 6)
+                            .padding(.bottom, max(insets.bottom, 12) + 4)
+                    }
+                    .padding(.horizontal, Self.gutter)
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
-                .padding(.horizontal, Self.gutter)
-                .frame(width: geo.size.width, height: geo.size.height)
             }
-        }
-        .foregroundColor(ink.primary)
-        .task(id: player.current?.id) {
-            await loadBackdrop()
+            .foregroundColor(ink.primary)
+            .task(id: player.current?.id) {
+                await loadBackdrop()
+            }
+    
         }
     }
 

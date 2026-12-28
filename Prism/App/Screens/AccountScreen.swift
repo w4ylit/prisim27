@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// The signed-in account, drawn as what it is: five pages of the same library the
 /// listener built in YouTube Music.
@@ -8,7 +9,7 @@ import SwiftUI
 /// segments because five of them do not fit on a 320-point screen.
 struct AccountScreen: View {
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var session: YouTubeSession
 
     @State private var page: YouTubeAccount.Page = .songs
@@ -21,30 +22,33 @@ struct AccountScreen: View {
     private var signedIn: Bool { session.isSignedIn || YouTubeAuth.isSignedIn }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                if signedIn {
-                    Text("Your YouTube Music library")
-                        .font(Theme.body(12))
-                        .foregroundColor(Theme.textSecondary)
-                    chips
-                    content
-                } else {
-                    EmptyNote(
-                        icon: "person.crop.circle.badge.questionmark",
-                        title: "Not signed in",
-                        message: "Sign in from Settings to see your liked songs, albums and playlists here."
-                    )
+        WithPerceptionTracking {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    if signedIn {
+                        Text("Your YouTube Music library")
+                            .font(Theme.body(12))
+                            .foregroundColor(Theme.textSecondary)
+                        chips
+                        content
+                    } else {
+                        EmptyNote(
+                            icon: "person.crop.circle.badge.questionmark",
+                            title: "Not signed in",
+                            message: "Sign in from Settings to see your liked songs, albums and playlists here."
+                        )
+                    }
                 }
+                .padding(.horizontal, Theme.gutter)
+                .padding(.top, 8)
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 8)
+            .bottomContentInset()
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("YouTube Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear(perform: loadIfNeeded)
+    
         }
-        .bottomContentInset()
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("YouTube Music")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: loadIfNeeded)
     }
 
     private var chips: some View {

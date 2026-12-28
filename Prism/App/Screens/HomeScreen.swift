@@ -1,12 +1,13 @@
 import SwiftUI
 import UIKit
+import Perception
 
 /// Home: the two big actions, the listening numbers, and the shelves — the
 /// Crest home shape, fitted to 320×568.
 struct HomeScreen: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var network: NetworkStatus
     @ObservedObject private var feed = HomeFeed.shared
     @EnvironmentObject private var session: YouTubeSession
@@ -48,147 +49,150 @@ struct HomeScreen: View {
     }
 
     var body: some View {
-        NavigationView {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    // YouTube Music's Speed Dial when the feed has one, as Metrolist shows it; the
-                    // album Speed Dial stays as the fallback until the feed arrives.
-                    // BitChord's sign-in banner: while signed out, it opens the sign-in page.
-                    if !signedIn {
-                        SignInBanner()
-                    }
+        WithPerceptionTracking {
+            NavigationView {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        // YouTube Music's Speed Dial when the feed has one, as Metrolist shows it; the
+                        // album Speed Dial stays as the fallback until the feed arrives.
+                        // BitChord's sign-in banner: while signed out, it opens the sign-in page.
+                        if !signedIn {
+                            SignInBanner()
+                        }
 
-                    if !feed.speedDial.isEmpty {
-                        youTubeSpeedDial
-                    } else if !speedDialGroups.isEmpty {
-                        speedDial
-                    }
+                        if !feed.speedDial.isEmpty {
+                            youTubeSpeedDial
+                        } else if !speedDialGroups.isEmpty {
+                            speedDial
+                        }
 
-                    if !dailyPicks.isEmpty {
-                        fourRowPager(title: "Quick picks", tracks: dailyPicks)
-                    }
+                        if !dailyPicks.isEmpty {
+                            fourRowPager(title: "Quick picks", tracks: dailyPicks)
+                        }
 
-                    if network.isOnline {
-                        onlineHalf
-                    }
+                        if network.isOnline {
+                            onlineHalf
+                        }
 
-                    // Where the mood chips were: the songs this phone's listener liked, as columns.
-                    let liked = library.tracks.filter { ratings.isLiked($0) }
-                    if !liked.isEmpty {
-                        fourRowPager(title: "Liked songs", tracks: liked)
-                    }
+                        // Where the mood chips were: the songs this phone's listener liked, as columns.
+                        let liked = library.tracks.filter { ratings.isLiked($0) }
+                        if !liked.isEmpty {
+                            fourRowPager(title: "Liked songs", tracks: liked)
+                        }
 
-                    if let pinned {
-                        ShelfTitle(text: "Pinned")
-                        NavigationLink(destination: AlbumDetailScreen(group: pinned)) {
-                            HStack(spacing: 12) {
-                                ArtworkView(image: pinned.artwork, size: 64, radius: 10)
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(pinned.title)
-                                        .font(Theme.title(16))
-                                        .foregroundColor(Theme.textPrimary)
-                                        .lineLimit(1)
-                                    Text(pinned.subtitle)
-                                        .font(Theme.body(13))
-                                        .foregroundColor(Theme.textSecondary)
-                                        .lineLimit(1)
-                                    Text(Fmt.count(pinned.tracks.count, "track"))
-                                        .font(Theme.micro(10))
-                                        .tracking(0.8)
+                        if let pinned {
+                            ShelfTitle(text: "Pinned")
+                            NavigationLink(destination: AlbumDetailScreen(group: pinned)) {
+                                HStack(spacing: 12) {
+                                    ArtworkView(image: pinned.artwork, size: 64, radius: 10)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(pinned.title)
+                                            .font(Theme.title(16))
+                                            .foregroundColor(Theme.textPrimary)
+                                            .lineLimit(1)
+                                        Text(pinned.subtitle)
+                                            .font(Theme.body(13))
+                                            .foregroundColor(Theme.textSecondary)
+                                            .lineLimit(1)
+                                        Text(Fmt.count(pinned.tracks.count, "track"))
+                                            .font(Theme.micro(10))
+                                            .tracking(0.8)
+                                            .foregroundColor(Theme.textTertiary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold))
                                         .foregroundColor(Theme.textTertiary)
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Theme.textTertiary)
+                                .padding(10)
+                                .panel(radius: Theme.corner)
                             }
-                            .padding(10)
-                            .panel(radius: Theme.corner)
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                    }
 
-                    if !recent.isEmpty {
-                        HStack(alignment: .center, spacing: 8) {
-                            ShelfTitle(text: "Listen again")
-                            recentLayoutToggle
+                        if !recent.isEmpty {
+                            HStack(alignment: .center, spacing: 8) {
+                                ShelfTitle(text: "Listen again")
+                                recentLayoutToggle
+                            }
+                            if recentsList {
+                                recentColumns(recent)
+                            } else {
+                                recentShelf(recent)
+                            }
                         }
-                        if recentsList {
-                            recentColumns(recent)
-                        } else {
-                            recentShelf(recent)
+
+                        if !library.albums.isEmpty {
+                            ShelfTitle(text: "Albums")
+                            albumShelf
+                        }
+
+                        if !artistGroups.isEmpty {
+                            ShelfTitle(text: "Artists")
+                            artistRail
+                        }
+
+                        if !mostPlayed.isEmpty {
+                            fourRowPager(title: "Most played", tracks: mostPlayed)
                         }
                     }
-
-                    if !library.albums.isEmpty {
-                        ShelfTitle(text: "Albums")
-                        albumShelf
-                    }
-
-                    if !artistGroups.isEmpty {
-                        ShelfTitle(text: "Artists")
-                        artistRail
-                    }
-
-                    if !mostPlayed.isEmpty {
-                        fourRowPager(title: "Most played", tracks: mostPlayed)
-                    }
+                    .padding(.horizontal, Theme.gutter)
                 }
-                .padding(.horizontal, Theme.gutter)
-            }
-            .bottomContentInset()
-            .background(PendingPageLink(tab: .home))
-            .background(Theme.background.ignoresSafeArea())
-            // Pull down to ask YouTube Music again and re-read the account. It belongs on the
-            // scroll view itself: on the navigation view around it, the pull did nothing.
-            .refreshable { await feed.refreshNow() }
-            // The system's large title and toolbar, as Trop's Home has them: the title scrolls
-            // into the bar, and the two controls sit at the trailing edge.
-            .navigationTitle(ShellTab.home.title)
-            .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    // Refreshes the feed the same way pulling down does, for when the pull does not.
-                    Button {
-                        Task { await feed.refreshNow() }
-                    } label: {
-                        if feed.isLoading {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "arrow.clockwise")
+                .bottomContentInset()
+                .background(PendingPageLink(tab: .home))
+                .background(Theme.background.ignoresSafeArea())
+                // Pull down to ask YouTube Music again and re-read the account. It belongs on the
+                // scroll view itself: on the navigation view around it, the pull did nothing.
+                .refreshable { await feed.refreshNow() }
+                // The system's large title and toolbar, as Trop's Home has them: the title scrolls
+                // into the bar, and the two controls sit at the trailing edge.
+                .navigationTitle(ShellTab.home.title)
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        // Refreshes the feed the same way pulling down does, for when the pull does not.
+                        Button {
+                            Task { await feed.refreshNow() }
+                        } label: {
+                            if feed.isLoading {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                            }
                         }
+                        .disabled(feed.isLoading)
+                        .accessibilityLabel("Refresh")
                     }
-                    .disabled(feed.isLoading)
-                    .accessibilityLabel("Refresh")
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        app.showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button {
+                            app.showSettings = true
+                        } label: {
+                            Image(systemName: "gearshape")
+                        }
+                        .accessibilityLabel("Settings")
                     }
-                    .accessibilityLabel("Settings")
                 }
             }
-        }
-        .navigationViewStyle(.stack)
-        // Without this the feed is never asked for, and Home shows only its
-        // local shelves — which is exactly what "no cards" looked like.
-        .onAppear {
-            refreshLocalSections()
-            if network.isOnline { feed.loadIfNeeded() }
-            HistoryMixes.shared.refreshIfNeeded()
-        }
-        .onChange(of: library.tracks.count) { _ in refreshLocalSections() }
-        .onChange(of: log.events.count) { _ in refreshLocalSections() }
-        .onChange(of: network.isOnline) { online in
-            if online { feed.loadIfNeeded() }
-        }
-        .onChange(of: session.isSignedIn) { signedIn in
-            // The feed was fetched as somebody else. Asking again is the whole
-            // point of signing in, and a personalised Home is the visible proof.
-            Trace.mark("home: session \(signedIn ? "in" : "out"), refetching")
-            feed.refresh()
+            .navigationViewStyle(.stack)
+            // Without this the feed is never asked for, and Home shows only its
+            // local shelves — which is exactly what "no cards" looked like.
+            .onAppear {
+                refreshLocalSections()
+                if network.isOnline { feed.loadIfNeeded() }
+                HistoryMixes.shared.refreshIfNeeded()
+            }
+            .onChange(of: library.tracks.count) { _ in refreshLocalSections() }
+            .onChange(of: log.events.count) { _ in refreshLocalSections() }
+            .onChange(of: network.isOnline) { online in
+                if online { feed.loadIfNeeded() }
+            }
+            .onChange(of: session.isSignedIn) { signedIn in
+                // The feed was fetched as somebody else. Asking again is the whole
+                // point of signing in, and a personalised Home is the visible proof.
+                Trace.mark("home: session \(signedIn ? "in" : "out"), refetching")
+                feed.refresh()
+            }
+    
         }
     }
 
@@ -872,7 +876,7 @@ struct HomeScreen: View {
 struct AlbumDetailScreen: View {
     let group: TrackGroup
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
 
     @State private var hero: UIImage?
@@ -901,38 +905,41 @@ struct AlbumDetailScreen: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 0) {
-                StickyScrollTracker(space: "album")
+        WithPerceptionTracking {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    StickyScrollTracker(space: "album")
 
-                StickyHero(image: hero, tint: accent, height: 340, space: "album", alignment: .top) {
-                    facts
-                        .padding(.top, 84)
+                    StickyHero(image: hero, tint: accent, height: 340, space: "album", alignment: .top) {
+                        facts
+                            .padding(.top, 84)
+                    }
+
+                    controls
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 16)
+
+                    rows
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 18)
+                        // The sleeve's blur carries on down behind the songs, as it does behind the header.
+                        .background(alignment: .top) { songsWash }
                 }
-
-                controls
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 16)
-
-                rows
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 18)
-                    // The sleeve's blur carries on down behind the songs, as it does behind the header.
-                    .background(alignment: .top) { songsWash }
             }
+            .bottomContentInset()
+            .background(Theme.background.ignoresSafeArea())
+            .prismStickyHeader(
+                title: group.title,
+                subtitle: credits.first,
+                space: "album",
+                fadeStart: heroFade.start,
+                fadeEnd: heroFade.end
+            )
+            .navigationBarHidden(true)
+            .keepsSwipeBack()
+            .onAppear(perform: loadHero)
+    
         }
-        .bottomContentInset()
-        .background(Theme.background.ignoresSafeArea())
-        .prismStickyHeader(
-            title: group.title,
-            subtitle: credits.first,
-            space: "album",
-            fadeStart: heroFade.start,
-            fadeEnd: heroFade.end
-        )
-        .navigationBarHidden(true)
-        .keepsSwipeBack()
-        .onAppear(perform: loadHero)
     }
 
     // MARK: - Header
@@ -1153,38 +1160,41 @@ private struct SpeedDialTile: View {
     let group: TrackGroup
 
     var body: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .overlay(
-                Group {
-                    if let image = group.artwork {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Theme.panel
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(Theme.textTertiary)
-                            )
+        WithPerceptionTracking {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay(
+                    Group {
+                        if let image = group.artwork {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            Theme.panel
+                                .overlay(
+                                    Image(systemName: "opticaldisc")
+                                        .font(.system(size: 16))
+                                        .foregroundColor(Theme.textTertiary)
+                                )
+                        }
                     }
-                }
-            )
-            .clipped()
-            .overlay(alignment: .bottomLeading) {
-                LinearGradient(
-                    colors: [.clear, .black.opacity(0.8)],
-                    startPoint: .center,
-                    endPoint: .bottom
                 )
-                Text(group.title)
-                    .font(Theme.micro(8))
-                    .foregroundColor(.white)
-                    .lineLimit(2)
-                    .padding(4)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous))
+                .clipped()
+                .overlay(alignment: .bottomLeading) {
+                    LinearGradient(
+                        colors: [.clear, .black.opacity(0.8)],
+                        startPoint: .center,
+                        endPoint: .bottom
+                    )
+                    Text(group.title)
+                        .font(Theme.micro(8))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .padding(4)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: Theme.cornerSmall, style: .continuous))
+    
+        }
     }
 }
 
@@ -1194,13 +1204,16 @@ struct ShelfTitle: View {
     let text: String
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 21, weight: .bold))
-            .foregroundColor(Theme.textPrimary)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, 14)
-            .padding(.bottom, 2)
-            .accessibilityAddTraits(.isHeader)
+        WithPerceptionTracking {
+            Text(text)
+                .font(.system(size: 21, weight: .bold))
+                .foregroundColor(Theme.textPrimary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 14)
+                .padding(.bottom, 2)
+                .accessibilityAddTraits(.isHeader)
+    
+        }
     }
 }

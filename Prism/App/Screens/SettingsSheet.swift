@@ -1,10 +1,11 @@
 import SwiftUI
+import Perception
 
 /// The settings key at the top of every screen. The quick sheet: the account, the few things people
 /// change while listening, the listening numbers, and the full Settings page below them.
 struct SettingsSheet: View {
     @Environment(\.presentationMode) private var presentation
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @ObservedObject private var session = YouTubeSession.shared
     @ObservedObject private var providers = ProviderPrefs.shared
     @ObservedObject private var log = PlayLog.shared
@@ -12,36 +13,39 @@ struct SettingsSheet: View {
     @State private var showFullSettings = false
 
     var body: some View {
-        NavigationView {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    accountCard
-                    quickCard
-                    listeningLink
-                    fullSettingsButton
+        WithPerceptionTracking {
+            NavigationView {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        accountCard
+                        quickCard
+                        listeningLink
+                        fullSettingsButton
+                    }
+                    .padding(.horizontal, Theme.gutter)
+                    .padding(.top, 8)
                 }
-                .padding(.horizontal, Theme.gutter)
-                .padding(.top, 8)
-            }
-            .bottomContentInset(breath: 20)
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { presentation.wrappedValue.dismiss() }
-                        .font(Theme.detail(13))
-                        .foregroundColor(Theme.accent)
+                .bottomContentInset(breath: 20)
+                .background(Theme.background.ignoresSafeArea())
+                .navigationTitle("Settings")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { presentation.wrappedValue.dismiss() }
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.accent)
+                    }
+                }
+                .sheet(isPresented: $showSignIn) {
+                    SignInView()
+                }
+                .sheet(isPresented: $showFullSettings) {
+                    SettingsScreen()
                 }
             }
-            .sheet(isPresented: $showSignIn) {
-                SignInView()
-            }
-            .sheet(isPresented: $showFullSettings) {
-                SettingsScreen()
-            }
+            .navigationViewStyle(.stack)
+    
         }
-        .navigationViewStyle(.stack)
     }
 
     // MARK: - Account

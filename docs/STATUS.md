@@ -2325,3 +2325,32 @@ Risk: silent stale UI on the phone if step 4 is missed. The Dev "Lazy lists" tog
 for a revert switch: keep the `ObservableObject` path behind a Dev flag for one build.
 
 Not started: the disk audio cache with read-ahead (performance item 1).
+
+## 24. Build 404: @Observable applied to LocalPlayer (Arena agent)
+
+Applied the recipe from section 23 in one commit. Not compiled; the sandbox has no Swift toolchain.
+
+- `LocalPlayer` is `@Perceptible`, with no `ObservableObject` and no `@Published`.
+- `PrismApp`: `@State private var player`, and `.environment(player)`.
+- 23 view files (34 declarations): `@Environment(LocalPlayer.self) private var player: LocalPlayer`, with
+  `import Perception`. Each `var body: some View` (47 of them) is wrapped in `WithPerceptionTracking { }`.
+  One body had a `return` as its last expression, which became an implicit return.
+- Checked: the repo checker reports 0 errors (brackets balanced across the tree); no `EnvironmentObject`,
+  `StateObject` or `ObservedObject` on `LocalPlayer` remains; no Combine code used the player's publishers.
+
+**Known risk: reads inside closures are not tracked.** `WithPerceptionTracking` only tracks reads made while
+its own closure runs. Reads inside `ForEach` rows, `Button` labels, menu and sheet contents run later, so
+they are not covered. Where a view reads `player` only in those closures, it may not refresh until
+something else redraws it. Test first:
+- Now Playing (`NowPlayingView.swift`): the queue rows (current-track highlight), the play/pause and
+  scrubber, the lyrics button state.
+- `AppleMusicPlayerView.swift`, `RootShell.swift` (mini player), `SettingsScreen.swift` (repeat, shuffle),
+  `MediaMenus.swift` (the menus that show play state), `HomeScreen.swift`.
+- Each place the playing row or the mini player should change without a tap.
+
+**Revert:** there is no Dev toggle for this, because the old and new types are different. Revert this
+commit to go back to `ObservableObject`.
+
+**Build 404:** `BuildInfo.push = 404`.
+
+Not started: the disk audio cache with read-ahead (performance item 1).

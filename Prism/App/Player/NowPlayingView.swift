@@ -1,6 +1,7 @@
 import AVKit
 import SwiftUI
 import UIKit
+import Perception
 
 /// The player, in the shape of the record: a large cover with its own blur behind
 /// it, and one panel holding everything you touch.
@@ -13,7 +14,7 @@ import UIKit
 /// is.
 struct NowPlayingView: View {
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @ObservedObject private var dev = DevOptions.shared
 
     /// What the ink is decided from: the picture's own average, with the palette only
@@ -28,24 +29,27 @@ struct NowPlayingView: View {
     }
 
     var body: some View {
-        Group {
-            if app.playerStyle == .appleMusic {
-                AppleMusicPlayerView()
-            } else {
-                PlayerBody()
+        WithPerceptionTracking {
+            Group {
+                if app.playerStyle == .appleMusic {
+                    AppleMusicPlayerView()
+                } else {
+                    PlayerBody()
+                }
             }
+                // Above the body, which is the only place that works. An environment value
+                // set inside a view's own body is visible to that view's children and not to
+                // its own `@Environment` properties — `content` is a computed property of
+                // `PlayerBody`, so every `ink.` inside it resolved at `PlayerBody`, and
+                // `PlayerBody` was reading the default. The panel, the footer and the type
+                // all stayed white over a pastel sleeve, which is exactly what "pastel and
+                // very dark look the same" was.
+                .environment(\.playerInk, coverInk)
+                // Square edges: the card is the screen, not a floating sheet. The
+                // slide animation is untouched — the shell still offsets it.
+                .ignoresSafeArea(edges: .bottom)
+    
         }
-            // Above the body, which is the only place that works. An environment value
-            // set inside a view's own body is visible to that view's children and not to
-            // its own `@Environment` properties — `content` is a computed property of
-            // `PlayerBody`, so every `ink.` inside it resolved at `PlayerBody`, and
-            // `PlayerBody` was reading the default. The panel, the footer and the type
-            // all stayed white over a pastel sleeve, which is exactly what "pastel and
-            // very dark look the same" was.
-            .environment(\.playerInk, coverInk)
-            // Square edges: the card is the screen, not a floating sheet. The
-            // slide animation is untouched — the shell still offsets it.
-            .ignoresSafeArea(edges: .bottom)
     }
 }
 
@@ -54,7 +58,7 @@ struct NowPlayingView: View {
 private struct PlayerBody: View {
     @Environment(\.playerInk) private var ink
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
     /// Read, not observed: this only answers "do I own a page for this artist or album?",
     /// and the answer changes with the library, not with playback.
@@ -93,29 +97,32 @@ private struct PlayerBody: View {
     @State private var isClosing = false
 
     var body: some View {
-        // Parked off-screen, the player builds nothing: the container keeps its
-        // identity so nothing is unmounted mid-interaction, but the tree behind
-        // it must not redraw five times a second for nobody.
-        if app.showPlayer || isClosing {
-            // The ink comes from `NowPlayingView`, one level up: set here it reached the
-            // children and never this struct's own `@Environment`.
-            content
-                .sheet(isPresented: $showingInfo) {
-                    if let track = player.current {
-                        SongInfoScreen(track: track)
+        WithPerceptionTracking {
+            // Parked off-screen, the player builds nothing: the container keeps its
+            // identity so nothing is unmounted mid-interaction, but the tree behind
+            // it must not redraw five times a second for nobody.
+            if app.showPlayer || isClosing {
+                // The ink comes from `NowPlayingView`, one level up: set here it reached the
+                // children and never this struct's own `@Environment`.
+                content
+                    .sheet(isPresented: $showingInfo) {
+                        if let track = player.current {
+                            SongInfoScreen(track: track)
+                        }
                     }
-                }
-                // Above everything the player draws: the question is about the song that is
-                // being fetched, and it is answered by looking at four rows, not by reading.
-                .overlay {
-                    if let question = chooser.question {
-                        CandidateChoiceOverlay(question: question)
-                            .zIndex(2)
+                    // Above everything the player draws: the question is about the song that is
+                    // being fetched, and it is answered by looking at four rows, not by reading.
+                    .overlay {
+                        if let question = chooser.question {
+                            CandidateChoiceOverlay(question: question)
+                                .zIndex(2)
+                        }
                     }
-                }
-                .animation(Motion.quick, value: chooser.question?.id)
-        } else {
-            Color.clear
+                    .animation(Motion.quick, value: chooser.question?.id)
+            } else {
+                Color.clear
+            }
+    
         }
     }
 
@@ -1397,47 +1404,53 @@ private struct RatingButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .bold))
-                .foregroundColor(active ? tint : .white)
-                .scaleEffect(active ? 1.12 : 1.0)
-                .frame(width: 32, height: 32)
-                .contentShape(Rectangle())
+        WithPerceptionTracking {
+            Button(action: action) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(active ? tint : .white)
+                    .scaleEffect(active ? 1.12 : 1.0)
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressShrinkStyle())
+            .animation(.spring(response: 0.28, dampingFraction: 0.62), value: active)
+            .accessibilityLabel(accessibility)
+    
         }
-        .buttonStyle(PressShrinkStyle())
-        .animation(.spring(response: 0.28, dampingFraction: 0.62), value: active)
-        .accessibilityLabel(accessibility)
     }
 }
 
 private struct TimeScrubber: View {
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @ObservedObject private var clock = PlaybackClock.shared
     @Binding var scrubFraction: Double?
     var accent: Color
 
     var body: some View {
-        let position = scrubFraction ?? player.progress
-        let total = max(0, player.duration)
-        return LiquidScrubber(
-            value: position,
-            onChange: { fraction in
-                // Follows the finger, seeks nothing: one seek per frame was a
-                // decoder flush per frame, and it bought nothing visible because
-                // the bar was already under the touch.
-                scrubFraction = fraction
-            },
-            onCommit: { fraction in
-                player.seek(to: fraction * total)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    scrubFraction = nil
-                }
-            },
-            leftLabel: Fmt.time(position * total),
-            rightLabel: "-" + Fmt.time(max(0, total - position * total)),
-            accent: accent
-        )
+        WithPerceptionTracking {
+            let position = scrubFraction ?? player.progress
+            let total = max(0, player.duration)
+            LiquidScrubber(
+                value: position,
+                onChange: { fraction in
+                    // Follows the finger, seeks nothing: one seek per frame was a
+                    // decoder flush per frame, and it bought nothing visible because
+                    // the bar was already under the touch.
+                    scrubFraction = fraction
+                },
+                onCommit: { fraction in
+                    player.seek(to: fraction * total)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        scrubFraction = nil
+                    }
+                },
+                leftLabel: Fmt.time(position * total),
+                rightLabel: "-" + Fmt.time(max(0, total - position * total)),
+                accent: accent
+            )
+    
+        }
     }
 }
 
@@ -1447,30 +1460,33 @@ private struct TimeScrubber: View {
 /// The last row of the queue. When it shows, the radio's next part is asked for, so the queue keeps
 /// growing as the listener reaches its end. A Load more button is there for when it does not.
 private struct QueueMoreRow: View {
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @ObservedObject private var autoplay = RemoteAutoplay.shared
     var accent: Color
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 0)
-            if autoplay.isLoadingMore {
-                ProgressView().scaleEffect(0.7)
-            } else if autoplay.canLoadMore {
-                Button("Load more") {
-                    Trace.mark("queue: load more tapped")
-                    Task { await autoplay.loadMore(player: player) }
+        WithPerceptionTracking {
+            HStack {
+                Spacer(minLength: 0)
+                if autoplay.isLoadingMore {
+                    ProgressView().scaleEffect(0.7)
+                } else if autoplay.canLoadMore {
+                    Button("Load more") {
+                        Trace.mark("queue: load more tapped")
+                        Task { await autoplay.loadMore(player: player) }
+                    }
+                    .font(Theme.micro(10))
+                    .foregroundColor(accent)
                 }
-                .font(Theme.micro(10))
-                .foregroundColor(accent)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-        }
-        .frame(height: 40)
-        .onAppear {
-            Trace.mark("queue: bottom reached, can load \(autoplay.canLoadMore), loading \(autoplay.isLoadingMore)")
-            guard autoplay.canLoadMore, !autoplay.isLoadingMore else { return }
-            Task { await autoplay.loadMore(player: player) }
+            .frame(height: 40)
+            .onAppear {
+                Trace.mark("queue: bottom reached, can load \(autoplay.canLoadMore), loading \(autoplay.isLoadingMore)")
+                guard autoplay.canLoadMore, !autoplay.isLoadingMore else { return }
+                Task { await autoplay.loadMore(player: player) }
+            }
+    
         }
     }
 }
@@ -1480,7 +1496,7 @@ private struct QueueMoreRow: View {
 /// The lyric line being sung, drawn above the player pill. The part of it that has been sung is
 /// painted in the accent; the rest stays grey. Shows nothing for untimed or missing lyrics.
 private struct NowPlayingLyricLine: View {
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @ObservedObject private var clock = PlaybackClock.shared
     @ObservedObject private var dev = DevOptions.shared
     var accent: Color
@@ -1488,23 +1504,26 @@ private struct NowPlayingLyricLine: View {
     var onOpen: () -> Void = {}
 
     var body: some View {
-        if dev.showCurrentLine, let lyrics = player.lyrics, lyrics.isSynced,
-           let index = player.focusLineIndex, lyrics.lines.indices.contains(index) {
-            let line = lyrics.lines[index]
-            let end = lyrics.lines.indices.contains(index + 1) ? lyrics.lines[index + 1].time : player.duration
-            let span = max(0.5, end - line.time)
-            let fraction = min(1, max(0, (player.currentTime - line.time) / span))
-            ScrollingLyricText(text: line.text, fraction: fraction, accent: accent)
-                .id(index)
-                .transition(dev.showLineAnimation ? .opacity.combined(with: .move(edge: .bottom)) : .identity)
-                .animation(dev.showLineAnimation ? Motion.standard : nil, value: index)
-                // The line never leaves the pill: everything past its width is cut here.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .clipped()
-                .contentShape(Rectangle())
-                .onTapGesture { onOpen() }
-        } else {
-            Color.clear
+        WithPerceptionTracking {
+            if dev.showCurrentLine, let lyrics = player.lyrics, lyrics.isSynced,
+               let index = player.focusLineIndex, lyrics.lines.indices.contains(index) {
+                let line = lyrics.lines[index]
+                let end = lyrics.lines.indices.contains(index + 1) ? lyrics.lines[index + 1].time : player.duration
+                let span = max(0.5, end - line.time)
+                let fraction = min(1, max(0, (player.currentTime - line.time) / span))
+                ScrollingLyricText(text: line.text, fraction: fraction, accent: accent)
+                    .id(index)
+                    .transition(dev.showLineAnimation ? .opacity.combined(with: .move(edge: .bottom)) : .identity)
+                    .animation(dev.showLineAnimation ? Motion.standard : nil, value: index)
+                    // The line never leaves the pill: everything past its width is cut here.
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .clipped()
+                    .contentShape(Rectangle())
+                    .onTapGesture { onOpen() }
+            } else {
+                Color.clear
+            }
+    
         }
     }
 }
@@ -1523,33 +1542,36 @@ private struct ScrollingLyricText: View {
     @State private var boxWidth: CGFloat = 0
 
     var body: some View {
-        let overflow = max(0, textWidth - boxWidth)
-        Color.clear
-            .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
-            .background(GeometryReader { geo in
-                Color.clear.preference(key: LyricBoxWidthKey.self, value: geo.size.width)
-            })
-            .overlay(alignment: .leading) {
-                ZStack(alignment: .leading) {
-                    Text(text)
-                        .foregroundColor(Color.white.opacity(0.6))
-                    Text(text)
-                        .foregroundColor(accent)
-                        .mask(alignment: .leading) {
-                            Rectangle().frame(width: textWidth * CGFloat(fraction))
-                        }
-                }
-                .font(.system(size: 12, weight: .semibold))
-                .lineLimit(1)
-                .fixedSize()
+        WithPerceptionTracking {
+            let overflow = max(0, textWidth - boxWidth)
+            Color.clear
+                .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
                 .background(GeometryReader { geo in
-                    Color.clear.preference(key: LyricTextWidthKey.self, value: geo.size.width)
+                    Color.clear.preference(key: LyricBoxWidthKey.self, value: geo.size.width)
                 })
-                .offset(x: -overflow * CGFloat(fraction))
-            }
-            .clipped()
-            .onPreferenceChange(LyricTextWidthKey.self) { textWidth = $0 }
-            .onPreferenceChange(LyricBoxWidthKey.self) { boxWidth = $0 }
+                .overlay(alignment: .leading) {
+                    ZStack(alignment: .leading) {
+                        Text(text)
+                            .foregroundColor(Color.white.opacity(0.6))
+                        Text(text)
+                            .foregroundColor(accent)
+                            .mask(alignment: .leading) {
+                                Rectangle().frame(width: textWidth * CGFloat(fraction))
+                            }
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .background(GeometryReader { geo in
+                        Color.clear.preference(key: LyricTextWidthKey.self, value: geo.size.width)
+                    })
+                    .offset(x: -overflow * CGFloat(fraction))
+                }
+                .clipped()
+                .onPreferenceChange(LyricTextWidthKey.self) { textWidth = $0 }
+                .onPreferenceChange(LyricBoxWidthKey.self) { boxWidth = $0 }
+    
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// Every top song the artist page found, in a list.
 ///
@@ -10,54 +11,57 @@ struct ArtistSongsScreen: View {
     let songs: [RemoteTrack]
 
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @StateObject private var cache = StreamCache.shared
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            ListStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(name)
-                            .font(Theme.display(22))
-                            .foregroundColor(Theme.textPrimary)
-                            .lineLimit(1)
-                        Text(Fmt.count(songs.count, "song"))
-                            .font(Theme.micro(9))
-                            .tracking(0.8)
-                            .foregroundColor(Theme.textTertiary)
+        WithPerceptionTracking {
+            ScrollView(showsIndicators: false) {
+                ListStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(name)
+                                .font(Theme.display(22))
+                                .foregroundColor(Theme.textPrimary)
+                                .lineLimit(1)
+                            Text(Fmt.count(songs.count, "song"))
+                                .font(Theme.micro(9))
+                                .tracking(0.8)
+                                .foregroundColor(Theme.textTertiary)
+                        }
+                        Spacer(minLength: 0)
+                        RoundIconButton(
+                            systemImage: "play.fill",
+                            filled: true,
+                            tint: Theme.accent,
+                            accessibility: "Play all"
+                        ) { play(from: 0) }
+                        RoundIconButton(systemImage: "shuffle", accessibility: "Shuffle") { mix() }
                     }
-                    Spacer(minLength: 0)
-                    RoundIconButton(
-                        systemImage: "play.fill",
-                        filled: true,
-                        tint: Theme.accent,
-                        accessibility: "Play all"
-                    ) { play(from: 0) }
-                    RoundIconButton(systemImage: "shuffle", accessibility: "Shuffle") { mix() }
-                }
-                .padding(.bottom, 14)
+                    .padding(.bottom, 14)
 
-                ForEach(Array(songs.enumerated()), id: \.element.id) { index, track in
-                    Button {
-                        play(from: index)
-                    } label: {
-                        RemoteTrackRow(track: track, isBusy: cache.isBusy(track.id))
+                    ForEach(Array(songs.enumerated()), id: \.element.id) { index, track in
+                        Button {
+                            play(from: index)
+                        } label: {
+                            RemoteTrackRow(track: track, isBusy: cache.isBusy(track.id))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(cache.isBusy(track.id))
+                        .opacity(cache.isBusy(track.id) ? 0.6 : 1)
+                        .remoteSongMenu(track)
+                        Divider().background(Theme.edge).padding(.leading, 56)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(cache.isBusy(track.id))
-                    .opacity(cache.isBusy(track.id) ? 0.6 : 1)
-                    .remoteSongMenu(track)
-                    Divider().background(Theme.edge).padding(.leading, 56)
                 }
+                .padding(.horizontal, Theme.gutter)
+                .padding(.top, 8)
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 8)
+            .bottomContentInset()
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(name)
+            .navigationBarTitleDisplayMode(.inline)
+    
         }
-        .bottomContentInset()
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(name)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func play(from index: Int) {

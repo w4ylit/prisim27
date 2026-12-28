@@ -1,6 +1,7 @@
 import AVFoundation
 import MediaPlayer
 import SwiftUI
+import Perception
 
 /// The file player: `AVAudioEngine` → 10-band EQ → mixer, so FLAC/ALAC/WAV
 /// play at their own sample rate instead of being resampled by the system.
@@ -9,7 +10,8 @@ import SwiftUI
 /// plays, so an album runs continuously. Position is tracked on a wall clock
 /// (playback is real-time) rather than by node sample counts, which stay
 /// continuous across scheduled segments and would need a segment table to read.
-final class LocalPlayer: ObservableObject {
+@Perceptible
+final class LocalPlayer {
     enum RepeatMode: String, CaseIterable {
         case off, all, one
 
@@ -29,23 +31,23 @@ final class LocalPlayer: ObservableObject {
         }
     }
 
-    @Published private(set) var current: Track?
-    @Published private(set) var isPlaying = false
+    private(set) var current: Track?
+    private(set) var isPlaying = false
     /// Not published: five publishes a second invalidated every view showing the player.
     /// `PlaybackClock` carries the redraw signal for anything that displays time.
     private(set) var currentTime: TimeInterval = 0
-    @Published private(set) var duration: TimeInterval = 0
-    @Published private(set) var queue: [Track] = []
-    @Published private(set) var queueIndex = 0
-    @Published private(set) var palette: [Color] = []
+    private(set) var duration: TimeInterval = 0
+    private(set) var queue: [Track] = []
+    private(set) var queueIndex = 0
+    private(set) var palette: [Color] = []
     /// Lyrics for the current track: embedded tags first, then a sidecar .lrc.
-    @Published private(set) var lyrics: LyricsDocument?
+    private(set) var lyrics: LyricsDocument?
     /// ReplayGain: apply the gain written in the tags. Off by default, because
     /// it changes the level the mastering engineer chose.
     /// Bit-perfect: no EQ, no ReplayGain, nothing between the file and the
     /// output. Crest models this as a mode with a list of blockers, because a
     /// mode that silently leaves the EQ on is worse than no mode at all.
-    @Published var bitPerfectMode = false {
+    var bitPerfectMode = false {
         didSet {
             defaults.set(bitPerfectMode, forKey: Keys.bitPerfect)
             applyEqualizer()
@@ -53,22 +55,22 @@ final class LocalPlayer: ObservableObject {
     }
     /// Fade on pause rather than cutting the waveform. A hard stop leaves a
     /// step in the signal, which the ear hears as a click.
-    @Published var fadeOnPause = true {
+    var fadeOnPause = true {
         didSet { defaults.set(fadeOnPause, forKey: Keys.fadeOnPause) }
     }
-    @Published var replayGainEnabled = true {
+    var replayGainEnabled = true {
         didSet {
             defaults.set(replayGainEnabled, forKey: Keys.replayGain)
             applyEqualizer()
         }
     }
-    @Published var shuffle = false {
+    var shuffle = false {
         didSet { if shuffle != oldValue { applyShuffle() } }
     }
-    @Published var repeatMode: RepeatMode = .off
-    @Published var equalizerPresetID = "flat" { didSet { applyEqualizer() } }
+    var repeatMode: RepeatMode = .off
+    var equalizerPresetID = "flat" { didSet { applyEqualizer() } }
     /// Whether a track with no embedded or sidecar lyrics may ask LRCLIB.
-    @Published var onlineLyricsEnabled: Bool = true {
+    var onlineLyricsEnabled: Bool = true {
         didSet {
             defaults.set(onlineLyricsEnabled, forKey: Keys.onlineLyrics)
             if onlineLyricsEnabled, lyrics == nil, let track = current {
@@ -79,12 +81,12 @@ final class LocalPlayer: ObservableObject {
 
     /// Why the last load failed, if it did. Shown in the player and Settings:
     /// a silent failure is the worst thing a player can do.
-    @Published private(set) var lastError: String?
+    private(set) var lastError: String?
     /// True between "the user picked a remote track" and "there is audio".
     /// Resolving a JioSaavn stream means a match, a URL and a download; the
     /// player is shown for that whole time, with the metadata that is already
     /// known, rather than staying invisible until the first sound.
-    @Published private(set) var isPreparing = false
+    private(set) var isPreparing = false
 
     /// Installed by the streaming layer. Turns a *name* the queue is holding into
     /// a file the engine can play. This is what lets the queue contain what
@@ -97,8 +99,8 @@ final class LocalPlayer: ObservableObject {
     }
 
     /// Sleep timer: either a deadline or "stop at the end of this track".
-    @Published private(set) var sleepEndsAt: Date?
-    @Published private(set) var sleepAtEndOfTrack = false
+    private(set) var sleepEndsAt: Date?
+    private(set) var sleepAtEndOfTrack = false
 
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()

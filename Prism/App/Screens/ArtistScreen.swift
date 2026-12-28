@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Perception
 
 /// An artist's page, built the way the reference builds one.
 ///
@@ -20,7 +21,7 @@ struct ArtistScreen: View {
     let title: String
 
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var library: LocalLibrary
     @StateObject private var cache = StreamCache.shared
 
@@ -69,108 +70,111 @@ struct ArtistScreen: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 0) {
-                StickyScrollTracker(space: "artist")
+        WithPerceptionTracking {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    StickyScrollTracker(space: "artist")
 
-                StickyHero(image: hero, tint: Theme.background, height: 380, space: "artist") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Marquee(resetID: name) {
-                            Text(name)
-                                .font(.system(size: 34, weight: .bold))
-                                .foregroundColor(.white)
-                                .lineLimit(1)
-                        }
-                        .frame(height: 44)
-
-                        if let subtitle = page?.subtitle, !subtitle.isEmpty {
-                            Text(subtitle)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(.white.opacity(0.66))
-                                .lineLimit(1)
-                        }
-                    }
-                }
-
-                keys
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 14)
-
-                if let subscribeNote {
-                    Text(subscribeNote)
-                        .font(Theme.detail(11))
-                        .foregroundColor(Theme.accent)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, Theme.gutter)
-                        .padding(.top, 8)
-                }
-
-                content
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 18)
-            }
-        }
-        .bottomContentInset()
-        .background(Theme.background.ignoresSafeArea())
-        // The two numbers are the hero's own: it starts fading its facts at 240 and has gone by
-        // 305, and the bar fades in on exactly those, so the name is one thing moving rather
-        // than two things cross-fading.
-        .prismStickyHeader(
-            title: name,
-            subtitle: page?.subtitle,
-            space: "artist",
-            fadeStart: heroFade.start,
-            fadeEnd: heroFade.end
-        )
-        .navigationBarHidden(true)
-        .keepsSwipeBack()
-        .sheet(isPresented: $showingLibrary) {
-            NavigationView {
-                ScrollView(showsIndicators: false) {
-                    ListStack(alignment: .leading, spacing: 0) {
-                        ForEach(libraryTracks) { track in
-                            Button {
-                                player.play(track, in: libraryTracks)
-                                showingLibrary = false
-                            } label: {
-                                TrackRow(track: track, isCurrent: player.current?.id == track.id)
+                    StickyHero(image: hero, tint: Theme.background, height: 380, space: "artist") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Marquee(resetID: name) {
+                                Text(name)
+                                    .font(.system(size: 34, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .lineLimit(1)
                             }
-                            .buttonStyle(.plain)
-                            Divider().background(Theme.edge).padding(.leading, 52)
+                            .frame(height: 44)
+
+                            if let subtitle = page?.subtitle, !subtitle.isEmpty {
+                                Text(subtitle)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.66))
+                                    .lineLimit(1)
+                            }
                         }
                     }
-                    .padding(.horizontal, Theme.gutter)
-                }
-                .background(Theme.background.ignoresSafeArea())
-                .navigationTitle("From your library")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Done") { showingLibrary = false }
-                            .font(Theme.detail(13))
+
+                    keys
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 14)
+
+                    if let subscribeNote {
+                        Text(subscribeNote)
+                            .font(Theme.detail(11))
                             .foregroundColor(Theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Theme.gutter)
+                            .padding(.top, 8)
                     }
+
+                    content
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 18)
                 }
             }
-            .navigationViewStyle(.stack)
-        }
-        .sheet(isPresented: $showingAllSongs) {
-            NavigationView {
-                ArtistSongsScreen(name: name, songs: page?.topSongs ?? [])
+            .bottomContentInset()
+            .background(Theme.background.ignoresSafeArea())
+            // The two numbers are the hero's own: it starts fading its facts at 240 and has gone by
+            // 305, and the bar fades in on exactly those, so the name is one thing moving rather
+            // than two things cross-fading.
+            .prismStickyHeader(
+                title: name,
+                subtitle: page?.subtitle,
+                space: "artist",
+                fadeStart: heroFade.start,
+                fadeEnd: heroFade.end
+            )
+            .navigationBarHidden(true)
+            .keepsSwipeBack()
+            .sheet(isPresented: $showingLibrary) {
+                NavigationView {
+                    ScrollView(showsIndicators: false) {
+                        ListStack(alignment: .leading, spacing: 0) {
+                            ForEach(libraryTracks) { track in
+                                Button {
+                                    player.play(track, in: libraryTracks)
+                                    showingLibrary = false
+                                } label: {
+                                    TrackRow(track: track, isCurrent: player.current?.id == track.id)
+                                }
+                                .buttonStyle(.plain)
+                                Divider().background(Theme.edge).padding(.leading, 52)
+                            }
+                        }
+                        .padding(.horizontal, Theme.gutter)
+                    }
+                    .background(Theme.background.ignoresSafeArea())
+                    .navigationTitle("From your library")
+                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("Done") { showingAllSongs = false }
+                            Button("Done") { showingLibrary = false }
                                 .font(Theme.detail(13))
                                 .foregroundColor(Theme.accent)
                         }
                     }
+                }
+                .navigationViewStyle(.stack)
             }
-            .navigationViewStyle(.stack)
-        }
-        .onAppear {
-            subscribed = SubscribedChannels.contains(browseID)
-            load()
+            .sheet(isPresented: $showingAllSongs) {
+                NavigationView {
+                    ArtistSongsScreen(name: name, songs: page?.topSongs ?? [])
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                Button("Done") { showingAllSongs = false }
+                                    .font(Theme.detail(13))
+                                    .foregroundColor(Theme.accent)
+                            }
+                        }
+                }
+                .navigationViewStyle(.stack)
+            }
+            .onAppear {
+                subscribed = SubscribedChannels.contains(browseID)
+                load()
+            }
+    
         }
     }
 
@@ -620,15 +624,18 @@ struct BigPlayKey: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "play.fill")
-                .font(.system(size: 19, weight: .bold))
-                .foregroundColor(Theme.background)
-                .frame(width: 50, height: 50)
-                .background(Circle().fill(isPlaying ? tint : Color.white))
-                .animation(Motion.standard, value: isPlaying)
+        WithPerceptionTracking {
+            Button(action: action) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundColor(Theme.background)
+                    .frame(width: 50, height: 50)
+                    .background(Circle().fill(isPlaying ? tint : Color.white))
+                    .animation(Motion.standard, value: isPlaying)
+            }
+            .buttonStyle(PressShrinkStyle())
+            .accessibilityLabel("Play")
+    
         }
-        .buttonStyle(PressShrinkStyle())
-        .accessibilityLabel("Play")
     }
 }

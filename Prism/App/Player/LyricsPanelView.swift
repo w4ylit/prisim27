@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// Lyrics in one column, in one of two styles chosen in Settings or from the pen:
 ///
@@ -18,19 +19,22 @@ struct LyricsPenButton: View {
     @Binding var open: Bool
 
     var body: some View {
-        Button {
-            withAnimation(Motion.quick) {
-                open.toggle()
+        WithPerceptionTracking {
+            Button {
+                withAnimation(Motion.quick) {
+                    open.toggle()
+                }
+            } label: {
+                Image(systemName: "pencil")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
             }
-        } label: {
-            Image(systemName: "pencil")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: 34, height: 34)
-                .contentShape(Rectangle())
+            .buttonStyle(PressShrinkStyle())
+            .accessibilityLabel(open ? "Close lyric options" : "Lyric options")
+    
         }
-        .buttonStyle(PressShrinkStyle())
-        .accessibilityLabel(open ? "Close lyric options" : "Lyric options")
     }
 }
 
@@ -59,7 +63,7 @@ struct LyricsPanelView: View {
     @ObservedObject private var prefs = LyricsPrefs.shared
     /// The record's ink, so a pastel sleeve gets dark lyrics instead of white ones.
     @Environment(\.playerInk) private var ink
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     /// The line being sung. Set by `LyricFocusWatcher` when it changes, so the list redraws when
     /// the line does and not on every clock tick.
@@ -98,107 +102,110 @@ struct LyricsPanelView: View {
     }
 
     var body: some View {
-        // The sung line comes from `LyricFocusWatcher`, which follows the clock. This view redraws
-        // only when that line changes or the list scrolls.
-        ScrollViewReader { proxy in
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    Color.clear.frame(height: 40)
-                    ForEach(Array(shownLines.enumerated()), id: \.element.id) { index, line in
-                        row(line: line, index: index)
-                            .id(index)
-                    }
-                    Color.clear.frame(height: 120)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 2)
-                // Plain: one curve for the whole column. Apple: each line has its own delayed
-                // spring (see `appleRow`), so the column itself does not animate.
-                .animation(
-                    prefs.style == .apple ? nil : (prefs.style == .mornye ? MornyeLyricMotion.scroll : Motion.standard),
-                    value: liveFocus
-                )
-            }
-            .coordinateSpace(name: Self.scrollSpace)
-            .background(LyricFocusWatcher(document: document, fallback: focusIndex, focus: $focus))
-            .onPreferenceChange(LyricRowYKey.self) { positions in
-                // Readers are only on during a measurement, so this is quiet the rest of the time.
-                guard !positions.isEmpty else { return }
-                switch flipPhase {
-                case .idle:
-                    break
-                case .measuringBefore:
-                    flipBefore = positions
-                    flipPhase = .measuringAfter
-                    // After this layout pass, so the list moves on the next turn of the loop.
-                    DispatchQueue.main.async {
-                        guard let index = liveFocus else { return }
-                        proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
-                    }
-                case .measuringAfter:
-                    let before = flipBefore
-                    flipPhase = .idle
-                    measuring = false
-                    applyFlip(before: before, after: positions)
-                }
-            }
-            // A half-line at the rim is the one genuinely ugly thing on this screen: the panel's
-            // corner cuts it mid-glyph. Dissolving the last few points of the column hides the
-            // cut, and only the column, so the record behind it stays as it was.
-            .mask(edgeFade)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 6)
-                    .onChanged { _ in
-                        // Hold the follow for a few seconds after a manual scroll.
-                        browsingUntil = Date().addingTimeInterval(4)
-                    }
-            )
-            .onAppear { scrollToFocus(proxy, animated: false) }
-            .onAppear { painted = liveFocus }
-            .onChange(of: liveFocus) { _ in
-                guard !isBrowsing else { return }
-                if prefs.style == .apple {
-                    beginFlip()
-                    // The jump first; the highlight when the jump has landed, plus the extra hold
-                    // from Dev Settings (zero by default).
-                    let target = liveFocus
-                    let wait = jumpLanding + dev.lyricsPaintDelay / 1000
-                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
-                        // One animation for both lines: the old paint fades out as the new one fades in.
-                        if liveFocus == target {
-                            withAnimation(.easeInOut(duration: Self.paintFade)) { painted = target }
+        WithPerceptionTracking {
+            // The sung line comes from `LyricFocusWatcher`, which follows the clock. This view redraws
+            // only when that line changes or the list scrolls.
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Color.clear.frame(height: 40)
+                        ForEach(Array(shownLines.enumerated()), id: \.element.id) { index, line in
+                            row(line: line, index: index)
+                                .id(index)
                         }
+                        Color.clear.frame(height: 120)
                     }
-                } else {
-                    painted = liveFocus
-                    scrollToFocus(proxy, animated: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 2)
+                    // Plain: one curve for the whole column. Apple: each line has its own delayed
+                    // spring (see `appleRow`), so the column itself does not animate.
+                    .animation(
+                        prefs.style == .apple ? nil : (prefs.style == .mornye ? MornyeLyricMotion.scroll : Motion.standard),
+                        value: liveFocus
+                    )
+                }
+                .coordinateSpace(name: Self.scrollSpace)
+                .background(LyricFocusWatcher(document: document, fallback: focusIndex, focus: $focus))
+                .onPreferenceChange(LyricRowYKey.self) { positions in
+                    // Readers are only on during a measurement, so this is quiet the rest of the time.
+                    guard !positions.isEmpty else { return }
+                    switch flipPhase {
+                    case .idle:
+                        break
+                    case .measuringBefore:
+                        flipBefore = positions
+                        flipPhase = .measuringAfter
+                        // After this layout pass, so the list moves on the next turn of the loop.
+                        DispatchQueue.main.async {
+                            guard let index = liveFocus else { return }
+                            proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
+                        }
+                    case .measuringAfter:
+                        let before = flipBefore
+                        flipPhase = .idle
+                        measuring = false
+                        applyFlip(before: before, after: positions)
+                    }
+                }
+                // A half-line at the rim is the one genuinely ugly thing on this screen: the panel's
+                // corner cuts it mid-glyph. Dissolving the last few points of the column hides the
+                // cut, and only the column, so the record behind it stays as it was.
+                .mask(edgeFade)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 6)
+                        .onChanged { _ in
+                            // Hold the follow for a few seconds after a manual scroll.
+                            browsingUntil = Date().addingTimeInterval(4)
+                        }
+                )
+                .onAppear { scrollToFocus(proxy, animated: false) }
+                .onAppear { painted = liveFocus }
+                .onChange(of: liveFocus) { _ in
+                    guard !isBrowsing else { return }
+                    if prefs.style == .apple {
+                        beginFlip()
+                        // The jump first; the highlight when the jump has landed, plus the extra hold
+                        // from Dev Settings (zero by default).
+                        let target = liveFocus
+                        let wait = jumpLanding + dev.lyricsPaintDelay / 1000
+                        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                            // One animation for both lines: the old paint fades out as the new one fades in.
+                            if liveFocus == target {
+                                withAnimation(.easeInOut(duration: Self.paintFade)) { painted = target }
+                            }
+                        }
+                    } else {
+                        painted = liveFocus
+                        scrollToFocus(proxy, animated: true)
+                    }
                 }
             }
-        }
-        .overlay(alignment: .top) {
-            if optionsOpen {
-                LyricsOptionsBar()
-                    .padding(.top, 40)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if isBrowsing {
-                Button(action: {
-                    browsingUntil = nil
-                }) {
-                    Text("RESUME")
-                        .font(Theme.micro(9))
-                        .tracking(1)
-                        .foregroundColor(Theme.accent)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .panel(radius: 8, fill: Theme.panel)
+            .overlay(alignment: .top) {
+                if optionsOpen {
+                    LyricsOptionsBar()
+                        .padding(.top, 40)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .buttonStyle(.plain)
-                .padding(.trailing, 4)
-                .padding(.bottom, 2)
             }
+            .overlay(alignment: .bottomTrailing) {
+                if isBrowsing {
+                    Button(action: {
+                        browsingUntil = nil
+                    }) {
+                        Text("RESUME")
+                            .font(Theme.micro(9))
+                            .tracking(1)
+                            .foregroundColor(Theme.accent)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .panel(radius: 8, fill: Theme.panel)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 4)
+                    .padding(.bottom, 2)
+                }
+            }
+    
         }
     }
 
@@ -669,14 +676,17 @@ private struct LyricFocusWatcher: View {
     @Binding var focus: Int?
 
     @ObservedObject private var clock = PlaybackClock.shared
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     var body: some View {
-        let sung = LyricsPanelView.lineSung(in: document.lines, at: player.currentTime, fallback: fallback)
-        Color.clear
-            .frame(width: 0, height: 0)
-            .onAppear { focus = sung }
-            .onChange(of: sung) { focus = $0 }
+        WithPerceptionTracking {
+            let sung = LyricsPanelView.lineSung(in: document.lines, at: player.currentTime, fallback: fallback)
+            Color.clear
+                .frame(width: 0, height: 0)
+                .onAppear { focus = sung }
+                .onChange(of: sung) { focus = $0 }
+    
+        }
     }
 }
 
@@ -688,15 +698,18 @@ private struct ActiveLyricText: View {
     let fill: Color
 
     @ObservedObject private var clock = PlaybackClock.shared
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     var body: some View {
-        LyricSweep(
-            text: lines[index].text,
-            progress: LyricsPanelView.sweepProgress(lines: lines, index: index, now: player.currentTime),
-            base: base,
-            fill: fill
-        )
+        WithPerceptionTracking {
+            LyricSweep(
+                text: lines[index].text,
+                progress: LyricsPanelView.sweepProgress(lines: lines, index: index, now: player.currentTime),
+                base: base,
+                fill: fill
+            )
+    
+        }
     }
 }
 
@@ -717,13 +730,16 @@ private struct LyricSweep: View {
     let fill: Color
 
     var body: some View {
-        Text(text)
-            .foregroundColor(base)
-            .overlay(
-                Text(text)
-                    .foregroundColor(fill)
-                    .mask(LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing))
-            )
+        WithPerceptionTracking {
+            Text(text)
+                .foregroundColor(base)
+                .overlay(
+                    Text(text)
+                        .foregroundColor(fill)
+                        .mask(LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing))
+                )
+    
+        }
     }
 
     /// Solid up to the edge, clear past it. The edge is scaled by the feather so that a line at
@@ -749,15 +765,18 @@ struct LyricBackingLines: View {
     let color: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, text in
-                Text(text)
-                    .font(.system(size: size * CGFloat(MornyeLyricMotion.backingScale), weight: .semibold))
-                    .foregroundColor(color)
-                    .padding(.top, 2)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, text in
+                    Text(text)
+                        .font(.system(size: size * CGFloat(MornyeLyricMotion.backingScale), weight: .semibold))
+                        .foregroundColor(color)
+                        .padding(.top, 2)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+    
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

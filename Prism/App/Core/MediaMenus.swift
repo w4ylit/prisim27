@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// Metrolist's long-press menus, as iOS context menus.
 ///
@@ -15,7 +16,7 @@ struct RemoteSongMenu: ViewModifier {
     let track: RemoteTrack
 
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @State private var choosingPlaylist = false
     @State private var sharing = false
     @State private var notice: String?
@@ -137,7 +138,7 @@ struct CollectionMenu: ViewModifier {
     let browseID: String
     let title: String
 
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @State private var sharing = false
     @State private var notice: String?
 
@@ -262,40 +263,43 @@ struct TrackMenuItems: View {
     let track: Track
     var onInfo: (() -> Void)? = nil
 
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     var body: some View {
-        let rating = TrackRatings.shared.status(for: track)
-        Button {
-            player.playNextOrStart(track)
-        } label: {
-            Label("Play next", systemImage: "arrow.turn.down.right")
-        }
-        Button {
-            player.addToQueueOrStart(track)
-        } label: {
-            Label("Add to queue", systemImage: "text.badge.plus")
-        }
-        Divider()
-        Button {
-            TrackRatings.shared.rate(.like, for: track)
-        } label: {
-            Label(rating == .like ? "Unlike" : "Like",
-                  systemImage: rating == .like ? "hand.thumbsup.fill" : "hand.thumbsup")
-        }
-        Button {
-            TrackRatings.shared.rate(.dislike, for: track)
-        } label: {
-            Label(rating == .dislike ? "Remove dislike" : "Dislike",
-                  systemImage: rating == .dislike ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-        }
-        if let onInfo {
+        WithPerceptionTracking {
+            let rating = TrackRatings.shared.status(for: track)
+            Button {
+                player.playNextOrStart(track)
+            } label: {
+                Label("Play next", systemImage: "arrow.turn.down.right")
+            }
+            Button {
+                player.addToQueueOrStart(track)
+            } label: {
+                Label("Add to queue", systemImage: "text.badge.plus")
+            }
             Divider()
             Button {
-                onInfo()
+                TrackRatings.shared.rate(.like, for: track)
             } label: {
-                Label("Song info", systemImage: "info.circle")
+                Label(rating == .like ? "Unlike" : "Like",
+                      systemImage: rating == .like ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
+            Button {
+                TrackRatings.shared.rate(.dislike, for: track)
+            } label: {
+                Label(rating == .dislike ? "Remove dislike" : "Dislike",
+                      systemImage: rating == .dislike ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+            }
+            if let onInfo {
+                Divider()
+                Button {
+                    onInfo()
+                } label: {
+                    Label("Song info", systemImage: "info.circle")
+                }
+            }
+    
         }
     }
 }
@@ -314,58 +318,61 @@ struct AddToPlaylistSheet: View {
     @State private var message: String?
 
     var body: some View {
-        NavigationView {
-            ZStack {
-                Theme.background.ignoresSafeArea()
-                ScrollView(showsIndicators: false) {
-                    ListStack(alignment: .leading, spacing: 0) {
-                        if loading {
-                            ProgressView()
-                                .padding(.vertical, 24)
-                                .frame(maxWidth: .infinity)
-                        }
-                        ForEach(playlists) { playlist in
-                            Button {
-                                add(to: playlist)
-                            } label: {
-                                Text(playlist.title)
-                                    .font(Theme.detail(15))
-                                    .foregroundColor(Theme.textPrimary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 12)
-                                    .contentShape(Rectangle())
+        WithPerceptionTracking {
+            NavigationView {
+                ZStack {
+                    Theme.background.ignoresSafeArea()
+                    ScrollView(showsIndicators: false) {
+                        ListStack(alignment: .leading, spacing: 0) {
+                            if loading {
+                                ProgressView()
+                                    .padding(.vertical, 24)
+                                    .frame(maxWidth: .infinity)
                             }
-                            .buttonStyle(PressShrinkStyle())
-                            .disabled(busy)
-                            Divider().background(Theme.edge)
+                            ForEach(playlists) { playlist in
+                                Button {
+                                    add(to: playlist)
+                                } label: {
+                                    Text(playlist.title)
+                                        .font(Theme.detail(15))
+                                        .foregroundColor(Theme.textPrimary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.vertical, 12)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(PressShrinkStyle())
+                                .disabled(busy)
+                                Divider().background(Theme.edge)
+                            }
+                            if !loading, playlists.isEmpty {
+                                Text(message ?? "No playlists on this account yet.")
+                                    .font(Theme.detail(13))
+                                    .foregroundColor(Theme.textSecondary)
+                                    .padding(.vertical, 16)
+                            } else if let message {
+                                Text(message)
+                                    .font(Theme.detail(13))
+                                    .foregroundColor(Theme.textSecondary)
+                                    .padding(.vertical, 12)
+                            }
                         }
-                        if !loading, playlists.isEmpty {
-                            Text(message ?? "No playlists on this account yet.")
-                                .font(Theme.detail(13))
-                                .foregroundColor(Theme.textSecondary)
-                                .padding(.vertical, 16)
-                        } else if let message {
-                            Text(message)
-                                .font(Theme.detail(13))
-                                .foregroundColor(Theme.textSecondary)
-                                .padding(.vertical, 12)
-                        }
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 8)
                     }
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 8)
+                }
+                .navigationTitle("Add to playlist")
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { presentation.wrappedValue.dismiss() }
+                            .font(Theme.detail(13))
+                            .foregroundColor(Theme.accent)
+                    }
                 }
             }
-            .navigationTitle("Add to playlist")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { presentation.wrappedValue.dismiss() }
-                        .font(Theme.detail(13))
-                        .foregroundColor(Theme.accent)
-                }
-            }
+            .navigationViewStyle(.stack)
+            .task { await reload() }
+    
         }
-        .navigationViewStyle(.stack)
-        .task { await reload() }
     }
 
     private func reload() async {

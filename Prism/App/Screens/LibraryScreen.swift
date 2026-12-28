@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// Library: albums and artists as shelves of square cards (BitChord's Library), with Show all
 /// opening the full grid or list, then the songs with the real format readout on every row.
@@ -6,7 +7,7 @@ struct LibraryScreen: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var library: LocalLibrary
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     /// Show all on the Albums and Artists shelves: the full grid or list instead of five cards.
     @State private var showAllAlbums = false
     @State private var showAllArtists = false
@@ -18,108 +19,111 @@ struct LibraryScreen: View {
     @EnvironmentObject private var downloads: DownloadStore
 
     var body: some View {
-        NavigationView {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .center) {
-                        Text("Library")
-                            .font(Theme.display(30))
-                            .foregroundColor(Theme.textPrimary)
-                        Spacer()
-                        Text(importNote ?? Fmt.count(library.tracks.count, "song"))
-                            .font(Theme.micro(10))
-                            .tracking(0.8)
-                            .foregroundColor(importNote == nil ? Theme.textTertiary : Theme.accent)
-                            .lineLimit(1)
-                        Button(action: { showImporter = true }) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundColor(Theme.background)
-                                .frame(width: 30, height: 30)
-                                .background(Theme.accent)
-                                .clipShape(Circle())
+        WithPerceptionTracking {
+            NavigationView {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack(alignment: .center) {
+                            Text("Library")
+                                .font(Theme.display(30))
+                                .foregroundColor(Theme.textPrimary)
+                            Spacer()
+                            Text(importNote ?? Fmt.count(library.tracks.count, "song"))
+                                .font(Theme.micro(10))
+                                .tracking(0.8)
+                                .foregroundColor(importNote == nil ? Theme.textTertiary : Theme.accent)
+                                .lineLimit(1)
+                            Button(action: { showImporter = true }) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 14, weight: .bold))
+                                    .foregroundColor(Theme.background)
+                                    .frame(width: 30, height: 30)
+                                    .background(Theme.accent)
+                                    .clipShape(Circle())
+                            }
+                            .buttonStyle(PressShrinkStyle())
+                            .accessibilityLabel("Add music files")
+                            SettingsGear(size: 30)
                         }
-                        .buttonStyle(PressShrinkStyle())
-                        .accessibilityLabel("Add music files")
-                        SettingsGear(size: 30)
-                    }
-                    .padding(.top, 4)
+                        .padding(.top, 4)
 
-                    if session.isSignedIn || YouTubeAuth.isSignedIn {
-                        NavigationLink(destination: AccountScreen()) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "person.crop.circle")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(Theme.accent)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("From YouTube Music")
-                                        .font(Theme.body(13))
-                                        .foregroundColor(Theme.textPrimary)
-                                    Text("Liked songs, albums, playlists")
-                                        .font(Theme.micro(9))
+                        if session.isSignedIn || YouTubeAuth.isSignedIn {
+                            NavigationLink(destination: AccountScreen()) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "person.crop.circle")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(Theme.accent)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("From YouTube Music")
+                                            .font(Theme.body(13))
+                                            .foregroundColor(Theme.textPrimary)
+                                        Text("Liked songs, albums, playlists")
+                                            .font(Theme.micro(9))
+                                            .foregroundColor(Theme.textTertiary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .semibold))
                                         .foregroundColor(Theme.textTertiary)
                                 }
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(Theme.textTertiary)
+                                .padding(12)
+                                .panel(radius: Theme.corner)
                             }
-                            .padding(12)
-                            .panel(radius: Theme.corner)
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                    }
 
-                    libraryBlocks
+                        libraryBlocks
 
-                    if !downloads.tracks.isEmpty {
-                        NavigationLink(destination: DownloadsScreen()) {
-                            HStack(spacing: 10) {
-                                Image(systemName: "arrow.down.circle")
-                                    .font(.system(size: 15))
-                                    .foregroundColor(Theme.accent)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Offline")
-                                        .font(Theme.body(13))
-                                        .foregroundColor(Theme.textPrimary)
-                                    Text("\(Fmt.count(downloads.tracks.count, "song")) · \(Fmt.bytes(downloads.tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }))")
-                                        .font(Theme.micro(9))
+                        if !downloads.tracks.isEmpty {
+                            NavigationLink(destination: DownloadsScreen()) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "arrow.down.circle")
+                                        .font(.system(size: 15))
+                                        .foregroundColor(Theme.accent)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Offline")
+                                            .font(Theme.body(13))
+                                            .foregroundColor(Theme.textPrimary)
+                                        Text("\(Fmt.count(downloads.tracks.count, "song")) · \(Fmt.bytes(downloads.tracks.reduce(Int64(0)) { $0 + $1.sizeBytes }))")
+                                            .font(Theme.micro(9))
+                                            .foregroundColor(Theme.textTertiary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .semibold))
                                         .foregroundColor(Theme.textTertiary)
                                 }
-                                Spacer(minLength: 0)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundColor(Theme.textTertiary)
+                                .padding(12)
+                                .panel(radius: Theme.corner)
                             }
-                            .padding(12)
-                            .panel(radius: Theme.corner)
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                    }
 
-                    albumsShelf
-                    artistsShelf
-                    songsShelf
+                        albumsShelf
+                        artistsShelf
+                        songsShelf
+                    }
+                    .padding(.horizontal, Theme.gutter)
+                    .background(StickyScrollTracker(space: "library"))
                 }
-                .padding(.horizontal, Theme.gutter)
-                .background(StickyScrollTracker(space: "library"))
+                .bottomContentInset()
+                .background(PendingPageLink(tab: .library))
+                .background(Theme.background.ignoresSafeArea())
+                .prismStickyTabHeader(title: ShellTab.library.title, space: "library")
+                .navigationBarHidden(true)
+                .keepsSwipeBack()
             }
-            .bottomContentInset()
-            .background(PendingPageLink(tab: .library))
-            .background(Theme.background.ignoresSafeArea())
-            .prismStickyTabHeader(title: ShellTab.library.title, space: "library")
-            .navigationBarHidden(true)
-            .keepsSwipeBack()
-        }
-        .navigationViewStyle(.stack)
-        .sheet(isPresented: $showImporter) {
-            FileImporter { urls in
-                showImporter = false
-                guard !urls.isEmpty else { return }
-                let added = library.importFiles(urls)
-                importNote = added == 1 ? "Added 1 file" : "Added \(added) files"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { importNote = nil }
+            .navigationViewStyle(.stack)
+            .sheet(isPresented: $showImporter) {
+                FileImporter { urls in
+                    showImporter = false
+                    guard !urls.isEmpty else { return }
+                    let added = library.importFiles(urls)
+                    importNote = added == 1 ? "Added 1 file" : "Added \(added) files"
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { importNote = nil }
+                }
             }
+    
         }
     }
 

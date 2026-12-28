@@ -1,10 +1,11 @@
 import SwiftUI
+import Perception
 
 @main
 struct PrismApp: App {
     @StateObject private var app = AppState()
     @StateObject private var library = LocalLibrary()
-    @StateObject private var player = LocalPlayer()
+    @State private var player = LocalPlayer()
     @ObservedObject private var network = NetworkStatus.shared
     @ObservedObject private var downloads = DownloadStore.shared
 
@@ -13,7 +14,7 @@ struct PrismApp: App {
             RootShell()
                 .environmentObject(app)
                 .environmentObject(library)
-                .environmentObject(player)
+                .environment(player)
                 .environmentObject(network)
                 .environmentObject(downloads)
                 .environmentObject(YouTubeSession.shared)

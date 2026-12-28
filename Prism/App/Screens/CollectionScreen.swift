@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Perception
 
 /// What a home card, a search row or a link opens: an album, a playlist, or a mood's shelf.
 ///
@@ -15,7 +16,7 @@ struct CollectionScreen: View {
     var artworkData: Data? = nil
 
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
     @StateObject private var cache = StreamCache.shared
 
@@ -76,46 +77,49 @@ struct CollectionScreen: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 0) {
-                StickyScrollTracker(space: "collection")
+        WithPerceptionTracking {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    StickyScrollTracker(space: "collection")
 
-                StickyHero(image: hero, tint: accent, height: 340, space: "collection", alignment: .top) {
-                    facts
-                        .padding(.top, 84)
-                }
+                    StickyHero(image: hero, tint: accent, height: 340, space: "collection", alignment: .top) {
+                        facts
+                            .padding(.top, 84)
+                    }
 
-                if !tracks.isEmpty {
-                    controls
+                    if !tracks.isEmpty {
+                        controls
+                            .padding(.horizontal, Theme.gutter)
+                            .padding(.top, 16)
+                            // While the artists are listed, the buttons under the pill step back: blurred
+                            // and out of reach until the list is closed.
+                            .blur(radius: creditsOpen ? 8 : 0)
+                            .opacity(creditsOpen ? 0.45 : 1)
+                            .allowsHitTesting(!creditsOpen)
+                            .animation(Motion.quick, value: creditsOpen)
+                    }
+
+                    rows
                         .padding(.horizontal, Theme.gutter)
-                        .padding(.top, 16)
-                        // While the artists are listed, the buttons under the pill step back: blurred
-                        // and out of reach until the list is closed.
-                        .blur(radius: creditsOpen ? 8 : 0)
-                        .opacity(creditsOpen ? 0.45 : 1)
-                        .allowsHitTesting(!creditsOpen)
-                        .animation(Motion.quick, value: creditsOpen)
+                        .padding(.top, 18)
                 }
-
-                rows
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 18)
             }
+            .bottomContentInset()
+            .background(Theme.background.ignoresSafeArea())
+            // The hero is 340 points tall, so its facts go between 200 and 265 — and the bar has
+            // the same two numbers, which is what keeps the hand-off seamless.
+            .prismStickyHeader(
+                title: header?.title ?? title,
+                subtitle: header?.artistName,
+                space: "collection",
+                fadeStart: heroFade.start,
+                fadeEnd: heroFade.end
+            )
+            .navigationBarHidden(true)
+            .keepsSwipeBack()
+            .onAppear(perform: load)
+    
         }
-        .bottomContentInset()
-        .background(Theme.background.ignoresSafeArea())
-        // The hero is 340 points tall, so its facts go between 200 and 265 — and the bar has
-        // the same two numbers, which is what keeps the hand-off seamless.
-        .prismStickyHeader(
-            title: header?.title ?? title,
-            subtitle: header?.artistName,
-            space: "collection",
-            fadeStart: heroFade.start,
-            fadeEnd: heroFade.end
-        )
-        .navigationBarHidden(true)
-        .keepsSwipeBack()
-        .onAppear(perform: load)
     }
 
     // MARK: - Header
@@ -503,27 +507,30 @@ struct CollectionDownloadKey: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle().fill(Color.white.opacity(0.10))
-                Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
-                if saving {
-                    ProgressView()
-                        .scaleEffect(0.62)
-                        .progressViewStyle(CircularProgressViewStyle(tint: Theme.textPrimary))
-                } else {
-                    Image(systemName: "arrow.down")
-                        .font(.system(size: size * 0.36, weight: .bold))
-                        .foregroundColor(saved ? tint : Theme.textPrimary)
+        WithPerceptionTracking {
+            Button(action: action) {
+                ZStack {
+                    Circle().fill(Color.white.opacity(0.10))
+                    Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                    if saving {
+                        ProgressView()
+                            .scaleEffect(0.62)
+                            .progressViewStyle(CircularProgressViewStyle(tint: Theme.textPrimary))
+                    } else {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: size * 0.36, weight: .bold))
+                            .foregroundColor(saved ? tint : Theme.textPrimary)
+                    }
                 }
+                .frame(width: size, height: size)
+                .contentShape(Circle())
             }
-            .frame(width: size, height: size)
-            .contentShape(Circle())
+            .buttonStyle(PressShrinkStyle())
+            .animation(Motion.quick, value: saved)
+            .animation(Motion.quick, value: saving)
+            .accessibilityLabel(saved ? "Downloaded" : "Download album")
+            .disabled(saving || saved)
+    
         }
-        .buttonStyle(PressShrinkStyle())
-        .animation(Motion.quick, value: saved)
-        .animation(Motion.quick, value: saving)
-        .accessibilityLabel(saved ? "Downloaded" : "Download album")
-        .disabled(saving || saved)
     }
 }

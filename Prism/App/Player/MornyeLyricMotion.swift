@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 // The Mornye lyric style. The numbers and the word-lift and instrumental-dot maths are copied from
 // Mornye's lyrics view (LGPL-3.0, zarzet): `lyrics_view` line emphasis, focus scale, blur by distance,
@@ -79,16 +80,19 @@ struct MornyeSungLine: View {
     let fill: Color
 
     @ObservedObject private var clock = PlaybackClock.shared
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     var body: some View {
-        let now = player.currentTime
-        let progress = LyricsPanelView.sweepProgress(lines: [line], index: 0, now: now)
-        Self.composed(line, now: now, size: size, color: base)
-            .overlay(
-                Self.composed(line, now: now, size: size, color: fill)
-                    .mask(LinearGradient(stops: Self.stops(progress), startPoint: .leading, endPoint: .trailing))
-            )
+        WithPerceptionTracking {
+            let now = player.currentTime
+            let progress = LyricsPanelView.sweepProgress(lines: [line], index: 0, now: now)
+            Self.composed(line, now: now, size: size, color: base)
+                .overlay(
+                    Self.composed(line, now: now, size: size, color: fill)
+                        .mask(LinearGradient(stops: Self.stops(progress), startPoint: .leading, endPoint: .trailing))
+                )
+    
+        }
     }
 
     /// The words as one text, each raised by its own lift.
@@ -128,29 +132,32 @@ struct MornyeGapDots: View {
     let reduceMotion: Bool
 
     @ObservedObject private var clock = PlaybackClock.shared
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     var body: some View {
-        let now = player.currentTime
-        let span = max(end - start, 0.001)
-        let progress = min(max((now - start) / span, 0), 1)
-        let breathing = player.isPlaying && !reduceMotion
+        WithPerceptionTracking {
+            let now = player.currentTime
+            let span = max(end - start, 0.001)
+            let progress = min(max((now - start) / span, 0), 1)
+            let breathing = player.isPlaying && !reduceMotion
 
-        TimelineView(.animation(paused: !breathing)) { context in
-            let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.6) / 3.6
-            let sine = sin(Double.pi * cycle)
-            let scale = breathing ? CGFloat(1 + 0.24 * sine * sine) : 1
-            HStack(spacing: 8) {
-                ForEach(0..<3, id: \.self) { index in
-                    let fill = min(max(progress * 3 - Double(index), 0), 1)
-                    Circle()
-                        .fill(color.opacity(0.25 + 0.75 * fill))
-                        .frame(width: 10, height: 10)
-                        .scaleEffect(scale)
+            TimelineView(.animation(paused: !breathing)) { context in
+                let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.6) / 3.6
+                let sine = sin(Double.pi * cycle)
+                let scale = breathing ? CGFloat(1 + 0.24 * sine * sine) : 1
+                HStack(spacing: 8) {
+                    ForEach(0..<3, id: \.self) { index in
+                        let fill = min(max(progress * 3 - Double(index), 0), 1)
+                        Circle()
+                            .fill(color.opacity(0.25 + 0.75 * fill))
+                            .frame(width: 10, height: 10)
+                            .scaleEffect(scale)
+                    }
                 }
             }
+            .accessibilityLabel("Instrumental")
+            .accessibilityValue("\(Int(progress * 100)) per cent")
+    
         }
-        .accessibilityLabel("Instrumental")
-        .accessibilityValue("\(Int(progress * 100)) per cent")
     }
 }

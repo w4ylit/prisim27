@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// Settings, ordered by how often a listener needs them: the account and playback first, the
 /// things that change the look after that, and the diagnostics and the credits last.
@@ -10,7 +11,7 @@ struct SettingsScreen: View {
     @AppStorage(ArtworkQuality.storageKey) private var artworkQuality = ArtworkQuality.highest
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
     @State private var showImporter = false
     @State private var showSignIn = false
@@ -24,79 +25,82 @@ struct SettingsScreen: View {
     @ObservedObject private var providers = ProviderPrefs.shared
 
     var body: some View {
-        NavigationView {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    // One row per page, most used first. Each opens its own page, the way
-                    // BitChord's settings do, rather than one long list to scroll through.
-                    VStack(spacing: 10) {
-                        hubLink("Account", "Sign in, and what your account brings.", icon: "person.crop.circle") {
-                            SettingsSubpage(title: "Account") {
-                                SectionLabel(text: "Account")
-                                accountCard
+        WithPerceptionTracking {
+            NavigationView {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 18) {
+                        // One row per page, most used first. Each opens its own page, the way
+                        // BitChord's settings do, rather than one long list to scroll through.
+                        VStack(spacing: 10) {
+                            hubLink("Account", "Sign in, and what your account brings.", icon: "person.crop.circle") {
+                                SettingsSubpage(title: "Account") {
+                                    SectionLabel(text: "Account")
+                                    accountCard
+                                }
+                            }
+                            hubLink("Playback", "Shuffle, repeat, sound, and how songs start.", icon: "play.circle") {
+                                SettingsSubpage(title: "Playback") {
+                                    playbackCard
+                                }
+                            }
+                            hubLink("Lyrics", "Where lyrics come from, how they look, and how big they are.", icon: "quote.bubble") {
+                                LyricsScreen()
+                            }
+                            hubLink("Sources", "Turn each place songs come from on or off, and set their order.", icon: "antenna.radiowaves.left.and.right") {
+                                ProvidersScreen()
+                            }
+                            hubLink("Your music", "The songs and folders on this phone.", icon: "music.note.list") {
+                                SettingsSubpage(title: "Your music") {
+                                    yourMusicCard
+                                }
+                            }
+                            hubLink("Appearance", "How the app looks, where it opens, and how covers and the player look.", icon: "paintbrush") {
+                                SettingsSubpage(title: "Appearance") {
+                                    appearanceCard
+                                    SectionLabel(text: "Album covers")
+                                    artworkCard
+                                }
+                            }
+                            hubLink("Diagnostics", "Recent problems and a log file to send if something goes wrong.", icon: "stethoscope") {
+                                SettingsSubpage(title: "Diagnostics") {
+                                    troubleshootingCard
+                                }
                             }
                         }
-                        hubLink("Playback", "Shuffle, repeat, sound, and how songs start.", icon: "play.circle") {
-                            SettingsSubpage(title: "Playback") {
-                                playbackCard
-                            }
-                        }
-                        hubLink("Lyrics", "Where lyrics come from, how they look, and how big they are.", icon: "quote.bubble") {
-                            LyricsScreen()
-                        }
-                        hubLink("Sources", "Turn each place songs come from on or off, and set their order.", icon: "antenna.radiowaves.left.and.right") {
-                            ProvidersScreen()
-                        }
-                        hubLink("Your music", "The songs and folders on this phone.", icon: "music.note.list") {
-                            SettingsSubpage(title: "Your music") {
-                                yourMusicCard
-                            }
-                        }
-                        hubLink("Appearance", "How the app looks, where it opens, and how covers and the player look.", icon: "paintbrush") {
-                            SettingsSubpage(title: "Appearance") {
-                                appearanceCard
-                                SectionLabel(text: "Album covers")
-                                artworkCard
-                            }
-                        }
-                        hubLink("Diagnostics", "Recent problems and a log file to send if something goes wrong.", icon: "stethoscope") {
-                            SettingsSubpage(title: "Diagnostics") {
-                                troubleshootingCard
-                            }
+
+                        // About is not a page of its own. It sits at the bottom of the hub.
+                        SectionLabel(text: "About")
+                        aboutCard
+
+                        if dev.workbenchOpen {
+                            SectionLabel(text: "Workbench")
+                            DevSection()
+                                .padding(Theme.cardPadding)
+                                .panel(radius: Theme.corner)
                         }
                     }
-
-                    // About is not a page of its own. It sits at the bottom of the hub.
-                    SectionLabel(text: "About")
-                    aboutCard
-
-                    if dev.workbenchOpen {
-                        SectionLabel(text: "Workbench")
-                        DevSection()
-                            .padding(Theme.cardPadding)
-                            .panel(radius: Theme.corner)
-                    }
+                    .padding(.horizontal, Theme.gutter)
                 }
-                .padding(.horizontal, Theme.gutter)
+                .bottomContentInset()
+                .background(PendingPageLink(tab: .settings))
+                .background(Theme.background.ignoresSafeArea())
+                .navigationTitle(ShellTab.settings.title)
+                .navigationBarTitleDisplayMode(.large)
             }
-            .bottomContentInset()
-            .background(PendingPageLink(tab: .settings))
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle(ShellTab.settings.title)
-            .navigationBarTitleDisplayMode(.large)
-        }
-        .navigationViewStyle(.stack)
-        .sheet(isPresented: $showTokenSignIn) {
-            TokenSignInView()
-        }
-        .sheet(isPresented: $showSignIn) {
-            SignInView()
-        }
-        .sheet(isPresented: $showImporter) {
-            FileImporter { urls in
-                showImporter = false
-                if !urls.isEmpty { library.importFiles(urls) }
+            .navigationViewStyle(.stack)
+            .sheet(isPresented: $showTokenSignIn) {
+                TokenSignInView()
             }
+            .sheet(isPresented: $showSignIn) {
+                SignInView()
+            }
+            .sheet(isPresented: $showImporter) {
+                FileImporter { urls in
+                    showImporter = false
+                    if !urls.isEmpty { library.importFiles(urls) }
+                }
+            }
+    
         }
     }
 
@@ -585,17 +589,20 @@ private struct SettingsSubpage<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: Theme.sectionGap) {
-                content()
+        WithPerceptionTracking {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: Theme.sectionGap) {
+                    content()
+                }
+                .padding(.horizontal, Theme.gutter)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+            .bottomContentInset()
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+    
         }
-        .bottomContentInset()
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
     }
 }

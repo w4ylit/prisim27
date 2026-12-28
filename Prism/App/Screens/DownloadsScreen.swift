@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// What is kept offline, and what it costs.
 ///
@@ -8,7 +9,7 @@ import SwiftUI
 /// any of it.
 struct DownloadsScreen: View {
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var downloads: DownloadStore
 
     @State private var confirmRemoveAll = false
@@ -40,42 +41,45 @@ struct DownloadsScreen: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 14) {
-                if downloads.tracks.isEmpty {
-                    EmptyNote(
-                        icon: "arrow.down.circle",
-                        title: "Nothing kept offline",
-                        message: "Long-press a song in Library and choose Keep Offline, or keep a whole album from its page. Kept files play without a network."
-                    )
-                } else {
-                    summary
-                    list
-                    removeAll
+        WithPerceptionTracking {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    if downloads.tracks.isEmpty {
+                        EmptyNote(
+                            icon: "arrow.down.circle",
+                            title: "Nothing kept offline",
+                            message: "Long-press a song in Library and choose Keep Offline, or keep a whole album from its page. Kept files play without a network."
+                        )
+                    } else {
+                        summary
+                        list
+                        removeAll
+                    }
+                }
+                .padding(.horizontal, Theme.gutter)
+                .padding(.top, 8)
+            }
+            .bottomContentInset()
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Offline")
+            .navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $sheet) { kind in
+                switch kind {
+                case .export(let tracks):
+                    ExportSheet(tracks: tracks)
                 }
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 8)
-        }
-        .bottomContentInset()
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Offline")
-        .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $sheet) { kind in
-            switch kind {
-            case .export(let tracks):
-                ExportSheet(tracks: tracks)
+            .alert(isPresented: $confirmRemoveAll) {
+                Alert(
+                    title: Text("Remove all downloads?"),
+                    message: Text("The files go; your library stays. \(Fmt.bytes(totalBytes)) freed."),
+                    primaryButton: .destructive(Text("Remove")) {
+                        for track in downloads.tracks { downloads.remove(track) }
+                    },
+                    secondaryButton: .cancel()
+                )
             }
-        }
-        .alert(isPresented: $confirmRemoveAll) {
-            Alert(
-                title: Text("Remove all downloads?"),
-                message: Text("The files go; your library stays. \(Fmt.bytes(totalBytes)) freed."),
-                primaryButton: .destructive(Text("Remove")) {
-                    for track in downloads.tracks { downloads.remove(track) }
-                },
-                secondaryButton: .cancel()
-            )
+    
         }
     }
 

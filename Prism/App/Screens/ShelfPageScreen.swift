@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// A "See all" page from YouTube Music: the whole list behind a shelf. Its cells are shown as
 /// YouTube Music gives them. A song plays, and an album, playlist or artist opens its own page
@@ -10,7 +11,7 @@ struct ShelfPageScreen: View {
 
     @Environment(\.presentationMode) private var presentation
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @State private var page: SectionPage?
     @State private var loading = false
     @State private var failed = false
@@ -21,68 +22,71 @@ struct ShelfPageScreen: View {
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 10) {
-                Button {
-                    presentation.wrappedValue.dismiss()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Theme.textPrimary)
-                        .frame(width: 34, height: 34)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressShrinkStyle())
-                .accessibilityLabel("Back")
-
-                Text(title)
-                    .font(Theme.display(26))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.top, 4)
-
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: Theme.sectionGap) {
-                    if let page {
-                        if !page.items.isEmpty {
-                            LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-                                ForEach(page.items) { item in
-                                    cell(item)
-                                }
-                            }
-                        }
-                        ForEach(page.shelves) { shelf in
-                            SectionLabel(text: shelf.title)
-                            LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-                                ForEach(shelf.items) { item in
-                                    cell(item)
-                                }
-                            }
-                        }
-                        if page.items.isEmpty && page.shelves.isEmpty {
-                            note("Nothing is listed here yet.")
-                        }
-                    } else if failed {
-                        note("This page did not load. Pull to try again.")
-                    } else if loading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 24)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    Button {
+                        presentation.wrappedValue.dismiss()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(Theme.textPrimary)
+                            .frame(width: 34, height: 34)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(PressShrinkStyle())
+                    .accessibilityLabel("Back")
+
+                    Text(title)
+                        .font(Theme.display(26))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                .padding(.bottom, 8)
+                .padding(.top, 4)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: Theme.sectionGap) {
+                        if let page {
+                            if !page.items.isEmpty {
+                                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                                    ForEach(page.items) { item in
+                                        cell(item)
+                                    }
+                                }
+                            }
+                            ForEach(page.shelves) { shelf in
+                                SectionLabel(text: shelf.title)
+                                LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+                                    ForEach(shelf.items) { item in
+                                        cell(item)
+                                    }
+                                }
+                            }
+                            if page.items.isEmpty && page.shelves.isEmpty {
+                                note("Nothing is listed here yet.")
+                            }
+                        } else if failed {
+                            note("This page did not load. Pull to try again.")
+                        } else if loading {
+                            ProgressView()
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 24)
+                        }
+                    }
+                    .padding(.bottom, 8)
+                }
+                .refreshable { await load() }
+                .bottomContentInset()
             }
-            .refreshable { await load() }
-            .bottomContentInset()
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 4)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationBarHidden(true)
+            .keepsSwipeBack()
+            .task { await load() }
+    
         }
-        .padding(.horizontal, Theme.gutter)
-        .padding(.top, 4)
-        .background(Theme.background.ignoresSafeArea())
-        .navigationBarHidden(true)
-        .keepsSwipeBack()
-        .task { await load() }
     }
 
     private func load() async {

@@ -1,4 +1,5 @@
 import SwiftUI
+import Perception
 
 /// The shell: custom tab bar (Crest's uppercase bar), the now-playing dock
 /// riding above it, and the player card that rises over everything.
@@ -8,7 +9,7 @@ import SwiftUI
 struct RootShell: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
     @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var downloads: DownloadStore
     @Environment(\.scenePhase) private var scenePhase
@@ -21,136 +22,139 @@ struct RootShell: View {
     @ObservedObject private var measured = DevOptions.shared
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Theme.background.ignoresSafeArea()
+        WithPerceptionTracking {
+            ZStack(alignment: .bottom) {
+                Theme.background.ignoresSafeArea()
 
-            VStack(spacing: 0) {
-                if !network.isOnline {
-                    offlineBanner
-                }
-                content
-                    // What the chrome actually covers, handed to every page so each one can
-                    // reserve it itself. `+ BottomInset.float` is the 4pt the bar floats above
-                    // the safe-area boundary — applied after the height is measured, so it is
-                    // invisible to `Measure` and has to be added here.
-                    .environment(\.shellChromeHeight, overlaySpace + BottomInset.float)
-                    // The strip over Search, the only tab still on the shell's chrome. Every other
-                    // tab wears its own bar through `prismStickyTabHeader`.
-                    .overlay(alignment: .top) {
-                        if app.selectedTab == .search {
-                            StickyTabBar(title: app.selectedTab.title, depth: chrome.depth)
-                        }
+                VStack(spacing: 0) {
+                    if !network.isOnline {
+                        offlineBanner
                     }
-            }
-            // **One** reservation, not two.
-            //
-            // The chrome was being insetted twice — once on this container and once on each
-            // screen inside it — which bought every scroll view in the app an empty band of
-            // exactly one tab bar's height at the end. `safeAreaInset` on the container never
-            // reached the screens' own scroll views anyway (that was the original bug), so
-            // the duplicate bought nothing and cost a band. The per-screen inset in `tab(_:_:)`
-            // is the one that works; this is the one that went.
-
-            VStack(spacing: 8) {
-                if player.current != nil && !app.showPlayer {
-                    MiniDock()
-                        .background(Measure(key: "dock", out: \.measuredDock))
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                    content
+                        // What the chrome actually covers, handed to every page so each one can
+                        // reserve it itself. `+ BottomInset.float` is the 4pt the bar floats above
+                        // the safe-area boundary — applied after the height is measured, so it is
+                        // invisible to `Measure` and has to be added here.
+                        .environment(\.shellChromeHeight, overlaySpace + BottomInset.float)
+                        // The strip over Search, the only tab still on the shell's chrome. Every other
+                        // tab wears its own bar through `prismStickyTabHeader`.
+                        .overlay(alignment: .top) {
+                            if app.selectedTab == .search {
+                                StickyTabBar(title: app.selectedTab.title, depth: chrome.depth)
+                            }
+                        }
                 }
-                TabBar()
-                    .background(Measure(key: "tabs", out: \.measuredTabs))
-            }
-            .background(Measure(key: "chrome", out: \.measuredChrome))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 4)
-            .animation(.spring(response: 0.32, dampingFraction: 0.9), value: player.current?.id)
-            // 20 redraws a second for the open player, two for the mini dock's bar.
-            .onChange(of: app.showPlayer) { open in
-                if player.isPlaying {
-                    PlaybackClock.shared.start(interval: open ? 1.0 / 5.0 : 1.0 / 2.0)
+                // **One** reservation, not two.
+                //
+                // The chrome was being insetted twice — once on this container and once on each
+                // screen inside it — which bought every scroll view in the app an empty band of
+                // exactly one tab bar's height at the end. `safeAreaInset` on the container never
+                // reached the screens' own scroll views anyway (that was the original bug), so
+                // the duplicate bought nothing and cost a band. The per-screen inset in `tab(_:_:)`
+                // is the one that works; this is the one that went.
+
+                VStack(spacing: 8) {
+                    if player.current != nil && !app.showPlayer {
+                        MiniDock()
+                            .background(Measure(key: "dock", out: \.measuredDock))
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    TabBar()
+                        .background(Measure(key: "tabs", out: \.measuredTabs))
                 }
-            }
+                .background(Measure(key: "chrome", out: \.measuredChrome))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
+                .animation(.spring(response: 0.32, dampingFraction: 0.9), value: player.current?.id)
+                // 20 redraws a second for the open player, two for the mini dock's bar.
+                .onChange(of: app.showPlayer) { open in
+                    if player.isPlaying {
+                        PlaybackClock.shared.start(interval: open ? 1.0 / 5.0 : 1.0 / 2.0)
+                    }
+                }
 
-            FPSBadge()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
+                FPSBadge()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
 
-            // The player is mounted once and never removed. Closing it used to
-            // unmount a view that owns the very DragGesture being used, which
-            // is a hard crash on iOS 15 — and no amount of deferring the state
-            // change fixed it, because the unmount itself was the problem.
-            // Instead it parks off-screen and stops taking touches.
-            // The dim behind the open player, as BitChord's dock has it. It sits under the player and
-            // takes no touches, so the shell still stops taking them as it did.
-            Color.black
-                .opacity(app.showPlayer ? DockMotion.scrimAlpha : 0)
+                // The player is mounted once and never removed. Closing it used to
+                // unmount a view that owns the very DragGesture being used, which
+                // is a hard crash on iOS 15 — and no amount of deferring the state
+                // change fixed it, because the unmount itself was the problem.
+                // Instead it parks off-screen and stops taking touches.
+                // The dim behind the open player, as BitChord's dock has it. It sits under the player and
+                // takes no touches, so the shell still stops taking them as it did.
+                Color.black
+                    .opacity(app.showPlayer ? DockMotion.scrimAlpha : 0)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .animation(DockMotion.opening(reduced: reduceMotion), value: app.showPlayer)
+
+                GeometryReader { geo in
+                    NowPlayingView()
+                        .offset(y: app.showPlayer ? 0 : geo.size.height)
+                        .allowsHitTesting(app.showPlayer)
+                        .accessibilityHidden(!app.showPlayer)
+                }
+                .zIndex(2)
                 .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .animation(DockMotion.opening(reduced: reduceMotion), value: app.showPlayer)
-
-            GeometryReader { geo in
-                NowPlayingView()
-                    .offset(y: app.showPlayer ? 0 : geo.size.height)
-                    .allowsHitTesting(app.showPlayer)
-                    .accessibilityHidden(!app.showPlayer)
             }
-            .zIndex(2)
-            .ignoresSafeArea()
-        }
-        .animation(DockMotion.opening(reduced: reduceMotion), value: app.showPlayer)
-        .onChange(of: player.current?.id) { _ in
-            // A new track started: fold it into Home's numbers and history.
-            if let track = player.current {
-                QualityUpgrade.trackStarted(track, player: player)
-                app.recordPlay(track)
-                // Signed in, the play goes to the account's YouTube Music history.
-                PlayHistory.shared.trackStarted(videoID: PlayHistory.videoID(for: track)) {
-                    (position: player.currentTime, playing: player.isPlaying)
+            .animation(DockMotion.opening(reduced: reduceMotion), value: app.showPlayer)
+            .onChange(of: player.current?.id) { _ in
+                // A new track started: fold it into Home's numbers and history.
+                if let track = player.current {
+                    QualityUpgrade.trackStarted(track, player: player)
+                    app.recordPlay(track)
+                    // Signed in, the play goes to the account's YouTube Music history.
+                    PlayHistory.shared.trackStarted(videoID: PlayHistory.videoID(for: track)) {
+                        (position: player.currentTime, playing: player.isPlaying)
+                    }
+                    // If this track came from YouTube Music's queue, resolve the one
+                    // after it now, while this one plays.
+                    RemoteAutoplay.shared.trackStarted(track, player: player)
                 }
-                // If this track came from YouTube Music's queue, resolve the one
-                // after it now, while this one plays.
-                RemoteAutoplay.shared.trackStarted(track, player: player)
             }
-        }
-        .onChange(of: library.tracks.count) { _ in
-            // The library just loaded (or grew): bring back the last track,
-            // paused, so the dock is never empty on launch.
-            player.restoreLast(from: library.tracks)
-        }
-        .onChange(of: network.isOnline) { online in
-            // Offline, the app is a player for what is already here: Home is
-            // meaningless without a network, so it is not where you land.
-            if !online, app.selectedTab == .home {
-                app.selectedTab = .library
+            .onChange(of: library.tracks.count) { _ in
+                // The library just loaded (or grew): bring back the last track,
+                // paused, so the dock is never empty on launch.
+                player.restoreLast(from: library.tracks)
             }
-        }
-        .onChange(of: downloads.tracks.count) { _ in
-            library.mergeDownloads(downloads.tracks)
-        }
-        .onChange(of: library.tracks.count) { _ in
-            // A scan replaces the library wholesale; downloads live outside it
-            // and have to be folded back in each time.
-            library.mergeDownloads(downloads.tracks)
-        }
-        .onChange(of: scenePhase) { phase in
-            if phase != .active { player.persistPosition() }
-        }
-        .sheet(isPresented: $app.showSettings) {
-            SettingsSheet()
-        }
-        .onAppear {
-            // The Settings tab is gone; a start on it lands on Home instead.
-            if app.selectedTab == .settings { app.selectedTab = .home }
-            chrome.focus(app.selectedTab)
-        }
-        .onChange(of: app.selectedTab) { tab in
-            chrome.focus(tab)
-        }
-        .onChange(of: player.isPlaying) { playing in
-            if !playing, let current = player.current {
-                app.recordListening(min(player.currentTime, current.duration), track: current)
+            .onChange(of: network.isOnline) { online in
+                // Offline, the app is a player for what is already here: Home is
+                // meaningless without a network, so it is not where you land.
+                if !online, app.selectedTab == .home {
+                    app.selectedTab = .library
+                }
             }
+            .onChange(of: downloads.tracks.count) { _ in
+                library.mergeDownloads(downloads.tracks)
+            }
+            .onChange(of: library.tracks.count) { _ in
+                // A scan replaces the library wholesale; downloads live outside it
+                // and have to be folded back in each time.
+                library.mergeDownloads(downloads.tracks)
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase != .active { player.persistPosition() }
+            }
+            .sheet(isPresented: $app.showSettings) {
+                SettingsSheet()
+            }
+            .onAppear {
+                // The Settings tab is gone; a start on it lands on Home instead.
+                if app.selectedTab == .settings { app.selectedTab = .home }
+                chrome.focus(app.selectedTab)
+            }
+            .onChange(of: app.selectedTab) { tab in
+                chrome.focus(tab)
+            }
+            .onChange(of: player.isPlaying) { playing in
+                if !playing, let current = player.current {
+                    app.recordListening(min(player.currentTime, current.duration), track: current)
+                }
+            }
+    
         }
     }
 
@@ -235,10 +239,13 @@ struct Measure: View {
     let out: ReferenceWritableKeyPath<DevOptions, CGFloat>
 
     var body: some View {
-        GeometryReader { proxy in
-            Color.clear
-                .onAppear { report(proxy.size.height) }
-                .onChange(of: proxy.size.height) { report($0) }
+        WithPerceptionTracking {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { report(proxy.size.height) }
+                    .onChange(of: proxy.size.height) { report($0) }
+            }
+    
         }
     }
 
@@ -254,42 +261,45 @@ struct TabBar: View {
     @EnvironmentObject private var network: NetworkStatus
 
     var body: some View {
-        HStack(spacing: 0) {
-            // Settings is not a tab any more: it opens from the key at the top of each screen.
-            ForEach(ShellTab.allCases.filter { $0 != .settings && ($0 != .home || network.isOnline) }) { tab in
-                let selected = app.selectedTab == tab
-                Button(action: {
-                    if selected { return }
-                    app.selectedTab = tab
-                }) {
-                    VStack(spacing: 4) {
-                        Image(systemName: selected ? tab.symbol : tab.inactiveSymbol)
-                            .font(.system(size: 18, weight: .medium))
-                        Text(tab.title.uppercased())
-                            .font(Theme.micro(9))
-                            .tracking(1.2)
-                    }
-                    .foregroundColor(selected ? Theme.accent : Theme.textTertiary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressShrinkStyle())
-                // The workbench is a long press away from wherever you are, including
-                // from the Library tab — no trip into Settings to reach it.
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.6).onEnded { _ in
-                        if tab == .library {
-                            DevOptions.shared.workbenchOpen.toggle()
+        WithPerceptionTracking {
+            HStack(spacing: 0) {
+                // Settings is not a tab any more: it opens from the key at the top of each screen.
+                ForEach(ShellTab.allCases.filter { $0 != .settings && ($0 != .home || network.isOnline) }) { tab in
+                    let selected = app.selectedTab == tab
+                    Button(action: {
+                        if selected { return }
+                        app.selectedTab = tab
+                    }) {
+                        VStack(spacing: 4) {
+                            Image(systemName: selected ? tab.symbol : tab.inactiveSymbol)
+                                .font(.system(size: 18, weight: .medium))
+                            Text(tab.title.uppercased())
+                                .font(Theme.micro(9))
+                                .tracking(1.2)
                         }
+                        .foregroundColor(selected ? Theme.accent : Theme.textTertiary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .contentShape(Rectangle())
                     }
-                )
-                .accessibilityLabel(tab.title)
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    .buttonStyle(PressShrinkStyle())
+                    // The workbench is a long press away from wherever you are, including
+                    // from the Library tab — no trip into Settings to reach it.
+                    .simultaneousGesture(
+                        LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                            if tab == .library {
+                                DevOptions.shared.workbenchOpen.toggle()
+                            }
+                        }
+                    )
+                    .accessibilityLabel(tab.title)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                }
             }
+            .padding(.horizontal, 4)
+            .panel(radius: 20, fill: Theme.panel)
+    
         }
-        .padding(.horizontal, 4)
-        .panel(radius: 20, fill: Theme.panel)
     }
 }
 
@@ -300,63 +310,66 @@ struct TabBar: View {
 /// layout, sized for 320pt.
 struct MiniDock: View {
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var player: LocalPlayer
+    @Environment(LocalPlayer.self) private var player: LocalPlayer
 
     var body: some View {
-        if let track = player.current {
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    ArtworkView(image: track.artwork, size: 40, radius: 8)
+        WithPerceptionTracking {
+            if let track = player.current {
+                VStack(spacing: 0) {
+                    HStack(spacing: 10) {
+                        ArtworkView(image: track.artwork, size: 40, radius: 8)
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(track.title)
-                            .font(Theme.title(14))
-                            .foregroundColor(app.coverAccentEnabled ? player.coverAccent : Theme.accent)
-                            .lineLimit(1)
-                        // Artist — album, as the big player pill writes it, but plain text: the
-                        // mini player is a tap-to-open bar, not a set of links.
-                        HStack(spacing: 5) {
-                            Text(ArtistCredits.names(in: track.artistKey).joined(separator: ", "))
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(Theme.textSecondary)
-                            if !track.album.isEmpty {
-                                Text("—")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(track.title)
+                                .font(Theme.title(14))
+                                .foregroundColor(app.coverAccentEnabled ? player.coverAccent : Theme.accent)
+                                .lineLimit(1)
+                            // Artist — album, as the big player pill writes it, but plain text: the
+                            // mini player is a tap-to-open bar, not a set of links.
+                            HStack(spacing: 5) {
+                                Text(ArtistCredits.names(in: track.artistKey).joined(separator: ", "))
                                     .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(Theme.textTertiary)
-                                Text(track.album)
-                                    .font(.system(size: 12, weight: .medium))
-                                    .foregroundColor(Theme.textTertiary)
+                                    .foregroundColor(Theme.textSecondary)
+                                if !track.album.isEmpty {
+                                    Text("—")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(Theme.textTertiary)
+                                    Text(track.album)
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundColor(Theme.textTertiary)
+                                }
                             }
+                            .lineLimit(1)
                         }
-                        .lineLimit(1)
-                    }
 
-                    Spacer(minLength: 4)
+                        Spacer(minLength: 4)
 
-                    KeyButton(
-                        systemImage: player.isPlaying ? "pause.fill" : "play.fill",
-                        size: 36
-                    ) {
-                        player.togglePlayPause()
-                    }
-                    .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                        KeyButton(
+                            systemImage: player.isPlaying ? "pause.fill" : "play.fill",
+                            size: 36
+                        ) {
+                            player.togglePlayPause()
+                        }
+                        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
 
-                    KeyButton(systemImage: "forward.fill", size: 36) {
-                        player.next()
+                        KeyButton(systemImage: "forward.fill", size: 36) {
+                            player.next()
+                        }
+                        .accessibilityLabel("Next")
                     }
-                    .accessibilityLabel("Next")
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+
+                    ClockProgress(tint: app.coverAccentEnabled ? player.coverAccent : Theme.accent)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 6)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-
-                ClockProgress(tint: app.coverAccentEnabled ? player.coverAccent : Theme.accent)
-                .padding(.horizontal, 8)
-                .padding(.bottom, 6)
+                .panel(radius: 16, fill: Theme.panel)
+                .contentShape(Rectangle())
+                .onTapGesture { app.showPlayer = true }
+                .accessibilityHint("Opens the player")
             }
-            .panel(radius: 16, fill: Theme.panel)
-            .contentShape(Rectangle())
-            .onTapGesture { app.showPlayer = true }
-            .accessibilityHint("Opens the player")
+    
         }
     }
 }
