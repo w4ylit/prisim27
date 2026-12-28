@@ -28,7 +28,13 @@ struct NowPlayingView: View {
     }
 
     var body: some View {
-        PlayerBody()
+        Group {
+            if app.playerStyle == .appleMusic {
+                AppleMusicPlayerView()
+            } else {
+                PlayerBody()
+            }
+        }
             // Above the body, which is the only place that works. An environment value
             // set inside a view's own body is visible to that view's children and not to
             // its own `@Environment` properties — `content` is a computed property of

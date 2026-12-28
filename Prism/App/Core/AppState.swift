@@ -21,11 +21,13 @@ final class AppState: ObservableObject {
     }
     /// The cover stretched behind the whole player, blurred in bands toward the bottom and the top,
     /// with the sharp cover on top. A third option beside the two above; off by default.
-    /// Full screen artwork is the top layer of the player's background. The other backdrops keep
-    /// their own switches and sit beneath it.
-    @Published var playerFullscreenArt: Bool = false {
-        didSet { defaults.set(playerFullscreenArt, forKey: Keys.fullscreenArt) }
+    /// Which player the app shows. Replaces the old full-screen switch.
+    @Published var playerStyle: PlayerStyle = .classic {
+        didSet { defaults.set(playerStyle.rawValue, forKey: Keys.playerStyle) }
     }
+    /// Full screen artwork is the top layer of the player's background. True only in the
+    /// Full screen style. The other backdrops keep their own switches and sit beneath it.
+    var playerFullscreenArt: Bool { playerStyle == .fullScreen }
     /// The cover, large and sharp across the top of the player, fading into the blurred backdrop
     /// above the controls. A setting beside the blur, not a replacement for it: off gives back
     /// the blurred backdrop alone.
@@ -114,6 +116,7 @@ final class AppState: ObservableObject {
         static let coverAccent = "prism.coverAccentEnabled"
         static let backdropBlur = "prism.playerBackdropBlur.v6"
         static let fullscreenArt = "prism.playerFullscreenArt.v1"
+        static let playerStyle = "prism.playerStyle.v1"
         static let backdropMotion = "prism.playerBackdropMotion.v3"
         static let backdropCover = "prism.playerBackdropCover.v1"
         static let accentName = "prism.accentName"
@@ -133,8 +136,11 @@ final class AppState: ObservableObject {
         if defaults.object(forKey: Keys.backdropBlur) != nil {
             playerBackdropBlur = defaults.bool(forKey: Keys.backdropBlur)
         }
-        if defaults.object(forKey: Keys.fullscreenArt) != nil {
-            playerFullscreenArt = defaults.bool(forKey: Keys.fullscreenArt)
+        if let stored = defaults.string(forKey: Keys.playerStyle), let style = PlayerStyle(rawValue: stored) {
+            playerStyle = style
+        } else if defaults.object(forKey: Keys.fullscreenArt) != nil, defaults.bool(forKey: Keys.fullscreenArt) {
+            // The old full-screen switch carries over as the Full screen style.
+            playerStyle = .fullScreen
         }
         if defaults.object(forKey: Keys.backdropMotion) != nil {
             playerBackdropMotion = defaults.bool(forKey: Keys.backdropMotion)
@@ -200,3 +206,19 @@ final class AppState: ObservableObject {
     }
 }
 
+
+/// The player the app shows. Classic is the squared player, Full screen is the cover filling the
+/// player, and Apple Music is the port of BitChord's player.
+enum PlayerStyle: String, CaseIterable, Identifiable {
+    case classic, fullScreen, appleMusic
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: return "Classic"
+        case .fullScreen: return "Full screen"
+        case .appleMusic: return "Apple Music"
+        }
+    }
+}

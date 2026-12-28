@@ -20,7 +20,6 @@ struct SettingsScreen: View {
     @State private var logError: String?
     @ObservedObject private var dev = DevOptions.shared
     @AppStorage(SponsorBlockSettings.key) private var sponsorBlockOn = false
-    @AppStorage(DiscoverSettings.key) private var discoverOn = true
     @ObservedObject private var session = YouTubeSession.shared
     @ObservedObject private var providers = ProviderPrefs.shared
 
@@ -340,16 +339,10 @@ struct SettingsScreen: View {
 
     private var appearanceCard: some View {
         VStack(spacing: 0) {
-            settingRow("Discover tab", "Shows the Discover tab between Library and Search. It reads YouTube Music's Explore page, which needs SwiftyTube on in the Workbench.", value: discoverOn ? "On" : "Off") {
-                Toggle("", isOn: $discoverOn)
-                    .labelsHidden()
-                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-            }
-            divider
-            settingRow("Start screen", "The tab the app opens on.", value: app.startTab.title) {
+            settingRow("Player style", "Classic is the squared player. Full screen fills the player with the cover. Apple Music is the player from BitChord, adjusted for this phone.", value: app.playerStyle.title) {
                 Menu {
-                    ForEach([ShellTab.home, .library, .search], id: \.rawValue) { tab in
-                        Button(tab.title) { app.startTab = tab }
+                    ForEach(PlayerStyle.allCases) { style in
+                        Button(style.title) { app.playerStyle = style }
                     }
                 } label: {
                     changeLabel
@@ -364,12 +357,6 @@ struct SettingsScreen: View {
             divider
             settingRow("Colours from the album art", "Buttons and sliders take a colour from the cover. Turn off to keep the app's own colour.") {
                 Toggle("", isOn: $app.coverAccentEnabled)
-                    .labelsHidden()
-                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
-            }
-            divider
-            settingRow("Full-screen cover", "The cover fills the whole player, blurred toward the bottom, with the sharp cover on top.") {
-                Toggle("", isOn: $app.playerFullscreenArt)
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
             }
@@ -390,6 +377,16 @@ struct SettingsScreen: View {
                 Toggle("", isOn: $app.playerBackdropCover)
                     .labelsHidden()
                     .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            }
+            divider
+            settingRow("Start screen", "The tab the app opens on.", value: app.startTab.title) {
+                Menu {
+                    ForEach([ShellTab.home, .library, .search], id: \.rawValue) { tab in
+                        Button(tab.title) { app.startTab = tab }
+                    }
+                } label: {
+                    changeLabel
+                }
             }
         }
         .padding(.vertical, 4)

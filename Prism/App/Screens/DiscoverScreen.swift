@@ -1,14 +1,5 @@
 import SwiftUI
 
-/// The Discover tab's switch, in Settings > Appearance. On by default.
-enum DiscoverSettings {
-    static let key = "prism.discoverTab.v1"
-
-    static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: key) as? Bool ?? true
-    }
-}
-
 /// One shelf of the Explore page. Cards open a page or play a song; rows are a plain list.
 struct DiscoverSection: Identifiable {
     let id: String
@@ -101,11 +92,11 @@ struct DiscoverScreen: View {
                 .font(Theme.title(17))
                 .foregroundColor(Theme.textPrimary)
             if section.isCards {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 14) {
-                        ForEach(section.items) { item in
-                            card(item)
-                        }
+                // BitChord's Explore look: two to a row, each tile in its own colour with the
+                // cover tilted at the corner. Lazy, since a shelf can run long.
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
+                    ForEach(section.items) { item in
+                        card(item)
                     }
                 }
             } else {
@@ -137,19 +128,36 @@ struct DiscoverScreen: View {
         }
     }
 
+    /// One tile: the colour comes from the title, so a shelf keeps its colours from one visit to the
+    /// next. The name sits top-left; the cover is tilted past the bottom-right corner.
     private func tile(_ item: RemoteSearchItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            RemoteArtwork(url: item.artworkURL, size: 140, radius: 10)
+        let color = MoodColor.color(for: item.title)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [color, color.darkened(0.68)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            Color.white.opacity(0.22)
+                .frame(width: 82, height: 82)
+                .overlay {
+                    RemoteArtwork(url: item.artworkURL, size: 82, radius: 0)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .rotationEffect(.degrees(16))
+                .offset(x: 10, y: 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(12)
             Text(item.title)
-                .font(Theme.body(13))
-                .foregroundColor(Theme.textPrimary)
+                .font(Theme.title(14).weight(.bold))
+                .foregroundColor(.white)
                 .lineLimit(2)
-            Text(item.subtitle)
-                .font(Theme.body(11))
-                .foregroundColor(Theme.textTertiary)
-                .lineLimit(1)
+                .multilineTextAlignment(.leading)
+                .padding(.trailing, 48)
+                .padding(12)
         }
-        .frame(width: 140, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .frame(height: 100)
+        .clipShape(shape)
+        .contentShape(shape)
+        .accessibilityLabel(item.title)
     }
 
     @ViewBuilder
@@ -213,5 +221,35 @@ struct DiscoverScreen: View {
             sections = personal
             phase = personal.isEmpty ? .failed : .loaded
         }
+    }
+}
+
+/// BitChord's `MoodColor`: one of eight colours, picked by the title's Java `hashCode`, so a shelf
+/// keeps the colour it has on Android.
+enum MoodColor {
+    static let palette: [UInt32] = [0xE64A19, 0xEC0B65, 0x8664AC, 0x6B4EFF, 0xBE6100, 0x233C78, 0x4D97E5, 0xAA267E]
+
+    static func index(for title: String) -> Int {
+        Int((javaHashCode(title) & Int32.max) % 8)
+    }
+
+    static func color(for title: String) -> Color {
+        let rgb = palette[index(for: title)]
+        return Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+    }
+
+    /// `String.hashCode()`: s[0]·31^(n-1) + … + s[n-1] over UTF-16 units, wrapping at 32 bits.
+    static func javaHashCode(_ text: String) -> Int32 {
+        text.utf16.reduce(Int32(0)) { hash, unit in hash &* 31 &+ Int32(unit) }
+    }
+}
+
+private extension Color {
+    /// The colour with each channel scaled by `factor` (the tile gradient's darker end).
+    func darkened(_ factor: Double) -> Color {
+        let ui = UIColor(self)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        ui.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return Color(red: red * factor, green: green * factor, blue: blue * factor, opacity: alpha)
     }
 }

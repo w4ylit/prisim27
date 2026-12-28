@@ -2102,3 +2102,16 @@ false failure on the tests. It now does.
   z.ai agent. Their changes are limited to the shelves and the sign-in banner.
 - Player: the queue only (sections, handles, remove, Clear on the upcoming songs). Owner's review
   is needed before the rest of the player is copied.
+
+## 8. Build 389 (Arena agent)
+
+- Appearance: a Player style menu (Classic, Full screen, Apple Music) sits at the top. The
+  full-screen toggle is gone; Full screen is now a style. Start screen moved to the bottom. The
+  Discover switch is gone and Discover is always on. An old full-screen-on setting carries over.
+- Apple Music player: `Prism/App/Player/AppleMusicPlayerView.swift`, a port of BitChord's
+  `PortraitPlayer` core (blurred backdrop, shrinking cover, lyric line, scrubber, transport) onto
+  `LocalPlayer`. Not ported: the canvas animation, the mesh backdrop, listen-together and
+  lyric sharing. These depend on BitChord's engine.
+- Discover: cards are 2-column coloured tiles (BitChord's Explore look, 100pt, `MoodColor`).
+  Lists are unchanged. Discover still needs SwiftyTube on.
+- Not compiled. No Swift toolchain in the sandbox.
