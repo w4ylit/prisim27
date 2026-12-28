@@ -29,10 +29,11 @@ struct AppleMusicPlayerView: View {
             background
             GeometryReader { geo in
                 let insets = ScreenMetrics.safeAreaInsets
-                // What is left under the status bar. The cover takes a share of it; everything else
-                // has a fixed height, so nothing is squeezed on an SE.
+                // What is left under the status bar. The fixed-height rows take about 337pt on an SE
+                // (top bar with the inset, title, lyric slot, scrubber, transport, spacer minimums),
+                // which leaves about 230pt for the cover at 42% of 548pt. Full screen's cover is 241pt.
                 let usable = max(0, geo.size.height - insets.top - insets.bottom)
-                let side = max(160, min(geo.size.width - Self.gutter * 2, usable * 0.40))
+                let side = max(160, min(geo.size.width - Self.gutter * 2, usable * 0.42))
 
                 VStack(spacing: 0) {
                     topBar

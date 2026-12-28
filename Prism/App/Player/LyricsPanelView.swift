@@ -467,7 +467,8 @@ struct LyricsPanelView: View {
             .scaleEffect(active ? 1 : BitChordLyricMotion.inactiveScale, anchor: .leading)
             .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: active)
             .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: distance)
-            .padding(.vertical, 8)
+            // BitChord's glow room, 10pt: the rows breathe as they do on Android.
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture {

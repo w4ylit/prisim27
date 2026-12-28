@@ -2168,3 +2168,12 @@ false failure on the tests. It now does.
 - S3 (skip silence, audio processor) is not started. Prism has no skip-silence feature, so it is
   a product decision first.
 - Not compiled.
+
+## 14. Build 396: UI polish (Arena agent)
+
+- Apple Music player: cover 42% of the height left under the status bar (230pt on an SE, was
+  219pt). The fixed rows take about 337pt on an SE, so this fits in 568pt with room to spare.
+  Full screen's cover is 241pt.
+- BitChord lyric rows: 10pt vertical padding (BitChord's glow room), was 8pt.
+- Discover: reviewed the tile geometry (title clears the rotated cover). No change.
+- Measured from the layout numbers, not rendered. Check on the SE.
