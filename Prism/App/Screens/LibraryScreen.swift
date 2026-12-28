@@ -30,7 +30,7 @@ struct LibraryScreen: View {
                             Spacer()
                             Text(importNote ?? Fmt.count(library.tracks.count, "song"))
                                 .font(Theme.micro(10))
-                                .tracking(0.8)
+                                .kerning(0.8)
                                 .foregroundColor(importNote == nil ? Theme.textTertiary : Theme.accent)
                                 .lineLimit(1)
                             Button(action: { showImporter = true }) {

@@ -101,18 +101,14 @@ targets:
   PrismTests:
     type: bundle.unit-test
     platform: iOS
-    # Host-less logic tests (same arrangement as the template): the pure
-    # shell types compile straight into the test bundle, no TEST_HOST.
+    # Hosted unit tests: the bundle runs inside the Prism app, so `@testable import Prism`
+    # sees every app type (ShellTab, Theme, LibraryIndex, StreamCache, ...). The earlier
+    # host-less arrangement compiled only seven files into the bundle, and the rest of the
+    # tests could not find their types.
     sources:
       - path: Tests
-      # Pure logic only: no UIKit, no AVFoundation, so the bundle stays host-less.
-      - path: App/Shell/ShellTab.swift
-      - path: App/Streaming/InnerTube.swift
-      - path: App/Core/FlacTags.swift
-      - path: App/Streaming/JioSaavn.swift
-      - path: App/Core/Formatting.swift
-      - path: App/Core/EqualizerPresets.swift
-      - path: App/Lyrics/LyricParser.swift
+    dependencies:
+      - target: Prism
     settings:
       base:
         PRODUCT_NAME: $(TARGET_NAME)
@@ -122,3 +118,5 @@ targets:
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
+        TEST_HOST: "$(BUILD_PRODUCTS_DIR)/Prism.app/Prism"
+        BUNDLE_LOADER: "$(TEST_HOST)"

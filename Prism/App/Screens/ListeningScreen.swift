@@ -104,7 +104,7 @@ struct ListeningScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("MAKE A RECAP")
                 .font(Theme.micro(9))
-                .tracking(0.9)
+                .kerning(0.9)
                 .foregroundColor(Theme.textSecondary)
             Text("Your story, from a day you choose")
                 .font(Theme.title(18))
@@ -386,7 +386,7 @@ private struct ChipPage: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text("TOP \(chip.title.uppercased())")
                 .font(Theme.micro(9))
-                .tracking(0.9)
+                .kerning(0.9)
                 .foregroundColor(Theme.textSecondary)
             ForEach(Array(top.enumerated()), id: \.element.id) { index, entry in
                 TopRow(rank: index + 1, entry: entry, most: most)
@@ -457,7 +457,7 @@ struct FactFlipCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(fact.kicker)
                     .font(Theme.micro(10))
-                    .tracking(1.2)
+                    .kerning(1.2)
                     .foregroundColor(.white.opacity(0.8))
                 Text(fact.headline)
                     .font(.system(size: 30, weight: .bold))
@@ -477,7 +477,7 @@ struct FactFlipCard: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(fact.kicker)
                     .font(Theme.micro(10))
-                    .tracking(1.2)
+                    .kerning(1.2)
                     .foregroundColor(.white.opacity(0.8))
                 Text(fact.detail)
                     .font(Theme.title(22))
@@ -486,7 +486,7 @@ struct FactFlipCard: View {
                 Spacer(minLength: 0)
                 Text("Tap to turn back")
                     .font(Theme.micro(9))
-                    .tracking(0.8)
+                    .kerning(0.8)
                     .foregroundColor(.white.opacity(0.6))
             }
             .padding(22)

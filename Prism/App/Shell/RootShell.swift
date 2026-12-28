@@ -167,7 +167,7 @@ struct RootShell: View {
                  ? "Offline — no downloads yet"
                  : "Offline — playing what is downloaded")
                 .font(Theme.micro(10))
-                .tracking(0.6)
+                .kerning(0.6)
             Spacer(minLength: 0)
         }
         .foregroundColor(Theme.textTertiary)
@@ -275,7 +275,7 @@ struct TabBar: View {
                                 .font(.system(size: 18, weight: .medium))
                             Text(tab.title.uppercased())
                                 .font(Theme.micro(9))
-                                .tracking(1.2)
+                                .kerning(1.2)
                         }
                         .foregroundColor(selected ? Theme.accent : Theme.textTertiary)
                         .frame(maxWidth: .infinity)

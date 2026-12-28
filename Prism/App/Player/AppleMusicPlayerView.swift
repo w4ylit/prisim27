@@ -126,7 +126,7 @@ struct AppleMusicPlayerView: View {
             Text("Now Playing")
                 .font(Theme.micro(11))
                 .textCase(.uppercase)
-                .tracking(0.6)
+                .kerning(0.6)
                 .foregroundColor(ink.secondary)
 
             Spacer()

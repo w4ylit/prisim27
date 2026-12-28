@@ -194,7 +194,7 @@ struct LyricsPanelView: View {
                     }) {
                         Text("RESUME")
                             .font(Theme.micro(9))
-                            .tracking(1)
+                            .kerning(1)
                             .foregroundColor(Theme.accent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)

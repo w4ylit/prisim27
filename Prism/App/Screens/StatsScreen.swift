@@ -79,7 +79,7 @@ struct StatsScreen: View {
                 .foregroundColor(Theme.textPrimary)
             Text("Worked out on this phone, from its own play log.")
                 .font(Theme.micro(9))
-                .tracking(0.6)
+                .kerning(0.6)
                 .foregroundColor(Theme.textTertiary)
         }
     }
@@ -112,7 +112,7 @@ struct StatsScreen: View {
                     .foregroundColor(Theme.textPrimary)
                 Text("LISTENED SO FAR")
                     .font(Theme.micro(8))
-                    .tracking(1.1)
+                    .kerning(1.1)
                     .foregroundColor(Theme.textTertiary)
             }
 
@@ -136,7 +136,7 @@ struct StatsScreen: View {
                 .minimumScaleFactor(0.7)
             Text(label.uppercased())
                 .font(Theme.micro(8))
-                .tracking(0.9)
+                .kerning(0.9)
                 .foregroundColor(Theme.textTertiary)
         }
         .padding(.horizontal, 10)
@@ -175,7 +175,7 @@ struct StatsScreen: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(label.uppercased())
                     .font(Theme.micro(8))
-                    .tracking(0.9)
+                    .kerning(0.9)
                     .foregroundColor(Theme.textTertiary)
                 Text(tally.name)
                     .font(Theme.title(13))
@@ -265,7 +265,7 @@ struct StatsScreen: View {
     private func axisLabel(_ text: String) -> some View {
         Text(text)
             .font(Theme.micro(8))
-            .tracking(0.6)
+            .kerning(0.6)
             .foregroundColor(Theme.textTertiary)
     }
 
@@ -381,7 +381,7 @@ struct StatsScreen: View {
     private func sectionTitle(_ text: String) -> some View {
         Text(text.uppercased())
             .font(Theme.micro(9))
-            .tracking(0.9)
+            .kerning(0.9)
             .foregroundColor(Theme.textSecondary)
     }
 

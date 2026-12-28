@@ -1092,7 +1092,7 @@ private struct PlayerBody: View {
                     } label: {
                         Text("SEARCH ONLINE")
                             .font(Theme.micro(10))
-                            .tracking(1.2)
+                            .kerning(1.2)
                             .foregroundColor(Theme.accent)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)

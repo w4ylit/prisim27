@@ -19,7 +19,7 @@ struct SignInView: View {
                 HStack(spacing: 6) {
                     Text(session.verified == false ? "Your saved sign-in has expired. Sign in again." : status)
                         .font(Theme.micro(10))
-                        .tracking(0.6)
+                        .kerning(0.6)
                         .foregroundColor(Theme.textTertiary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
