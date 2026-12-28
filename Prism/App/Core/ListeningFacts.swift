@@ -190,7 +190,8 @@ enum ListeningFacts {
                 name: name,
                 subtitle: subtitle,
                 plays: group.entry.plays + 1,
-                artwork: play.artwork ?? group.entry.artwork,
+                // Artists show no artwork until their own photo is read: a track's cover is an album's.
+                artwork: chip == .artists ? nil : (play.artwork ?? group.entry.artwork),
                 artistID: play.artistID ?? group.entry.artistID
             )
             if let day = play.day {
@@ -209,7 +210,9 @@ enum ListeningFacts {
     private static func label(for play: ListeningPlay, chip: ListeningChip) -> (key: String, name: String, subtitle: String) {
         switch chip {
         case .albums:
-            return (play.album + "\u{1}" + play.artist, play.album, play.artist)
+            // A play with no album name is a single, whose album is its own name.
+            let name = play.album.isEmpty ? play.title : play.album
+            return (name + "\u{1}" + play.artist, name, play.artist)
         case .songs:
             return (play.title + "\u{1}" + play.artist, play.title, play.artist)
         default:

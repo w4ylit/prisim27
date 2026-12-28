@@ -88,6 +88,7 @@ final class StreamingSearch: ObservableObject {
                 self?.state = .loaded
             } catch {
                 guard !Task.isCancelled else { return }
+                Trace.mark("search failed for \(trimmed.prefix(16)): \(error.localizedDescription.prefix(80))")
                 self?.results = []
                 self?.top = nil
                 self?.state = .failed(error.localizedDescription)

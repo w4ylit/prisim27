@@ -164,7 +164,10 @@ struct LyricsPanelView: View {
                     let target = liveFocus
                     let wait = jumpLanding + dev.lyricsPaintDelay / 1000
                     DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
-                        if liveFocus == target { painted = target }
+                        // One animation for both lines: the old paint fades out as the new one fades in.
+                        if liveFocus == target {
+                            withAnimation(.easeInOut(duration: Self.paintFade)) { painted = target }
+                        }
                     }
                 } else {
                     painted = liveFocus
@@ -399,17 +402,18 @@ struct LyricsPanelView: View {
         let opacity: Double = active ? 1 : Self.appleOpacity(distance)
         let adLib = Self.isAdLib(line.text)
 
-        return Group {
+        return ZStack(alignment: .leading) {
+            // The quiet text is always there, so the paint fades over it rather than replacing it.
+            Text(line.text).foregroundColor(ink.secondary)
             if active {
                 // Only the sung line redraws on the clock; the rest are plain text.
                 if line.words.isEmpty {
                     // Line-synced: nothing to paint word by word, so the sung line is simply lit.
-                    Text(line.text).foregroundColor(ink.primary)
+                    Text(line.text).foregroundColor(ink.primary).transition(.opacity)
                 } else {
                     ActiveLyricText(lines: shownLines, index: index, base: ink.secondary, fill: ink.primary)
+                        .transition(.opacity)
                 }
-            } else {
-                Text(line.text).foregroundColor(ink.secondary)
             }
         }
             // The same face and weight as the plain style, so switching styles changes the motion
@@ -590,6 +594,8 @@ struct LyricsPanelView: View {
 
     /// Metrolist's scroll length: at most 450 ms, the same for the list and for every line in it.
     static let motionDuration: Double = 0.45
+    /// How long a line's paint takes to fade out or in, when the sung line changes.
+    static let paintFade: Double = 0.35
 
     /// Metrolist's easing for every move (`LyPlusScrollEasing`), so the list and its lines travel
     /// on one curve. A spring here overshot and settled about twice as long as the scroll, which is

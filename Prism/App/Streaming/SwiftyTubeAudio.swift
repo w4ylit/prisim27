@@ -13,6 +13,7 @@ enum SwiftyTubeAudio {
 
     static func format(videoID: String) async -> YouTubeAudio.Format? {
         guard await MainActor.run(body: { PortSwitches.shared.swiftyTube }) else { return nil }
+        Trace.mark("swifty: resolving \(videoID.prefix(8))")
         do {
             let result = try await StreamFallback.resolveFirstValid(.playback(videoId: videoID), using: client)
             guard !result.isLive, !result.hasVideoContent else {

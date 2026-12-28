@@ -21,7 +21,9 @@ enum TubeBridge {
     /// Search rows through SwiftyTube, mapped to Prism's row type.
     static func searchItems(_ query: String, kind: RemoteKind?, limit: Int = 40) async throws -> [RemoteSearchItem] {
         let items = try await PrismMusicSearch.items(query: query, filter: filter(for: kind))
-        return Array(items.compactMap(row).prefix(limit))
+        let rows = Array(items.compactMap(row).prefix(limit))
+        Trace.mark("swifty search: \(items.count) items, \(rows.count) rows for \(query.prefix(16))")
+        return rows
     }
 
     private static func filter(for kind: RemoteKind?) -> YouTubeMusicSearchFilter? {
