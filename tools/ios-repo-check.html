@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iOS repo check</title>
+<style>
+  :root { color-scheme: light dark; --err:#d33; --warn:#c80; --ok:#1a7f37; --mut:#888; }
+  body { font: 15px/1.45 -apple-system, system-ui, sans-serif; margin: 0; padding: 20px; max-width: 980px; margin-inline: auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: var(--mut); margin: 0 0 16px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  input[type=text], input[type=password] { flex: 1 1 320px; padding: 8px 10px; font: inherit; border: 1px solid #8884; border-radius: 8px; background: transparent; color: inherit; }
+  input[type=password] { flex: 1 1 200px; }
+  button { padding: 8px 14px; font: inherit; border-radius: 8px; border: 1px solid #8886; background: #8881; color: inherit; cursor: pointer; }
+  button.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+  button:disabled { opacity: .5; cursor: default; }
+  label.small { color: var(--mut); font-size: 13px; }
+  .note { color: var(--mut); font-size: 13px; margin: 6px 0 14px; }
+  #progress { color: var(--mut); font-size: 13px; min-height: 18px; }
+  .verdict { padding: 12px 14px; border-radius: 10px; margin: 14px 0; font-weight: 600; }
+  .verdict.bad { background: #d332; border: 1px solid var(--err); }
+  .verdict.ok { background: #1a7f3722; border: 1px solid var(--ok); }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0 14px; }
+  .stat { border: 1px solid #8884; border-radius: 8px; padding: 6px 12px; font-size: 13px; }
+  h2 { font-size: 16px; margin: 18px 0 6px; }
+  .issue { border-bottom: 1px solid #8883; padding: 7px 0; font-size: 14px; }
+  .sev { font-weight: 700; font-size: 12px; text-transform: uppercase; margin-right: 6px; }
+  .sev.error { color: var(--err); } .sev.warning { color: var(--warn); } .sev.info { color: var(--mut); }
+  .loc { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--mut); }
+  .rule { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: var(--mut); margin-left: 6px; }
+  .empty { color: var(--mut); font-style: italic; }
+  details { margin: 6px 0; } summary { cursor: pointer; }
+  .limits { font-size: 13px; color: var(--mut); }
+</style>
+</head>
+<body>
+<h1>iOS repo check</h1>
+<p class="sub">Static checks for an iOS repo, the kind of problems that fail a Codemagic build before or during compile. Nothing is built or compiled. Source is read in your browser and never uploaded anywhere but GitHub.</p>
+
+<div class="row">
+  <input id="repo" type="text" placeholder="github.com/owner/repo  (optionally /tree/branch)" aria-label="GitHub repository">
+  <input id="token" type="password" placeholder="GitHub token (only for private repos; kept in memory)" aria-label="GitHub token">
+</div>
+<div class="row">
+  <label class="small">iOS floor <input id="floor" type="number" value="15" min="11" max="20" style="width:64px"></label>
+  <button id="go" class="primary">Check GitHub repo</button>
+  <button id="pick">Check a local folder</button>
+  <input id="folder" type="file" webkitdirectory directory multiple hidden>
+  <button id="copy" disabled>Copy report</button>
+</div>
+<div class="note">Local folder mode is the way to check a private repo without a token: pick the folder of your clone.</div>
+<div id="progress"></div>
+<div id="out"></div>
+
+<script id="core">
+(function (root) {
+'use strict';
+
+// Modules every iOS app can import. Anything else must be a package declared in the repo.
+const SDK = new Set(('Foundation UIKit SwiftUI AVFoundation AVKit Combine CoreGraphics CoreMedia CoreAudio ' +
+  'AudioToolbox MediaPlayer CryptoKit Dispatch JavaScriptCore WebKit ObjectiveC QuartzCore os Darwin ' +
+  'CoreFoundation Network Security Accelerate Synchronization Testing XCTest StoreKit UserNotifications ' +
+  'CoreLocation CoreImage Vision Photos PhotosUI BackgroundTasks ActivityKit WidgetKit AppIntents ' +
+  'CoreBluetooth CoreMotion Speech SafariServices AuthenticationServices LocalAuthentication MessageUI ' +
+  'CoreText ImageIO UniformTypeIdentifiers SystemConfiguration CloudKit GameKit MetalKit Metal SceneKit ' +
+  'SpriteKit CoreHaptics CoreML NaturalLanguage SwiftData WatchKit CoreSpotlight Contacts EventKit ' +
+  'HealthKit MapKit PassKit TipKit Charts Compression zlib SQLite3 libxml2 MobileCoreServices ' +
+  'UIUtilities _Concurrency Swift SwiftOnoneSupport _StringProcessing RegexBuilder _Differentiation ' +
+  'Cocoa AppKit AVFAudio MusicKit MediaAccessibility CoreData Intents CoreSpotlight PackageDescription CommonCrypto Darwin Security').split(/\s+/));
+
+// Things that need a newer iOS than the floor. A rule fires when its version is above the floor.
+// `min` is the first iOS major that has the API.
+const API_RULES = [
+  { re: /\bNavigationStack\s*[({]/, min: 16, name: 'NavigationStack' },
+  { re: /\bNavigationSplitView\b/, min: 16, name: 'NavigationSplitView' },
+  { re: /\.navigationDestination\s*\(/, min: 16, name: '.navigationDestination' },
+  { re: /\.presentationDetents\s*\(/, min: 16, name: '.presentationDetents' },
+  { re: /\.scrollContentBackground\s*\(/, min: 16, name: '.scrollContentBackground' },
+  { re: /\bTask\.sleep\s*\(\s*for:/, min: 16, name: 'Task.sleep(for:)', shim: 'F:sleep' },
+  { re: /\bContinuousClock\b/, min: 16, name: 'ContinuousClock', shim: 'T:ContinuousClock' },
+  { re: /\.appending\s*\(\s*path:/, min: 16, name: 'URL.appending(path:)' },
+  { re: /\bPhotosPicker\b/, min: 16, name: 'PhotosPicker' },
+  { re: /\bImageRenderer\b/, min: 16, name: 'ImageRenderer' },
+  { re: /\bChart\s*\{/, min: 16, name: 'Swift Charts' },
+  { re: /\bRegex\s*</, min: 16, name: 'Regex' },
+  { re: /\.firstMatch\s*\(\s*of:/, min: 16, name: 'firstMatch(of:)' },
+  { re: /\bContentUnavailableView\b/, min: 17, name: 'ContentUnavailableView' },
+  { re: /@Observable\b/, min: 17, name: '@Observable' },
+  { re: /\bwithObservationTracking\b/, min: 17, name: 'withObservationTracking', shim: 'F:withObservationTracking' },
+  { re: /\.sensoryFeedback\s*\(/, min: 17, name: '.sensoryFeedback' },
+  { re: /\.containerRelativeFrame\s*\(/, min: 17, name: '.containerRelativeFrame' },
+  { re: /\.scrollTargetBehavior\s*\(/, min: 17, name: '.scrollTargetBehavior' },
+  { re: /\.onChange\s*\(\s*of:[^{]*\{\s*[A-Za-z_]\w*\s*,\s*[A-Za-z_]\w*\s+in/, min: 17, name: 'onChange with two values' },
+];
+
+// Environment variables a CI script may use without defining them itself.
+const CI_ENV_OK = /^(HOME|PATH|USER|PWD|TMPDIR|SHELL|LANG|LC_ALL|CI|RUNNER_|GITHUB_|CM_|BUILD_|BITRISE_|HOMEBREW_|XCODE_|DEVELOPER_DIR|SDKROOT)/;
+
+const IGNORE_DEFAULT = ['Donor/', '.build/', 'DerivedData/', 'Pods/', 'Carthage/', 'node_modules/', '.git/'];
+
+function lineOf(text, index) {
+  let n = 1;
+  for (let i = 0; i < index && i < text.length; i++) if (text.charCodeAt(i) === 10) n++;
+  return n;
+}
+
+function joinPath(dir, rel) {
+  const out = [];
+  for (const p of (dir ? dir.split('/') : []).concat(String(rel).split('/'))) {
+    if (!p || p === '.') continue;
+    if (p === '..') out.pop(); else out.push(p);
+  }
+  return out.join('/');
+}
+
+function dirOf(p) { const i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i); }
+
+// Swift source with comments and string contents blanked (same length, newlines kept), so
+// brackets and API names inside comments or strings are never counted.
+function stripSwift(src) {
+  const out = [];
+  const n = src.length;
+  const blank = (c) => (c === '\n' ? '\n' : ' ');
+  let i = 0;
+  while (i < n) {
+    const c = src[i], d = src[i + 1];
+    if (c === '/' && d === '/') {
+      while (i < n && src[i] !== '\n') { out.push(' '); i++; }
+      continue;
+    }
+    if (c === '/' && d === '*') {
+      let depth = 0;
+      do {
+        if (src[i] === '/' && src[i + 1] === '*') { depth++; out.push(' ', ' '); i += 2; }
+        else if (src[i] === '*' && src[i + 1] === '/') { depth--; out.push(' ', ' '); i += 2; }
+        else { out.push(blank(src[i])); i++; }
+      } while (i < n && depth > 0);
+      continue;
+    }
+    if (c === '#') {
+      let h = 0;
+      while (src[i + h] === '#') h++;
+      if (src[i + h] === '"' && !src.startsWith('"""', i + h)) {
+        const close = '"' + '#'.repeat(h);
+        for (let k = 0; k <= h; k++) out.push(' ');
+        i += h + 1;
+        while (i < n && !src.startsWith(close, i)) { out.push(blank(src[i])); i++; }
+        if (i < n) { for (let k = 0; k < close.length; k++) out.push(' '); i += close.length; }
+        continue;
+      }
+    }
+    if (c === '"') {
+      if (src.startsWith('"""', i)) {
+        out.push(' ', ' ', ' ');
+        i += 3;
+        while (i < n && !src.startsWith('"""', i)) {
+          if (src[i] === '\\') { out.push(' '); i++; }
+          if (i < n) { out.push(blank(src[i])); i++; }
+        }
+        if (i < n) { out.push(' ', ' ', ' '); i += 3; }
+        continue;
+      }
+      out.push(' '); i++;
+      while (i < n && src[i] !== '"' && src[i] !== '\n') {
+        if (src[i] === '\\') { out.push(' '); i++; }
+        if (i < n && src[i] !== '\n') { out.push(' '); i++; } else break;
+      }
+      if (i < n && src[i] === '"') { out.push(' '); i++; }
+      continue;
+    }
+    out.push(c);
+    i++;
+  }
+  return out.join('');
+}
+
+// Counts (), [], {} and reports the first line where a closer has no opener, or what is left open.
+function bracketProblem(stripped) {
+  const pairs = { ')': '(', ']': '[', '}': '{' };
+  const stack = [];
+  let line = 1;
+  for (let i = 0; i < stripped.length; i++) {
+    const ch = stripped[i];
+    if (ch === '\n') { line++; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') stack.push({ ch, line });
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      const top = stack.pop();
+      if (!top || top.ch !== pairs[ch]) return { line, msg: `unexpected "${ch}"` };
+    }
+  }
+  if (stack.length) { const top = stack[stack.length - 1]; return { line: top.line, msg: `"${top.ch}" is never closed` }; }
+  return null;
+}
+
+function checkRepo(input, opts) {
+  opts = opts || {};
+  const target = Number(opts.floor || 15);
+  const ignore = opts.ignore || IGNORE_DEFAULT;
+  const issues = [];
+  const add = (sev, file, line, rule, msg) => issues.push({ sev, file, line: line || 0, rule, msg });
+
+  const files = (input.files || []).map((f) => ({ path: f.path, size: f.size || 0, text: f.text }));
+  const isIgnored = (p) => ignore.some((g) => p === g.slice(0, -1) || p.startsWith(g) || p.includes('/' + g));
+  const live = files.filter((f) => !isIgnored(f.path));
+  const paths = new Set(files.map((f) => f.path));
+  const dirs = new Set();
+  for (const f of files) {
+    let d = dirOf(f.path);
+    while (d) { dirs.add(d); d = dirOf(d); }
+  }
+  const swiftPaths = live.filter((f) => f.path.endsWith('.swift')).map((f) => f.path);
+  const swiftIn = (dir) => dir !== '' && swiftPaths.some((p) => p.startsWith(dir + '/'));
+  const sourcesIn = (dir) => dir !== '' && live.some((f) => /\.(swift|c|m|mm|cc|cpp)$/.test(f.path) && f.path.startsWith(dir + '/'));
+  const declared = new Set();
+  for (const f of live) {
+    if (!f.path.endsWith('.swift') || typeof f.text !== 'string') continue;
+    const st = stripSwift(f.text);
+    for (const m of st.matchAll(/\b(?:struct|class|enum|typealias|protocol|actor)\s+([A-Za-z_]\w*)/g)) declared.add('T:' + m[1]);
+    for (const m of st.matchAll(/\bfunc\s+([A-Za-z_]\w*)/g)) declared.add('F:' + m[1]);
+  }
+  const exists = (p) => paths.has(p) || dirs.has(p);
+
+  const ctx = { target, add, exists, dirs, swiftIn, sourcesIn, declared, moduleNames: new Set(), sourceRoots: [] };
+
+  // Large files (GitHub refuses 100 MB outright).
+  for (const f of live) {
+    if (f.size > 100 * 1024 * 1024) add('error', f.path, 0, 'large-file', 'Over GitHub\'s 100 MB file limit');
+    else if (f.size > 50 * 1024 * 1024) add('warning', f.path, 0, 'large-file', 'Over 50 MB; GitHub warns and it slows every clone');
+  }
+
+  // Project files first: they name the sources, packages and deployment target everything else is checked against.
+  const projects = live.filter((f) => /(^|\/)project\.yml$/.test(f.path) && typeof f.text === 'string');
+  for (const pf of projects) analyzeProject(pf, ctx);
+
+  const packages = live.filter((f) => /(^|\/)Package\.swift$/.test(f.path) && typeof f.text === 'string');
+  for (const pf of packages) analyzePackage(pf, ctx);
+
+  // Every YAML file: tabs are never legal indentation.
+  for (const f of live) {
+    if (!/\.ya?ml$/.test(f.path) || typeof f.text !== 'string') continue;
+    f.text.split('\n').forEach((l, i) => { if (/^\t/.test(l)) add('error', f.path, i + 1, 'yaml-tab', 'Tab used for indentation; YAML needs spaces'); });
+  }
+
+  // Swift files.
+  const types = new Map();
+  for (const f of live) {
+    if (!f.path.endsWith('.swift') || typeof f.text !== 'string') continue;
+    analyzeSwift(f, ctx, types);
+  }
+
+  // Duplicate type names inside one module: the compiler reports "invalid redeclaration".
+  const roots = ctx.sourceRoots.filter((r) => r.dir);
+  const rootOf = (p) => roots.reduce((best, r) => (p.startsWith(r.dir + '/') && (!best || r.dir.length > best.dir.length) ? r : best), null);
+  const seen = new Map();
+  for (const f of live) {
+    if (!f.path.endsWith('.swift') || typeof f.text !== 'string') continue;
+    const root = rootOf(f.path);
+    if (!root) continue;
+    const stripped = stripSwift(f.text);
+    stripped.split('\n').forEach((l, i) => {
+      const m = /^(?:public |open |final |internal |)*(class|struct|enum|protocol|actor|typealias)\s+([A-Za-z_]\w*)/.exec(l);
+      if (!m) return;
+      const key = root.dir + '|' + m[2];
+      const prev = seen.get(key);
+      if (prev && prev.file !== f.path) add('error', f.path, i + 1, 'duplicate-type', `"${m[2]}" is also declared in ${prev.file}:${prev.line} (same module ${root.dir})`);
+      else if (!prev) seen.set(key, { file: f.path, line: i + 1 });
+    });
+  }
+
+  // Assets and plists.
+  for (const f of live) {
+    if (typeof f.text !== 'string') continue;
+    if (/\.xcassets\/.*Contents\.json$/.test(f.path)) {
+      try {
+        const j = JSON.parse(f.text);
+        if (/\.appiconset\/Contents\.json$/.test(f.path)) {
+          const has1024 = Array.isArray(j.images) && j.images.some((im) => im.size === '1024x1024');
+          if (!has1024) add('warning', f.path, 0, 'app-icon', 'No 1024x1024 entry in this app icon set');
+        }
+      } catch (e) {
+        add('error', f.path, 0, 'asset-json', 'Asset catalog file is not valid JSON: ' + e.message);
+      }
+    }
+    if (/(^|\/)Info\.plist$/.test(f.path)) {
+      if (!/<plist/.test(f.text)) add('warning', f.path, 0, 'plist-format', 'Not an XML plist; this check cannot read a binary one');
+      else {
+        const opens = (f.text.match(/<dict>/g) || []).length, closes = (f.text.match(/<\/dict>/g) || []).length;
+        if (opens !== closes) add('error', f.path, 0, 'plist-xml', `<dict> tags do not match (${opens} open, ${closes} close)`);
+        if (!/ITSAppUsesNonExemptEncryption/.test(f.text)) add('warning', f.path, 0, 'encryption-key', 'ITSAppUsesNonExemptEncryption is missing; App Store Connect asks about export compliance on every upload');
+      }
+    }
+  }
+
+  // CI config: the scripts it runs must exist, and the directories it enters must exist.
+  for (const f of live) {
+    if (!/(^|\/)codemagic\.yaml$/.test(f.path) || typeof f.text !== 'string') continue;
+    analyzeCI(f, ctx);
+  }
+
+  // Secrets that should never be committed.
+  for (const f of live) {
+    if (typeof f.text !== 'string') continue;
+    const checks = [
+      { re: /-----BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY-----/, sev: 'error', msg: 'Private key committed to the repo' },
+      { re: /\bghp_[A-Za-z0-9]{36}\b/, sev: 'error', msg: 'GitHub personal access token committed to the repo' },
+      { re: /\bAIza[0-9A-Za-z_\-]{35}\b/, sev: 'warning', msg: 'Looks like a Google API key committed to the repo' },
+    ];
+    for (const c of checks) {
+      const m = c.re.exec(f.text);
+      if (m) add(c.sev, f.path, lineOf(f.text, m.index), 'secret', c.msg);
+    }
+  }
+
+  // Oversized file count, for context.
+  const counts = { files: live.length, swift: swiftPaths.length, ignored: files.length - live.length };
+  const errors = issues.filter((i) => i.sev === 'error');
+  const warnings = issues.filter((i) => i.sev === 'warning');
+  return { issues, errors, warnings, counts, floor: target, passed: errors.length === 0 };
+}
+
+function analyzeProject(pf, ctx) {
+  const text = pf.text, lines = text.split('\n'), dir = dirOf(pf.path);
+  const projName = /^name:\s*"?([A-Za-z_][\w.-]*)/m.exec(text);
+  if (projName) ctx.moduleNames.add(projName[1]);
+  lines.forEach((l, i) => { if (/^\t/.test(l)) ctx.add('error', pf.path, i + 1, 'yaml-tab', 'Tab used for indentation; YAML needs spaces'); });
+
+  const dt = /(IPHONEOS_DEPLOYMENT_TARGET|deploymentTarget)"?\s*:\s*"?([\d.]+)/g;
+  let m;
+  while ((m = dt.exec(text))) {
+    const major = parseInt(m[2], 10);
+    if (major > ctx.target) ctx.add('error', pf.path, lineOf(text, m.index), 'deployment-target', `Deployment target ${m[2]} is above the iOS ${ctx.target} floor`);
+  }
+
+  // sources: entries of the app target(s).
+  let inSources = false, base = 0;
+  lines.forEach((l, i) => {
+    const sm = /^(\s*)sources:\s*$/.exec(l);
+    if (sm) { inSources = true; base = sm[1].length; return; }
+    if (!inSources || l.trim() === '' || /^\s*#/.test(l)) return;
+    const ind = l.length - l.replace(/^\s+/, '').length;
+    if (ind <= base) { inSources = false; return; }
+    const pm = /^\s*-\s*(?:path:\s*)?([^\s#]+)\s*$/.exec(l) || /^\s*-\s*path:\s*([^\s#]+)/.exec(l);
+    if (!pm) return;
+    const rel = pm[1].replace(/^["']|["']$/g, '');
+    const p = joinPath(dir, rel);
+    ctx.sourceRoots.push({ dir: p, label: pf.path });
+    if (!ctx.exists(p)) ctx.add('error', pf.path, i + 1, 'missing-source', `Source "${rel}" is not in the repository`);
+  });
+
+  // packages: local paths must hold a Package.swift.
+  const pkgs = {};
+  let inPk = false, cur = null;
+  lines.forEach((l, i) => {
+    if (/^packages:\s*$/.test(l)) { inPk = true; return; }
+    if (inPk && /^\S/.test(l)) inPk = false;
+    if (!inPk) return;
+    const km = /^  ([A-Za-z_][\w-]*):\s*$/.exec(l);
+    if (km) { cur = km[1]; pkgs[cur] = { line: i + 1, path: null }; return; }
+    const pm = /^\s+path:\s*([^\s#]+)/.exec(l);
+    if (pm && cur) pkgs[cur].path = joinPath(dir, pm[1]);
+  });
+  for (const [name, p] of Object.entries(pkgs)) {
+    ctx.moduleNames.add(name);
+    if (p.path && !ctx.exists(joinPath(p.path, 'Package.swift'))) ctx.add('error', pf.path, p.line, 'missing-package', `Package "${name}" has no Package.swift at ${p.path}`);
+  }
+  lines.forEach((l, i) => {
+    const pm = /^\s*-\s*package:\s*([A-Za-z_][\w-]*)/.exec(l);
+    if (pm && !pkgs[pm[1]]) ctx.add('error', pf.path, i + 1, 'unknown-package', `"${pm[1]}" is a dependency but is not declared under packages:`);
+  });
+}
+
+function analyzePackage(pf, ctx) {
+  const t = pf.text, dir = dirOf(pf.path);
+  const pm = /\.iOS\(\s*\.v(\d+)/.exec(t);
+  if (pm && parseInt(pm[1], 10) > ctx.target) ctx.add('error', pf.path, lineOf(t, pm.index), 'package-platform', `Package declares iOS ${pm[1]}; the app floor is ${ctx.target}`);
+  if (!/swift-tools-version/.test(t)) ctx.add('warning', pf.path, 1, 'tools-version', 'No swift-tools-version line');
+
+  const hits = [];
+  const re = /\.(target|testTarget|executableTarget|binaryTarget)\s*\(\s*name:\s*"([^"]+)"/g;
+  let m;
+  while ((m = re.exec(t))) hits.push({ name: m[2], idx: m.index, kind: m[1] });
+  const declared = [];
+  hits.forEach((h, k) => {
+    const end = k + 1 < hits.length ? hits[k + 1].idx : t.length;
+    const block = t.slice(h.idx, end);
+    const pathM = /path:\s*"([^"]+)"/.exec(block);
+    const tdir = joinPath(dir, pathM ? pathM[1] : (h.kind === 'testTarget' ? 'Tests/' : 'Sources/') + h.name);
+    declared.push(h.name);
+    ctx.moduleNames.add(h.name);
+    if (!ctx.dirs.has(tdir)) ctx.add(h.kind === 'testTarget' ? 'warning' : 'error', pf.path, lineOf(t, h.idx), 'missing-target-path', `Target "${h.name}" has no folder at ${tdir || '.'}`);
+    else if (h.kind !== 'binaryTarget' && !ctx.sourcesIn(tdir)) ctx.add('error', pf.path, lineOf(t, h.idx), 'empty-target', `Target "${h.name}" has no source files`);
+    ctx.sourceRoots.push({ dir: tdir, label: pf.path });
+  });
+
+  const lib = /\.library\(\s*name:\s*"([^"]+)"\s*,\s*targets:\s*\[([^\]]*)\]/g;
+  while ((m = lib.exec(t))) {
+    ctx.moduleNames.add(m[1]);
+    for (const tn of m[2].matchAll(/"([^"]+)"/g)) {
+      if (!declared.includes(tn[1])) ctx.add('error', pf.path, lineOf(t, m.index), 'unknown-product-target', `Product "${m[1]}" lists target "${tn[1]}", which is not declared`);
+    }
+  }
+  for (const p of t.matchAll(/\.product\(\s*name:\s*"([^"]+)"/g)) ctx.moduleNames.add(p[1]);
+}
+
+function analyzeSwift(f, ctx, types) {
+  const text = f.text;
+  text.split('\n').forEach((l, i) => {
+    if (/^(<{7}|={7}|>{7})( |$)/.test(l)) ctx.add('error', f.path, i + 1, 'merge-conflict', 'Merge conflict marker left in the file');
+  });
+  const stripped = stripSwift(text);
+  const bp = bracketProblem(stripped);
+  if (bp) ctx.add('error', f.path, bp.line, 'unbalanced-brackets', bp.msg);
+
+  const guarded = /@available|#available/.test(stripped);
+  for (const rule of API_RULES) {
+    if (rule.min <= ctx.target) continue;
+    if (rule.shim && ctx.declared.has(rule.shim)) continue;
+    const re = new RegExp(rule.re.source, rule.re.flags.includes('g') ? rule.re.flags : rule.re.flags + 'g');
+    let m;
+    while ((m = re.exec(stripped))) {
+      const line = lineOf(stripped, m.index);
+      const msg = `${rule.name} needs iOS ${rule.min}; the floor is iOS ${ctx.target}`;
+      if (guarded) ctx.add('warning', f.path, line, 'api-version', msg + ' (the file has an availability check; confirm it covers this line)');
+      else ctx.add('error', f.path, line, 'api-version', msg + ' and nothing guards it');
+    }
+  }
+
+  const imp = /^\s*(?:@\w+\s+)?import\s+(\w+)/gm;
+  let m;
+  while ((m = imp.exec(text))) {
+    const mod = m[1];
+    if (mod === 'Observation' && ctx.target < 17) {
+      ctx.add('error', f.path, lineOf(text, m.index), 'api-version', `import Observation needs iOS 17; the floor is iOS ${ctx.target}`);
+      continue;
+    }
+    if (!SDK.has(mod) && !ctx.moduleNames.has(mod)) {
+      ctx.add('warning', f.path, lineOf(text, m.index), 'unknown-import', `import ${mod}: not an iOS SDK module and not a package in this repo; check that it is declared`);
+    }
+  }
+}
+
+function analyzeCI(f, ctx) {
+  const text = f.text;
+  const lines = text.split('\n');
+  lines.forEach((l, i) => { if (/^\t/.test(l)) ctx.add('error', f.path, i + 1, 'yaml-tab', 'Tab used for indentation; YAML needs spaces'); });
+
+  const defined = new Set();
+  for (const m of text.matchAll(/(?:export\s+|^\s*)([A-Z][A-Z0-9_]*)=/gm)) defined.add(m[1]);
+  for (const m of text.matchAll(/^\s*([A-Z][A-Z0-9_]*):\s/gm)) defined.add(m[1]);
+  const reported = new Set();
+  lines.forEach((l, i) => {
+    for (const m of l.matchAll(/\$\{?([A-Z][A-Z0-9_]*)\}?/g)) {
+      const name = m[1];
+      if (defined.has(name) || CI_ENV_OK.test(name) || reported.has(name)) continue;
+      reported.add(name);
+      ctx.add('warning', f.path, i + 1, 'undefined-env', `$${name} is used but not set in this file; it must come from a Codemagic environment group`);
+    }
+  });
+
+  lines.forEach((l, i) => {
+    for (const m of l.matchAll(/(?:python3?|bash|sh)\s+((?:\.\/)?[\w.\/-]+\.(?:py|sh))\b/g)) {
+      const p = joinPath(dirOf(f.path), m[1]);
+      if (!ctx.exists(p)) ctx.add('error', f.path, i + 1, 'missing-script', `Script "${m[1]}" is run here but is not in the repository`);
+    }
+    for (const m of l.matchAll(/^\s*cd\s+([\w.\/-]+)\s*$/g)) {
+      const p = joinPath(dirOf(f.path), m[1]);
+      if (!ctx.exists(p)) ctx.add('error', f.path, i + 1, 'missing-dir', `"cd ${m[1]}" but that folder is not in the repository`);
+    }
+  });
+}
+
+const api = { checkRepo, stripSwift, bracketProblem, joinPath, API_RULES, SDK, IGNORE_DEFAULT };
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+root.IOSRepoCheck = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<script id="ui">
+(function () {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const TEXT_EXT = /\.(swift|ya?ml|plist|json|xcconfig|pbxproj)$/;
+const MAX_TEXT = 2 * 1024 * 1024;
+let lastReport = null;
+let lastLabel = '';
+
+function setProgress(msg) { $('progress').textContent = msg; }
+
+function parseRepo(raw) {
+  const s = raw.trim().replace(/^https?:\/\//, '').replace(/^github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
+  const m = /^([\w.-]+)\/([\w.-]+)(?:\/tree\/(.+))?$/.exec(s);
+  if (!m) return null;
+  return { owner: m[1], repo: m[2], branch: m[3] || null };
+}
+
+async function gh(url, token) {
+  const headers = { Accept: 'application/vnd.github+json' };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const r = await fetch(url, { headers });
+  if (!r.ok) throw new Error(`${r.status} from ${url.split('?')[0].replace('https://', '')}` + (r.status === 404 ? ' (not found, or private: add a token)' : ''));
+  return r;
+}
+
+async function loadGitHub(spec, token) {
+  setProgress('Reading the repository list…');
+  let branch = spec.branch;
+  if (!branch) {
+    const meta = await (await gh(`https://api.github.com/repos/${spec.owner}/${spec.repo}`, token)).json();
+    branch = meta.default_branch;
+  }
+  const tree = await (await gh(`https://api.github.com/repos/${spec.owner}/${spec.repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`, token)).json();
+  const notes = [];
+  if (tree.truncated) notes.push('GitHub cut the file list short for this repo (it limits recursive listings), so some files were not checked. Use local folder mode for a full check.');
+  const blobs = (tree.tree || []).filter((e) => e.type === 'blob');
+  const ignore = window.IOSRepoCheck.IGNORE_DEFAULT;
+  const wanted = blobs.filter((b) => !ignore.some((g) => b.path.startsWith(g) || b.path.includes('/' + g)));
+  const files = wanted.map((b) => ({ path: b.path, size: b.size || 0, text: undefined }));
+  const toRead = files.filter((f) => TEXT_EXT.test(f.path) && f.size <= MAX_TEXT);
+  let done = 0;
+  const queue = toRead.slice();
+  const failed = [];
+  async function worker() {
+    while (queue.length) {
+      const f = queue.shift();
+      const url = `https://raw.githubusercontent.com/${spec.owner}/${spec.repo}/${encodeURIComponent(branch)}/${f.path.split('/').map(encodeURIComponent).join('/')}`;
+      const headers = token ? { Authorization: 'Bearer ' + token } : {};
+      const r = await fetch(url, { headers });
+      if (r.ok) f.text = await r.text();
+      else failed.push(f.path);
+      done++;
+      if (done % 20 === 0 || done === toRead.length) setProgress(`Read ${done} of ${toRead.length} text files…`);
+    }
+  }
+  await Promise.all(Array.from({ length: 8 }, worker));
+  if (failed.length) notes.push(`${failed.length} text file(s) could not be downloaded and were not checked: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? ', …' : ''}`);
+  return { files, label: `${spec.owner}/${spec.repo} @ ${branch}`, notes };
+}
+
+async function loadFolder(fileList) {
+  const files = [];
+  const list = Array.from(fileList);
+  const ignore = window.IOSRepoCheck.IGNORE_DEFAULT;
+  let root = '';
+  if (list.length && list[0].webkitRelativePath) root = list[0].webkitRelativePath.split('/')[0] + '/';
+  for (const f of list) {
+    const rel = (f.webkitRelativePath || f.name).replace(root, '');
+    if (!rel || ignore.some((g) => rel.startsWith(g) || rel.includes('/' + g))) continue;
+    const entry = { path: rel, size: f.size, text: undefined };
+    if (TEXT_EXT.test(rel) && f.size <= MAX_TEXT) entry.text = await f.text();
+    files.push(entry);
+  }
+  return { files, label: root.replace(/\/$/, '') || 'local folder' };
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function render(report, label) {
+  const { errors, warnings, counts, floor, passed } = report;
+  const info = [];
+  const section = (title, list, sev) => {
+    if (!list.length) return '';
+    const rows = list.map((i) =>
+      `<div class="issue"><span class="sev ${sev}">${sev}</span><span class="loc">${esc(i.file)}${i.line ? ':' + i.line : ''}</span><span class="rule">${esc(i.rule)}</span><div>${esc(i.msg)}</div></div>`).join('');
+    return `<h2>${title} (${list.length})</h2>${rows}`;
+  };
+  const verdict = passed
+    ? `<div class="verdict ok">No errors found. Warnings are worth a look, but none of these checks stops a build.</div>`
+    : `<div class="verdict bad">${errors.length} error${errors.length === 1 ? '' : 's'}. These would most likely fail a build.</div>`;
+  $('out').innerHTML =
+    `<h2>${esc(label)}</h2>` +
+    `<div class="stats"><span class="stat">${counts.files} files checked</span><span class="stat">${counts.swift} Swift</span>` +
+    `<span class="stat">iOS floor ${floor}</span><span class="stat">${counts.ignored} ignored (Donor, build output)</span></div>` +
+    verdict +
+    (errors.length ? section('Errors', errors, 'error') : '') +
+    (warnings.length ? section('Warnings', warnings, 'warning') : '') +
+    (!errors.length && !warnings.length ? '<p class="empty">Nothing to report.</p>' : '') +
+    `<p class="limits">These are static checks. They do not compile Swift, resolve packages, or check signing, entitlements or App Store rules. A real build can still fail; these catch the common causes first.</p>`;
+  $('copy').disabled = false;
+  lastReport = report;
+  lastLabel = label;
+}
+
+function plainText() {
+  if (!lastReport) return '';
+  const r = lastReport;
+  const lines = [`iOS repo check: ${lastLabel}`, `Floor iOS ${r.floor}; ${r.counts.files} files; ${r.errors.length} errors, ${r.warnings.length} warnings`, ''];
+  for (const i of r.issues) lines.push(`${i.sev.toUpperCase()} ${i.file}${i.line ? ':' + i.line : ''} [${i.rule}] ${i.msg}`);
+  return lines.join('\n');
+}
+
+async function run(source) {
+  $('go').disabled = true; $('pick').disabled = true;
+  try {
+    const floor = Number($('floor').value) || 15;
+    let loaded;
+    if (source.kind === 'github') {
+      const spec = parseRepo(source.raw);
+      if (!spec) throw new Error('Enter a GitHub repo as owner/repo or a github.com URL.');
+      loaded = await loadGitHub(spec, $('token').value.trim());
+    } else {
+      setProgress('Reading the folder…');
+      loaded = await loadFolder(source.files);
+    }
+    setProgress('Checking…');
+    const report = window.IOSRepoCheck.checkRepo({ files: loaded.files }, { floor });
+    for (const n of loaded.notes || []) {
+      const issue = { sev: 'warning', file: '(read)', line: 0, rule: 'incomplete-read', msg: n };
+      report.issues.push(issue);
+      report.warnings.push(issue);
+    }
+    setProgress(`Done: ${report.errors.length} errors, ${report.warnings.length} warnings.`);
+    render(report, loaded.label);
+  } catch (e) {
+    setProgress('');
+    $('out').innerHTML = `<div class="verdict bad">${esc(e.message || e)}</div>`;
+  } finally {
+    $('go').disabled = false; $('pick').disabled = false;
+  }
+}
+
+$('go').addEventListener('click', () => run({ kind: 'github', raw: $('repo').value }));
+$('pick').addEventListener('click', () => $('folder').click());
+$('folder').addEventListener('change', (e) => { if (e.target.files.length) run({ kind: 'folder', files: e.target.files }); });
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(plainText()); setProgress('Report copied.'); }
+  catch (e) { setProgress('Could not copy; select the text instead.'); }
+});
+})();
+</script>
+</body>
+</html>
