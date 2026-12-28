@@ -339,7 +339,7 @@ struct SearchScreen: View {
                     title: result.title,
                     // The artist alone: the kind ("Song", "Video") is not a name to search by.
                     artist: result.artist,
-                    album: "",
+                    album: result.album,
                     duration: 0,
                     artworkURL: result.artworkURL
                 ))

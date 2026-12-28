@@ -2230,3 +2230,12 @@ false failure on the tests. It now does.
 - **Core Animation backdrop:** already in place, with the Dev toggle "Backdrop motion on Core Animation"
   (default on, so it can be reverted). No change.
 - Not compiled. Check the queue album, the artist photos, and the Core Animation revert on the Mac.
+
+## 18. Build 400 (Arena agent)
+
+- **Search top card album:** a song's top-result card (`YouTubeTopResult`) played with `album: ""`. The
+  card now carries `album`, read from its subtitle after the artist (`albumName(in:artist:)`). Running times,
+  counts, years and kind words are skipped, so a song with no album gives "". Tapping the card passes it on.
+- **Lyrics (bug 3), read only:** the build 386 fade overlaps the old and new paint in one animation. It is a
+  crossfade, not a strict fade-out and then paint-in. It is left as it is until it is seen on the SE.
+- Not compiled. Check the top card's album on the Mac.

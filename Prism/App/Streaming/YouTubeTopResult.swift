@@ -14,6 +14,8 @@ struct YouTubeTopResult: Identifiable, Hashable {
     /// The artist alone. What a song played from this card is searched by, so the kind
     /// ("Song", "Video") and the counts must never reach it.
     let artist: String
+    /// The album of a song card, when its subtitle names one. Empty otherwise.
+    let album: String
     /// Present when the card is an album, playlist or artist that can be opened.
     let browseID: String?
     /// Present when the card is a song.
@@ -100,6 +102,7 @@ enum YouTubeTop {
             title: title,
             subtitle: runs.joined(separator: " · "),
             artist: artistName(in: runs),
+            album: albumName(in: runs, artist: artistName(in: runs)),
             browseID: browseID,
             videoID: videoID,
             artworkURL: thumbnail(in: card)
@@ -113,6 +116,19 @@ enum YouTubeTop {
         "song", "video", "album", "single", "ep", "playlist", "artist", "profile",
         "mixtape", "episode", "podcast",
     ]
+
+    /// The album from a song card's subtitle: the first run after the artist that names an album. A
+    /// running time, a count, a year or a kind word is skipped. "Song · Artist · Album · 2019" gives "Album";
+    /// "Song · Artist · 3:45" gives "".
+    static func albumName(in runs: [String], artist: String) -> String {
+        guard !artist.isEmpty, let index = runs.firstIndex(of: artist) else { return "" }
+        for run in runs.dropFirst(index + 1) {
+            if run.contains(":") { continue }
+            if kinds.contains(run.lowercased()) { continue }
+            if InnerTube.isAlbumSegment(run) { return run }
+        }
+        return ""
+    }
 
     /// The artist from a subtitle's runs: the first run that is neither a kind word, a joiner,
     /// a running time, nor a play or view count. "Song · Artist · 3:45" gives "Artist";
