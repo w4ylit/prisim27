@@ -212,6 +212,7 @@ struct LyricsPanelView: View {
         switch prefs.style {
         case .plain: lead = AnyView(plainRow(line: line, index: index))
         case .apple: lead = AnyView(appleRow(line: line, index: index))
+        case .bitchord: lead = AnyView(bitchordRow(line: line, index: index))
         default: lead = AnyView(tropRow(line: line, index: index))
         }
         guard !line.backing.isEmpty else { return lead }
@@ -442,6 +443,38 @@ struct LyricsPanelView: View {
             .background(positionReader(index))
             .offset(y: flips[index] ?? 0)
             .animation(waveAnimation(distance), value: flips[index] ?? 0)
+    }
+
+    /// BitChord style: the focus idea of Apple, with BitChord's own numbers. The line in focus is
+    /// full; the lines around it step down in opacity and blur by distance; a line not yet sung is
+    /// dimmed to 45%. The rows move on one 400ms curve, and the focused row sits at full scale.
+    private func bitchordRow(line: LyricLine, index: Int) -> some View {
+        let active = index == (painted ?? liveFocus)
+        let distance = abs(index - (liveFocus ?? 0))
+        let sung = liveFocus.map { index <= $0 } ?? false
+        let synced = line.isTimed
+        let rowOpacity = BitChordLyricMotion.rowAlpha(synced: synced, active: active, distance: distance)
+        let textOpacity = BitChordLyricMotion.litAlpha(synced: synced, sung: sung, active: active)
+        return Text(line.text)
+            .font(.system(
+                size: prefs.size.points * CGFloat(dev.lyricScale),
+                weight: .semibold
+            ))
+            .foregroundColor(ink.primary.opacity(textOpacity))
+            .lineSpacing(2)
+            .opacity(rowOpacity)
+            .blur(radius: reduceMotion ? 0 : BitChordLyricMotion.rowBlur(synced: synced, active: active, distance: distance))
+            .scaleEffect(active ? 1 : BitChordLyricMotion.inactiveScale, anchor: .leading)
+            .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: active)
+            .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: distance)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                guard line.isTimed else { return }
+                onSeek(line.time)
+            }
+            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
     }
 
     /// Apple style: how far a line away from the sung one is dimmed and blurred. Nearby lines
@@ -724,5 +757,36 @@ struct LyricBackingLines: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// BitChord's lyric numbers (`LyricsPanelModel.swift` in BitChord-iOS, GPL-3.0). Opacity and blur
+/// fall off by distance from the focused line.
+enum BitChordLyricMotion {
+    /// Row opacity by distance from the focused line: 0, 1, 2, 3, and 4 or more lines away.
+    static let falloffAlpha: [Double] = [1, 0.8, 0.7, 0.58, 0.46]
+    static let falloffBlur: [CGFloat] = [0, 1, 1, 1.7, 2.4]
+    static let inactiveScale: CGFloat = 0.98
+    /// Text opacity for a line not yet sung.
+    static let unsungAlpha = 0.45
+
+    /// BitChord's panel runs on a 400ms cubic curve, which needs iOS 17. This is the nearest iOS 15 ease.
+    static let settle = Animation.easeInOut(duration: 0.4)
+
+    private static func step(_ distance: Int) -> Int { min(abs(distance), falloffAlpha.count - 1) }
+
+    static func rowAlpha(synced: Bool, active: Bool, distance: Int) -> Double {
+        if !synced { return 0.95 }
+        if active { return 1 }
+        return falloffAlpha[step(distance)]
+    }
+
+    static func rowBlur(synced: Bool, active: Bool, distance: Int) -> CGFloat {
+        if !synced || active { return 0 }
+        return falloffBlur[step(distance)]
+    }
+
+    static func litAlpha(synced: Bool, sung: Bool, active: Bool) -> Double {
+        (!synced || sung || active) ? 1 : unsungAlpha
     }
 }

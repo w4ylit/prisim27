@@ -2118,3 +2118,14 @@ false failure on the tests. It now does.
 - Discover: cards are 2-column coloured tiles (BitChord's Explore look, 100pt, `MoodColor`).
   Lists are unchanged. Discover still needs SwiftyTube on.
 - Not compiled. No Swift toolchain in the sandbox.
+
+## 9. Build 391 (Arena agent)
+
+- Lyrics: new style "BitChord" in the lyrics style picker (`LyricsStyle.bitchord`). It uses
+  BitChord's opacity and blur falloff by distance, 45% for lines not yet sung, and 400ms motion
+  (`BitChordLyricMotion`, in `LyricsPanelView.swift`). Not ported: BitChord's per-word
+  Core Animation line view, the frame clock and the gap dots, which depend on BitChord's engine.
+  The motion uses `easeInOut` (iOS 15), not BitChord's 0.41/0/0.12/0.99 curve (iOS 17).
+- Step 3 (playback engine and animations) is not started. BitChord's engine depends on about
+  20 of its own services, so it needs its own plan. See the Arena reply for the proposed split.
+- Not compiled.

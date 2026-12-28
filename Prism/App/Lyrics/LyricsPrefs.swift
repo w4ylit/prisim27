@@ -11,6 +11,9 @@ enum LyricsStyle: String, CaseIterable, Identifiable {
     case trop
     /// The look of Mornye's lyrics view, copied in its numbers and motion (see `MornyeLyricMotion`).
     case mornye
+    /// BitChord's lyric look, in its numbers: the sung line full, the lines around it stepping down
+    /// in opacity and blur by distance, and the lines not yet sung at 45%. See `BitChordLyricMotion`.
+    case bitchord
 
     var id: String { rawValue }
 
@@ -20,6 +23,7 @@ enum LyricsStyle: String, CaseIterable, Identifiable {
         case .apple: return "Apple Music"
         case .trop: return "Trop"
         case .mornye: return "Mornye"
+        case .bitchord: return "BitChord"
         }
     }
 }
