@@ -2239,3 +2239,11 @@ false failure on the tests. It now does.
 - **Lyrics (bug 3), read only:** the build 386 fade overlaps the old and new paint in one animation. It is a
   crossfade, not a strict fade-out and then paint-in. It is left as it is until it is seen on the SE.
 - Not compiled. Check the top card's album on the Mac.
+
+## 19. Skipped by the owner (Arena agent)
+
+The owner chose to skip these for now. Nothing here is started, and none of it should be built without a new decision:
+
+- `AudioCache` disk limit and whether sign-out clears it. Blocks engine slice S2 (gapless) and its cache.
+- The fifth bug from the owner's list. Only four are named in the notes (search, history, lyrics, analytics).
+- Flacapi as a metadata source. It is a POST-based service, not the add-on protocol, so it would need its own provider.
