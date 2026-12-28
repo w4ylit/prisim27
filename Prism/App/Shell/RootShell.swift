@@ -12,6 +12,7 @@ struct RootShell: View {
     @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var downloads: DownloadStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// How far the selected tab has scrolled. The bar at the top reads it.
     @StateObject private var chrome = TabChrome.shared
     /// Observed so that when the tab bar and mini player are measured, the height every page
@@ -80,6 +81,14 @@ struct RootShell: View {
             // is a hard crash on iOS 15 — and no amount of deferring the state
             // change fixed it, because the unmount itself was the problem.
             // Instead it parks off-screen and stops taking touches.
+            // The dim behind the open player, as BitChord's dock has it. It sits under the player and
+            // takes no touches, so the shell still stops taking them as it did.
+            Color.black
+                .opacity(app.showPlayer ? DockMotion.scrimAlpha : 0)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .animation(DockMotion.opening(reduced: reduceMotion), value: app.showPlayer)
+
             GeometryReader { geo in
                 NowPlayingView()
                     .offset(y: app.showPlayer ? 0 : geo.size.height)
@@ -89,7 +98,7 @@ struct RootShell: View {
             .zIndex(2)
             .ignoresSafeArea()
         }
-        .animation(.spring(response: 0.34, dampingFraction: 0.92), value: app.showPlayer)
+        .animation(DockMotion.opening(reduced: reduceMotion), value: app.showPlayer)
         .onChange(of: player.current?.id) { _ in
             // A new track started: fold it into Home's numbers and history.
             if let track = player.current {

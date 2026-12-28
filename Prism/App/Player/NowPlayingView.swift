@@ -1018,7 +1018,7 @@ private struct PlayerBody: View {
                             || Double(value.predictedEndTranslation.height) > threshold * 1.7 {
                             dismissSheet()
                         } else {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) { sheetDrag = 0 }
+                            withAnimation(DockMotion.snapBack) { sheetDrag = 0 }
                         }
                     }
             )
@@ -1027,7 +1027,7 @@ private struct PlayerBody: View {
     }
 
     private func dismissSheet() {
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) {
+        withAnimation(DockMotion.spring) {
             sheetDrag = 900
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {

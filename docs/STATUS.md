@@ -2129,3 +2129,16 @@ false failure on the tests. It now does.
 - Step 3 (playback engine and animations) is not started. BitChord's engine depends on about
   20 of its own services, so it needs its own plan. See the Arena reply for the proposed split.
 - Not compiled.
+
+## 10. Build 392: animations, part 1 (Arena agent)
+
+- `Prism/App/Design/DockMotion.swift`: BitChord's dock numbers (`PlayerDockMotion`).
+  - Open and close: critically damped spring, stiffness 195, damping 2·√195 (RootShell).
+  - Snap-back after a short drag: stiffness 400, damping 26.
+  - Dim behind the open player: 0.32.
+  - Reduce Motion: a 0.2s ease instead of the spring.
+- Player: dismissing by drag uses the dock spring; a short drag snaps back.
+- Not ported in this part: BitChord's dock physics (pull from the mini bar, flick speed, carried
+  velocity). Prism's pull-down handle keeps its own gesture. The sleeve collapse (0.42s curve)
+  and the Lyrics and Queue route springs are unchanged.
+- Not compiled.
