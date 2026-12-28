@@ -2142,3 +2142,11 @@ false failure on the tests. It now does.
   velocity). Prism's pull-down handle keeps its own gesture. The sleeve collapse (0.42s curve)
   and the Lyrics and Queue route springs are unchanged.
 - Not compiled.
+
+## 11. Build 393 (Arena agent)
+
+- Fix: closing the player (tap or slide down) did not animate. The player was replaced by an
+  empty view the moment it started to close, so the dock spring had nothing to move. The player now
+  stays drawn for `DockMotion.closeHold` (0.75s), long enough for the spring to settle.
+- Slide-down still does not follow the finger; the slide starts on release (as before).
+- Not compiled.

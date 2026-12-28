@@ -25,6 +25,10 @@ enum DockMotion {
     /// Under Reduce Motion the travel is a short ease, never a spring.
     static let reducedEase = Animation.easeInOut(duration: 0.2)
 
+    /// How long the player stays drawn after it starts to close: long enough for the spring to
+    /// settle (within a point at stiffness 195, about 0.7s), so the slide is seen.
+    static let closeHold: TimeInterval = 0.75
+
     static func opening(reduced: Bool) -> Animation {
         reduced ? reducedEase : spring
     }

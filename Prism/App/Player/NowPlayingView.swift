@@ -1348,7 +1348,11 @@ private struct PlayerBody: View {
         route = nil
         DispatchQueue.main.async {
             app.showPlayer = false
-            isClosing = false
+            // Keep the player drawn while the dock spring slides it down. Clearing `isClosing` at
+            // once replaced the content with an empty view, so the slide had nothing to show.
+            DispatchQueue.main.asyncAfter(deadline: .now() + DockMotion.closeHold) {
+                isClosing = false
+            }
         }
     }
 }
