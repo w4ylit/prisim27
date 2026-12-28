@@ -2370,3 +2370,18 @@ Xcode will not run a package's macro until it is trusted, and CI cannot answer t
 - Build 405: `BuildInfo.push = 405`.
 
 Not compiled in the sandbox; the Mac and CI are the checks.
+
+## 26. Build 406: the BitChordStreams compile errors in TrackLog (Arena agent)
+
+The build 405 CI run (`build_unsigned_app.log (24)`) got past the Perception macro and stopped in
+`BitChordCore/TrackLog.swift`, which was copied from BitChord with its app types still in it:
+
+- `MonotonicClock` (not in the port's `BitChordCore`): `TrackLog.ms(since:)` now takes a `DispatchTime`.
+- `Song` (BitChord's model): `forTrack(_:context:)` now takes `videoId`, `title`, `artist`, `durationText`,
+  `albumName`. Nothing in the app or the package called it, so no caller changed.
+- Two expressions the compiler could not type-check in time: split into typed steps.
+
+All 10 errors in the log were in this file. `StreamResolution` and the app target were not compiled in that
+run, because they depend on `BitChordCore`. Later errors are possible and would be new information.
+
+Not compiled in the sandbox (no Swift toolchain). Build 406: `BuildInfo.push = 406`.

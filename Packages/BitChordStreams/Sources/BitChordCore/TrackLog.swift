@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import os
 
@@ -123,9 +124,9 @@ public final class TrackLog: @unchecked Sendable {
     }
 
     /// Whole milliseconds since `start`: the unit every timing in this log is written in.
-    public static func ms(since start: MonotonicClock.Instant) -> Int64 {
-        let elapsed = MonotonicClock.now - start
-        return elapsed.components.seconds * 1_000 + elapsed.components.attoseconds / 1_000_000_000_000_000
+    public static func ms(since start: DispatchTime) -> Int64 {
+        let elapsed = DispatchTime.now().uptimeNanoseconds &- start.uptimeNanoseconds
+        return Int64(elapsed / 1_000_000)
     }
 
     /// Notes that `videoId` became the current track: a floor for tracks with no lines of their own.
@@ -165,23 +166,34 @@ public final class TrackLog: @unchecked Sendable {
     ///
     /// - Parameter context: extra header lines only the caller knows, e.g. what the player reports
     ///   it is playing ("playing: flac · 24-bit · 96000 Hz") and the source settings in force.
-    public func forTrack(_ song: Song, context: [String] = []) -> String {
-        let (snapshot, started) = lock.withLock { (lines, startedAt[song.videoId]) }
-        let candidates = [
-            snapshot.first(where: { $0.track == song.videoId })?.at,
-            started?.addingTimeInterval(-leadIn),
-        ].compactMap { $0 }
-        let from = candidates.min()
-        let since = snapshot.filter { from == nil || $0.at >= from! }
-        let window = since.filter { $0.track == nil || $0.track == song.videoId }
-        let elsewhere = since.count - window.count
+    public func forTrack(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationText: String?,
+        albumName: String?,
+        context: [String] = []
+    ) -> String {
+        let (snapshot, started) = lock.withLock { (lines, startedAt[videoId]) }
+        let lastSeenHere: Date? = snapshot.first(where: { $0.track == videoId })?.at
+        let startedHere: Date? = started?.addingTimeInterval(-leadIn)
+        let candidates: [Date] = [lastSeenHere, startedHere].compactMap { $0 }
+        let from: Date? = candidates.min()
+        let since: [Line] = snapshot.filter { line in
+            guard let from else { return true }
+            return line.at >= from
+        }
+        let window: [Line] = since.filter { line in
+            line.track == nil || line.track == videoId
+        }
+        let elsewhere: Int = since.count - window.count
 
-        var out = "BitChord log — \(song.title) — \(song.artist)\n"
-        out += "id=\(song.videoId) duration=\(song.durationText ?? "?") album=\(song.albumName ?? "?")\n"
+        var out = "BitChord log — \(title) — \(artist)\n"
+        out += "id=\(videoId) duration=\(durationText ?? "?") album=\(albumName ?? "?")\n"
         for line in context { out += line + "\n" }
-        let windowStart = from.map(Self.clock) ?? "everything held"
-        out += "window: \(windowStart) → \(Self.clock(now())) (\(window.count) lines"
-            + (elsewhere > 0 ? ", \(elsewhere) for other tracks left out)\n" : ")\n")
+        let windowStart: String = from.map(Self.clock) ?? "everything held"
+        let leftOut: String = elsewhere > 0 ? ", \(elsewhere) for other tracks left out)\n" : ")\n"
+        out += "window: \(windowStart) → \(Self.clock(now())) (\(window.count) lines" + leftOut
         out += "build: \(Self.buildDescription())\n"
         out += "device: \(Self.deviceDescription())\n"
         out += "\n"
