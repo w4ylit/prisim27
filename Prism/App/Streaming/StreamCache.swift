@@ -223,6 +223,42 @@ final class StreamCache: ObservableObject {
     /// Mixed: saves a streamed song in the background, from the address it already plays from. The
     /// song is not searched for or resolved again, so this is one download, off the main thread.
     /// A source that streams in segments (HLS) has no single file to save, so it is skipped.
+    /// The disk the streamed copies may use, in bytes. The copies are a cache in Library/Caches, and the
+    /// owner's downloads are in Documents/Prism, so trimming here never removes a kept song. Default 1 GB;
+    /// the owner's decision, recorded in docs/STATUS.md §20.
+    static let streamCacheLimit: Int64 = 1_024 * 1_024 * 1_024
+
+    /// Removes the oldest streamed copies until the folder is under `streamCacheLimit`. The file just saved
+    /// is kept, so a song that has just been saved is never the one removed.
+    private func trimStreamCache(keeping protected: URL) {
+        let fm = FileManager.default
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey]
+        guard let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else { return }
+        let entries: [(url: URL, date: Date, size: Int64)] = files.compactMap { url in
+            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return nil }
+            return (url, values.contentModificationDate ?? .distantPast, Int64(values.fileSize ?? 0))
+        }
+        var total = entries.reduce(Int64(0)) { $0 + $1.size }
+        guard total > Self.streamCacheLimit else { return }
+        for entry in entries.sorted(by: { $0.date < $1.date }) where total > Self.streamCacheLimit {
+            guard entry.url != protected else { continue }
+            try? fm.removeItem(at: entry.url)
+            total -= entry.size
+            savedStreams = savedStreams.filter { $0.value != entry.url }
+            Trace.mark("stream cache: removed \(entry.url.lastPathComponent) to stay under the limit")
+        }
+    }
+
+    /// Deletes every streamed copy and forgets them. Called on sign-out: the addresses were minted for the
+    /// account that signed out. Downloads are not touched; they live in Documents/Prism.
+    func clearCachedStreams() {
+        savedStreams.removeAll()
+        streamedTracks.removeAll()
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        Trace.mark("stream cache: cleared on sign-out")
+    }
+
     func saveStreamedCopy(for remote: RemoteTrack) async {
         guard let streamed = streamedTracks[remote.id], savedStreams[remote.id] == nil else { return }
         let address = streamed.url
@@ -246,6 +282,7 @@ final class StreamCache: ObservableObject {
             try? FileManager.default.removeItem(at: file)
             try FileManager.default.moveItem(at: temporary, to: file)
             savedStreams[remote.id] = file
+            trimStreamCache(keeping: file)
             Trace.mark("stream saved \(remote.title.prefix(18))")
         } catch {
             Trace.mark("stream save failed: \(error.localizedDescription.prefix(40))")

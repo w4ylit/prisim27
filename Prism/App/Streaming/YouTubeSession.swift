@@ -121,6 +121,8 @@ final class YouTubeSession: ObservableObject {
         if wasSignedIn {
             AccountStore.shared.clear()
             generation += 1
+            // The streamed copies were minted for this account, so they go with it.
+            Task { @MainActor in StreamCache.shared.clearCachedStreams() }
         }
         Trace.mark("signin: signed out")
     }

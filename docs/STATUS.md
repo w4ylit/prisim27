@@ -2247,3 +2247,20 @@ The owner chose to skip these for now. Nothing here is started, and none of it s
 - `AudioCache` disk limit and whether sign-out clears it. Blocks engine slice S2 (gapless) and its cache.
 - The fifth bug from the owner's list. Only four are named in the notes (search, history, lyrics, analytics).
 - Flacapi as a metadata source. It is a POST-based service, not the add-on protocol, so it would need its own provider.
+
+## 20. Build 401: the skipped decisions, worked on (Arena agent)
+
+- **AudioCache (decision, default chosen by the agent, owner can change):**
+  - Limit: **1 GB** for the streamed copies (`Caches/Streams`). After each save, the oldest copies are
+    removed until the folder is under the limit. The copy just saved is never removed.
+  - Sign-out: the streamed copies are **cleared**, because their addresses were minted for the account
+    that signed out. `StreamCache.clearCachedStreams()`, called from `YouTubeSession.signOut`.
+  - Downloads are **not** touched: they live in `Documents/Prism` (`DownloadStore`), not in the cache.
+  - Not built: gapless segment caching (engine slice S2). This only sets the limit and the sign-out rule.
+- **Flacapi (not added):** the v2 API reference does not give the shape of the search results, which
+  are "track/album/artist objects returned by the extension". It also does not say how the master
+  key is sent, and the search needs an extension ID (`service`). Before a provider is written, the owner
+  must give: the server address, the header used for the key, the extension ID to search, and a sample
+  search response from their server.
+- **Fifth bug:** still not named. Needs a description from the owner.
+- Not compiled. Check the sign-out clear and the trim on the Mac (`stream cache:` trace marks).
