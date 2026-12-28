@@ -80,5 +80,5 @@ first. Only replace it if it is missing something.
 - No compiler in the sandbox. Each slice must be built on the owner's machine before it is merged.
 - iOS 15 only. BitChord has known iOS 16 and 17 calls (`LyricLineView.swift`, `LyricsPanel.swift`);
   each one needs a `compat*` replacement.
-- The SE has 2 GB RAM and a 1-core-class CPU. Test with the 200+ song library on the device.
+- The SE (2016) has 2 GB RAM and a dual-core A9 chip. Test with the 200+ song library on the device.
 - GPL-3.0. Keep the BitChord notices in every copied file.
