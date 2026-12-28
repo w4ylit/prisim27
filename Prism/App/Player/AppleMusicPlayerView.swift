@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// The Apple Music player: the visual core of BitChord's player (its `PortraitPlayer`), ported to
-/// run on Prism's `LocalPlayer` and sized for the iPhone SE. What is here: a blurred backdrop, the
-/// cover that shrinks when the music pauses, the current lyric line, the scrubber and transport.
-/// What is not here, because it depends on BitChord's own engine and modules: the canvas
-/// animation, the mesh backdrop, listen-together, and lyric sharing.
+/// run on Prism's `LocalPlayer` and laid out for the iPhone SE. What is here: a blurred backdrop,
+/// the cover (which shrinks when the music pauses), the current lyric line, the scrubber, and the
+/// transport. What is not here, because it depends on BitChord's own engine and modules: the canvas
+/// animation, the mesh backdrop, listen-together, lyric sharing, and the queue page (the Classic
+/// player has the queue).
 ///
 /// Licensed GPL-3.0, as BitChord-iOS is.
 struct AppleMusicPlayerView: View {
@@ -18,39 +19,45 @@ struct AppleMusicPlayerView: View {
     /// The blurred cover behind the page, made once per song.
     @State private var backdrop: UIImage?
 
+    /// Side margin. BitChord uses 30 on phones; 28 keeps the cover big on a 320pt SE.
+    private static let gutter: CGFloat = 28
+    /// The smallest touch target, as in BitChord (44pt).
+    private static let touch: CGFloat = 44
+
     var body: some View {
         ZStack {
             background
             GeometryReader { geo in
                 let insets = ScreenMetrics.safeAreaInsets
+                // What is left under the status bar. The cover takes a share of it; everything else
+                // has a fixed height, so nothing is squeezed on an SE.
                 let usable = max(0, geo.size.height - insets.top - insets.bottom)
-                // Sized from what is left, as the classic player does, so an SE keeps the controls on screen.
-                let side = max(120, min(geo.size.width - 64, usable * 0.36))
+                let side = max(160, min(geo.size.width - Self.gutter * 2, usable * 0.40))
 
                 VStack(spacing: 0) {
                     topBar
-                        .padding(.top, insets.top + 4)
+                        .padding(.top, insets.top)
 
                     Spacer(minLength: 8)
 
                     cover(side: side)
 
-                    Spacer(minLength: 14)
+                    Spacer(minLength: 18)
 
                     titleBlock
-                    lyricLine
-                        .padding(.top, 10)
 
-                    Spacer(minLength: 12)
+                    lyricLine
+                        .padding(.top, 8)
+
+                    Spacer(minLength: 10)
 
                     scrubber
-                    transport
-                        .padding(.top, 10)
 
-                    Spacer(minLength: 8)
+                    transport
+                        .padding(.top, 6)
+                        .padding(.bottom, max(insets.bottom, 12) + 4)
                 }
-                .padding(.horizontal, 24)
-                .padding(.bottom, insets.bottom + 12)
+                .padding(.horizontal, Self.gutter)
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
@@ -71,8 +78,12 @@ struct AppleMusicPlayerView: View {
                     .scaledToFill()
                     .transition(.opacity)
             }
-            // A veil so the text reads on any cover.
-            Color.black.opacity(0.32)
+            // Darker toward the controls, so the transport and the lyric always read.
+            LinearGradient(
+                colors: [Color.black.opacity(0.28), Color.black.opacity(0.58)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
         .ignoresSafeArea()
         .animation(Motion.standard, value: backdrop != nil)
@@ -99,8 +110,8 @@ struct AppleMusicPlayerView: View {
                 app.showPlayer = false
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 44, height: 36)
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: Self.touch, height: Self.touch)
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Close player")
@@ -116,8 +127,9 @@ struct AppleMusicPlayerView: View {
             Spacer()
 
             // Balances the close button, so the label stays centred.
-            Color.clear.frame(width: 44, height: 36)
+            Color.clear.frame(width: Self.touch, height: Self.touch)
         }
+        .frame(height: Self.touch)
     }
 
     // MARK: - Cover
@@ -134,14 +146,14 @@ struct AppleMusicPlayerView: View {
                 ZStack {
                     Theme.panel
                     Image(systemName: "music.note")
-                        .font(.system(size: side * 0.3, weight: .light))
+                        .font(.system(size: side * 0.28, weight: .light))
                         .foregroundColor(ink.tertiary)
                 }
             }
         }
         .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .shadow(color: Color.black.opacity(0.35), radius: 18, y: 8)
+        .shadow(color: Color.black.opacity(0.4), radius: 20, y: 10)
         .scaleEffect(scale)
         .animation(Motion.gentle, value: player.isPlaying)
         .frame(maxWidth: .infinity)
@@ -150,7 +162,7 @@ struct AppleMusicPlayerView: View {
     // MARK: - Title
 
     private var titleBlock: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 3) {
             Text(player.current?.title ?? "Nothing playing")
                 .font(Theme.title(20))
                 .foregroundColor(ink.primary)
@@ -171,23 +183,28 @@ struct AppleMusicPlayerView: View {
 
     // MARK: - Lyrics
 
-    /// One line at a time, the line being sung. Untimed lyrics show nothing here, by the same rule as
-    /// the rest of the app.
+    /// One line at a time, the line being sung, in a fixed-height slot so the controls never move.
+    /// Untimed lyrics show nothing here, as in the rest of the app.
     @ViewBuilder
     private var lyricLine: some View {
-        if let index = player.focusLineIndex, let lines = player.lyrics?.lines, lines.indices.contains(index) {
-            Text(lines[index].text)
-                .font(Theme.body(15))
-                .foregroundColor(ink.primary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .id(index)
-                .transition(.opacity)
-                .animation(Motion.quick, value: index)
-        } else {
-            Color.clear.frame(height: 36)
+        let index = player.focusLineIndex
+        let lines = player.lyrics?.lines ?? []
+        ZStack {
+            if let index, lines.indices.contains(index) {
+                Text(lines[index].text)
+                    .font(Theme.body(16))
+                    .foregroundColor(ink.primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .frame(maxWidth: .infinity)
+                    .id(index)
+                    .transition(.opacity)
+            }
         }
+        .frame(height: 46)
+        .frame(maxWidth: .infinity)
+        .animation(Motion.quick, value: index)
     }
 
     // MARK: - Scrubber
@@ -204,16 +221,24 @@ struct AppleMusicPlayerView: View {
         VStack(spacing: 6) {
             GeometryReader { geo in
                 let width = geo.size.width
+                let scrubbing = scrubFraction != nil
                 ZStack(alignment: .leading) {
                     Capsule()
-                        .fill(ink.primary.opacity(0.28))
-                        .frame(height: 4)
+                        .fill(ink.primary.opacity(0.26))
+                        .frame(height: scrubbing ? 6 : 4)
                     Capsule()
                         .fill(ink.primary)
-                        .frame(width: max(0, width * progress), height: 4)
+                        .frame(width: max(0, width * progress), height: scrubbing ? 6 : 4)
+                    if scrubbing {
+                        Circle()
+                            .fill(ink.primary)
+                            .frame(width: 12, height: 12)
+                            .offset(x: max(0, min(width - 12, width * progress - 6)))
+                    }
                 }
                 .frame(height: 24)
                 .contentShape(Rectangle())
+                .animation(Motion.quick, value: scrubbing)
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { value in
@@ -244,18 +269,24 @@ struct AppleMusicPlayerView: View {
 
     // MARK: - Transport
 
+    /// Five keys across the width: shuffle, back, play, forward, repeat. Play is the largest and
+    /// sits at the centre, where the thumb rests.
     private var transport: some View {
-        HStack {
+        HStack(spacing: 0) {
             modeButton(symbol: "shuffle", active: player.shuffle) {
                 player.shuffle.toggle()
             }
-            Spacer()
-            controlButton(symbol: "backward.fill", size: 26) { player.previous() }
-            Spacer()
+            .frame(maxWidth: .infinity)
+
+            controlButton(symbol: "backward.fill", size: 28) { player.previous() }
+                .frame(maxWidth: .infinity)
+
             playButton
-            Spacer()
-            controlButton(symbol: "forward.fill", size: 26) { player.next() }
-            Spacer()
+                .frame(maxWidth: .infinity)
+
+            controlButton(symbol: "forward.fill", size: 28) { player.next() }
+                .frame(maxWidth: .infinity)
+
             modeButton(symbol: player.repeatMode.symbol, active: player.repeatMode != .off) {
                 switch player.repeatMode {
                 case .off: player.repeatMode = .all
@@ -263,7 +294,9 @@ struct AppleMusicPlayerView: View {
                 case .one: player.repeatMode = .off
                 }
             }
+            .frame(maxWidth: .infinity)
         }
+        .frame(height: 72)
     }
 
     private var playButton: some View {
@@ -276,12 +309,12 @@ struct AppleMusicPlayerView: View {
                         .tint(ink.primary)
                 } else {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 34, weight: .semibold))
-                        // Nudged right so the triangle looks centred, as in BitChord.
-                        .offset(x: player.isPlaying ? 0 : 2)
+                        .font(.system(size: 38, weight: .semibold))
+                        // The play triangle sits optically right of centre; nudge it.
+                        .offset(x: player.isPlaying ? 0 : 3)
                 }
             }
-            .frame(width: 64, height: 64)
+            .frame(width: 72, height: 72)
             .contentShape(Rectangle())
         }
         .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
@@ -291,7 +324,7 @@ struct AppleMusicPlayerView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
-                .frame(width: 52, height: 52)
+                .frame(width: 56, height: 56)
                 .contentShape(Rectangle())
         }
     }
@@ -299,9 +332,9 @@ struct AppleMusicPlayerView: View {
     private func modeButton(symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundColor(active ? ink.primary : ink.tertiary)
-                .frame(width: 40, height: 40)
+                .frame(width: Self.touch, height: Self.touch)
                 .contentShape(Rectangle())
         }
     }

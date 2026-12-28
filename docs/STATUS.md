@@ -2103,7 +2103,7 @@ false failure on the tests. It now does.
 - Player: the queue only (sections, handles, remove, Clear on the upcoming songs). Owner's review
   is needed before the rest of the player is copied.
 
-## 8. Build 389 (Arena agent)
+## 8. Builds 389–390 (Arena agent)
 
 - Appearance: a Player style menu (Classic, Full screen, Apple Music) sits at the top. The
   full-screen toggle is gone; Full screen is now a style. Start screen moved to the bottom. The
@@ -2112,6 +2112,9 @@ false failure on the tests. It now does.
   `PortraitPlayer` core (blurred backdrop, shrinking cover, lyric line, scrubber, transport) onto
   `LocalPlayer`. Not ported: the canvas animation, the mesh backdrop, listen-together and
   lyric sharing. These depend on BitChord's engine.
+- Apple Music layout (390): fixed heights for the lyric, scrubber and transport; the cover takes
+  40% of the space left under the status bar (about 219pt on an SE). Queue is not on this page;
+  it stays in the Classic player.
 - Discover: cards are 2-column coloured tiles (BitChord's Explore look, 100pt, `MoodColor`).
   Lists are unchanged. Discover still needs SwiftyTube on.
 - Not compiled. No Swift toolchain in the sandbox.
