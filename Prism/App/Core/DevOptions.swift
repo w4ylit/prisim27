@@ -50,7 +50,8 @@ final class ListLayout: ObservableObject {
     }
 
     private init() {
-        virtualized = UserDefaults.standard.object(forKey: Keys.virtualized) as? Bool ?? false
+        // On by default: long lists build rows as they scroll in, which is what keeps the 200+ song pages smooth.
+        virtualized = UserDefaults.standard.object(forKey: Keys.virtualized) as? Bool ?? true
     }
 }
 

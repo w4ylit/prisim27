@@ -144,11 +144,17 @@ final class RemoteAutoplay: ObservableObject {
     /// at once ran the add-on search, the queue fetch and the next download on top of the song that
     /// had just started, and the listener heard it stop until a rewind.
     private static let runwayDelay: UInt64 = 35_000_000_000
+    /// How long after a song starts its successor is resolved. BitChord warms the next track after 2 s.
+    private static let prefetchDelay: UInt64 = 3_000_000_000
 
     /// Called whenever a track starts: keep the runway full, once the track has been playing a while.
     func trackStarted(_ track: Track, player: LocalPlayer) {
         guard let remote = origin[track.id] else { return }
         Task {
+            // The next song's address is resolved early, so it is ready when this one ends. It used to wait
+            // for the runway, which left a short song's successor unresolved at the boundary.
+            try? await Task.sleep(nanoseconds: Self.prefetchDelay)
+            self.prefetch(player: player)
             try? await Task.sleep(nanoseconds: Self.runwayDelay)
             await self.topUp(after: remote, player: player)
             self.prefetch(player: player)

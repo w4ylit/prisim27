@@ -2264,3 +2264,24 @@ The owner chose to skip these for now. Nothing here is started, and none of it s
   search response from their server.
 - **Fifth bug:** still not named. Needs a description from the owner.
 - Not compiled. Check the sign-out clear and the trim on the Mac (`stream cache:` trace marks).
+
+## 21. Build 402: smoothness, part 1 (Arena agent)
+
+Comparison with BitChord (section 20 of the previous round) led to these four items. Status of each:
+
+1. **Preload the next track: partly done, now sooner.** Remote-queue songs already had a one-ahead
+   prefetch (`RemoteAutoplay`), but it waited 35 s after each track started. It now starts after 3 s
+   (`prefetchDelay`), the same idea as BitChord's 2 s warm-up. The 35 s runway still gates the queue top-up.
+   Not done: pre-buffering the player item itself (BitChord's gapless deck). That is engine slice S2.
+2. **Lazy lists: done.** The "Lazy lists" Dev toggle (`ListStack`) defaulted to **off**, so the long lists
+   were not lazy. The default is now **on** (revert in Dev Settings). Six long lists moved from `VStack` to
+   `ListStack`: Downloads, artist songs, account history, the home tracks group, the playlists menu, and
+   Discover section items. Lyric lines were left alone: their focus scroll depends on the current layout.
+3. **Perception (`@Observable`): not done.** Converting `LocalPlayer` and the other 132 `@Published`
+   properties means changing every view that observes them. That is a multi-build change and cannot be
+   checked without a compile. Needs its own batch and the Perception package decision.
+4. **Disk audio cache with read-ahead: not done.** BitChord's cache is about 3,900 lines around an
+   `AVAssetResourceLoaderDelegate`. Prism's existing "Mixed" saved copy is the nearest thing. Needs its own batch.
+
+- Not compiled. On the SE, check: the 200+ song pages (scroll smoothness), the Dev toggle off vs on, and the
+  next song starting without a gap on a short track.

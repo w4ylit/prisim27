@@ -100,7 +100,7 @@ struct DiscoverScreen: View {
                     }
                 }
             } else {
-                VStack(spacing: 0) {
+                ListStack(spacing: 0) {
                     ForEach(section.items) { item in
                         row(item)
                     }

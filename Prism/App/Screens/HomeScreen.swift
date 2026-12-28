@@ -1057,7 +1057,7 @@ struct AlbumDetailScreen: View {
     // MARK: - Rows
 
     private var rows: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        ListStack(alignment: .leading, spacing: 0) {
             ShelfTitle(text: "Songs")
             ForEach(Array(group.tracks.enumerated()), id: \.element.id) { index, track in
                 Button {

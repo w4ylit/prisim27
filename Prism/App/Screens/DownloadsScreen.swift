@@ -138,7 +138,7 @@ struct DownloadsScreen: View {
     }
 
     private var list: some View {
-        VStack(spacing: 0) {
+        ListStack(spacing: 0) {
             ForEach(downloads.tracks) { track in
                 Button {
                     if selecting {

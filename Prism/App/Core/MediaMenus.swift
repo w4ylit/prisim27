@@ -318,7 +318,7 @@ struct AddToPlaylistSheet: View {
             ZStack {
                 Theme.background.ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 0) {
+                    ListStack(alignment: .leading, spacing: 0) {
                         if loading {
                             ProgressView()
                                 .padding(.vertical, 24)

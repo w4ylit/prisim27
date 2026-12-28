@@ -114,7 +114,7 @@ struct AccountScreen: View {
             PillButton(title: "Play", systemImage: "play.fill", prominent: true) {
                 play(from: 0)
             }
-            VStack(spacing: 0) {
+            ListStack(spacing: 0) {
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                     Button {
                         play(from: index)
