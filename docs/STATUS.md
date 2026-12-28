@@ -2298,3 +2298,30 @@ The owner chose the Perception package over the compat helpers (plan §5 item 1)
   the conversion starts.
 - Still open from the performance list: the disk audio cache with read-ahead (item 4 above), and pre-buffering
   the next player item (engine S2).
+
+## 23. @Observable batch: recipe, not yet applied (Arena agent)
+
+Measured before touching code. `LocalPlayer` is `ObservableObject` with 18 `@Published`, injected into
+39 files, with 40 `@EnvironmentObject private var player: LocalPlayer` declarations. Findings:
+
+- No Combine subscriptions on `LocalPlayer` publishers, and no `$player.` bindings. The conversion has no
+  publisher plumbing to rewrite.
+- The Perception backport (2.0.12, iOS 15) provides `Environment(LocalPlayer.self)` and
+  `View.environment(_:)` for `@Perceptible` objects.
+
+Recipe, to apply in one batch on the Mac:
+
+1. `LocalPlayer`: `@Perceptible` on the class, drop `ObservableObject` and every `@Published`, keep
+   `private(set)` and `didSet`. Add `@PerceptionIgnored` to any non-UI stored property (timers, engines).
+2. `PrismApp.swift`: `@StateObject private var player` becomes `@State private var player`, and
+   `.environmentObject(player)` becomes `.environment(player)`.
+3. Each of the 39 files: `@EnvironmentObject private var player: LocalPlayer` becomes
+   `@Environment(LocalPlayer.self) private var player: LocalPlayer`.
+4. Every view `body` (and any subview computed property) that reads `player` is wrapped in
+   `WithPerceptionTracking { }`. This is the risky step: a missed view goes stale without a compile error.
+   Check each file by hand.
+
+Risk: silent stale UI on the phone if step 4 is missed. The Dev "Lazy lists" toggle pattern is a model
+for a revert switch: keep the `ObservableObject` path behind a Dev flag for one build.
+
+Not started: the disk audio cache with read-ahead (performance item 1).
