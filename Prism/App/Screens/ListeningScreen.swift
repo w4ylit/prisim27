@@ -353,6 +353,10 @@ private struct ChipPage: View {
             top = ListeningFacts.top(chip, plays: plays)
             guard ready else { return }
             await load()
+            // Artists get their own photographs once the list is shown.
+            if chip == .artists {
+                top = await ListeningFacts.withArtistPhotos(top)
+            }
         }
         .onChange(of: plays.count) { _ in top = ListeningFacts.top(chip, plays: plays) }
     }

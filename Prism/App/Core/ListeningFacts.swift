@@ -74,6 +74,30 @@ enum ListeningFacts {
 
     // MARK: - The top five
 
+    /// The same entries with each artist's own photograph, read from the artist's page in parallel.
+    /// An artist with no photo, or no page, keeps no artwork. The list is shown first and this follows.
+    static func withArtistPhotos(_ entries: [Entry]) async -> [Entry] {
+        let photos: [String: String] = await withTaskGroup(of: (String, String?).self) { group in
+            for entry in entries {
+                guard let channel = entry.artistID else { continue }
+                group.addTask {
+                    let url = try? await YTArtist.page(browseID: channel)
+                    return (entry.id, url?.artworkURL?.absoluteString)
+                }
+            }
+            var found: [String: String] = [:]
+            for await (id, url) in group {
+                if let url { found[id] = url }
+            }
+            return found
+        }
+        return entries.map { entry in
+            guard let url = photos[entry.id] else { return entry }
+            return Entry(id: entry.id, name: entry.name, subtitle: entry.subtitle, plays: entry.plays,
+                         artwork: url, artistID: entry.artistID)
+        }
+    }
+
     /// The most played entries for a chip, most played first.
     static func top(_ chip: ListeningChip, plays: [ListeningPlay], limit: Int = 5) -> [Entry] {
         let groups = grouped(chip, plays: plays)

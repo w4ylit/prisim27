@@ -2218,3 +2218,15 @@ false failure on the tests. It now does.
 - **Not done in this batch:** artist images (bug 4), the queue album fix, the Core Animation backdrop
   toggle, metadata providers and add-ons (Flacapi, Mornye), and the lyric transition check (bug 3).
 - Not compiled. Check on the Mac.
+
+## 17. Build 399 (Arena agent)
+
+- **Queue album:** the queue's panel rows (`InnerTube.panelTrack`) read only the artist from the byline
+  and set the album to "". The byline's second segment ("Artist • Album • Year") is now the album when it
+  is an album (`isAlbumSegment` skips years, view counts, "Topic", and the type words). A video's
+  byline ("Channel • 1.2M views") still gives no album.
+- **Artist photos (bug 4):** the artist list showed no photo. `ListeningFacts.withArtistPhotos` reads
+  each top artist's page in parallel, and `ListeningScreen` applies the photos once the list is shown.
+- **Core Animation backdrop:** already in place, with the Dev toggle "Backdrop motion on Core Animation"
+  (default on, so it can be reverted). No change.
+- Not compiled. Check the queue album, the artist photos, and the Core Animation revert on the Mac.

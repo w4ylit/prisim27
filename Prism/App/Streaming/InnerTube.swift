@@ -737,20 +737,33 @@ enum InnerTube {
         // Byline runs read "Artist • Topic" or "Artist • Album" with the
         // separators as their own runs; the first name is the one worth keeping.
         let byline = text(of: render["longBylineText"]) ?? ""
-        let artist = byline
+        let segments = byline
             .split(separator: "•")
-            .first
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let artist = segments.first ?? ""
+        // A song's byline is "Artist • Album • Year" in the queue; a video's is "Channel • 1.2M views".
+        // The second segment is the album only when it is not one of those other things.
+        let album = segments.dropFirst().first(where: isAlbumSegment) ?? ""
         let duration = text(of: render["lengthText"]).flatMap { seconds(from: $0) } ?? 0
 
         return RemoteTrack(
             id: id,
             title: title,
             artist: artist,
-            album: "",
+            album: album,
             duration: duration,
             artworkURL: largestThumbnail(in: render)
         )
+    }
+
+    /// Whether a byline segment names an album: not empty, not a year, not a view count, and not one of
+    /// the words YouTube puts in bylines in place of an album.
+    static func isAlbumSegment(_ segment: String) -> Bool {
+        let lower = segment.lowercased()
+        if segment.isEmpty || segment.count < 2 { return false }
+        if Int(segment) != nil { return false }                       // a year
+        if lower.contains("view") || lower.contains("subscriber") { return false }
+        return !["topic", "song", "video", "single", "ep", "album"].contains(lower)
     }
 
     /// A text node is either `{simpleText}` or `{runs:[{text}]}`, and which one
