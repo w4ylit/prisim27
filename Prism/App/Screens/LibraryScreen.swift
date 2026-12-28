@@ -1,20 +1,15 @@
 import SwiftUI
 
-/// Library: songs, albums and artists over the same filtered list, with the
-/// real format readout on every row.
+/// Library: albums and artists as shelves of square cards (BitChord's Library), with Show all
+/// opening the full grid or list, then the songs with the real format readout on every row.
 struct LibraryScreen: View {
-    enum Mode: String, CaseIterable, Identifiable {
-        case songs, albums, artists
-
-        var id: String { rawValue }
-        var title: String { rawValue.capitalized }
-    }
-
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var library: LocalLibrary
     @EnvironmentObject private var player: LocalPlayer
-    @State private var mode: Mode = .songs
+    /// Show all on the Albums and Artists shelves: the full grid or list instead of five cards.
+    @State private var showAllAlbums = false
+    @State private var showAllArtists = false
     @AppStorage("prism.library.albumSort.v1") private var albumSortRaw = LibraryAlbumSort.name.rawValue
     @AppStorage("prism.library.albumColumns.v1") private var albumColumns = 2
     @State private var showImporter = false
@@ -102,17 +97,9 @@ struct LibraryScreen: View {
                         .buttonStyle(.plain)
                     }
 
-                    segmented
-
-                    switch mode {
-                    case .songs:
-                        songList
-                    case .albums:
-                        albumControls
-                        albumGrid
-                    case .artists:
-                        artistList
-                    }
+                    albumsShelf
+                    artistsShelf
+                    songsShelf
                 }
                 .padding(.horizontal, Theme.gutter)
                 .background(StickyScrollTracker(space: "library"))
@@ -200,22 +187,76 @@ struct LibraryScreen: View {
         return Double(index) / 12.0 < fraction
     }
 
-    private var segmented: some View {
-        HStack(spacing: 6) {
-            ForEach(Mode.allCases) { entry in
-                let selected = entry == mode
-                Button(action: { mode = entry }) {
-                    Text(entry.title.uppercased())
-                        .font(Theme.micro(10))
-                        .tracking(1.1)
-                        .foregroundColor(selected ? Theme.background : Theme.textSecondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(selected ? Theme.textPrimary : Theme.panel)
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+    /// BitChord's Library shelves: a heading, then a row of at most five square cards. Show all
+    /// turns the row into the full grid (albums, with the sort and column controls) or list.
+    private var albumsShelf: some View {
+        let albums = sortedAlbums
+        return VStack(alignment: .leading, spacing: 0) {
+            if !albums.isEmpty {
+                ShelfHeading(title: "Albums", subtitle: Fmt.count(albums.count, "album"),
+                             showAllTitle: showAllAlbums ? "Show less" : "Show all",
+                             onShowAll: albums.count > Self.shelfCap ? { showAllAlbums.toggle() } : nil)
+                if showAllAlbums {
+                    albumControls
+                        .padding(.bottom, 6)
+                    albumGrid
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: ShelfMetrics.cardSpacing) {
+                            ForEach(Array(albums.prefix(Self.shelfCap))) { album in
+                                NavigationLink(destination: AlbumDetailScreen(group: album)) {
+                                    ShelfCard(width: ShelfMetrics.cardWidth, title: album.title, subtitle: album.subtitle) {
+                                        ArtworkView(image: album.artwork, size: ShelfMetrics.cardWidth, radius: 12)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
                 }
-                .buttonStyle(.plain)
             }
+        }
+        .padding(.bottom, ShelfMetrics.shelfBottom)
+    }
+
+    private var artistsShelf: some View {
+        let artists = library.artists
+        return VStack(alignment: .leading, spacing: 0) {
+            if !artists.isEmpty {
+                ShelfHeading(title: "Artists", subtitle: Fmt.count(artists.count, "artist"),
+                             showAllTitle: showAllArtists ? "Show less" : "Show all",
+                             onShowAll: artists.count > Self.shelfCap ? { showAllArtists.toggle() } : nil)
+                if showAllArtists {
+                    artistList
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: ShelfMetrics.cardSpacing) {
+                            ForEach(Array(artists.prefix(Self.shelfCap))) { artist in
+                                NavigationLink(destination: AlbumDetailScreen(group: artist)) {
+                                    ShelfCard(width: ShelfMetrics.cardWidth, title: artist.title,
+                                              subtitle: Fmt.count(artist.tracks.count, "song")) {
+                                        ArtworkView(image: artist.artwork, size: ShelfMetrics.cardWidth, radius: 12)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+        }
+        .padding(.bottom, ShelfMetrics.shelfBottom)
+    }
+
+    /// Five cards to a row, as BitChord's library shelves.
+    private static let shelfCap = 5
+
+    private var songsShelf: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ShelfHeading(title: "Songs", subtitle: Fmt.count(library.tracks.count, "song"))
+            songList
         }
     }
 

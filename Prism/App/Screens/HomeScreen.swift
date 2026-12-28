@@ -11,6 +11,8 @@ struct HomeScreen: View {
     @ObservedObject private var feed = HomeFeed.shared
     @EnvironmentObject private var session: YouTubeSession
     @ObservedObject private var log = PlayLog.shared
+    /// BitChord's Recents toggle: four-track columns (true) or big cards (false), remembered.
+    @AppStorage("prism.home.recentsList") private var recentsList = true
 
     /// The local sections are computed once, not on every render: a daily selection from a
     /// library of thousands is a sort, and the body redraws whenever the feed or the clock does.
@@ -96,8 +98,15 @@ struct HomeScreen: View {
                     }
 
                     if !recent.isEmpty {
-                        ShelfTitle(text: "Listen again")
-                        recentShelf(recent)
+                        HStack(alignment: .center, spacing: 8) {
+                            ShelfTitle(text: "Listen again")
+                            recentLayoutToggle
+                        }
+                        if recentsList {
+                            recentColumns(recent)
+                        } else {
+                            recentHeroes(recent)
+                        }
                     }
 
                     if !library.albums.isEmpty {
@@ -494,6 +503,8 @@ struct HomeScreen: View {
             .padding(.vertical, 6)
         }
 
+        // The first shelf of cards (not songs) leads with big cards, as BitChord's Home does.
+        let heroIndex = feed.shelves.firstIndex { !$0.items.isEmpty && !$0.items.allSatisfy({ $0.videoID != nil }) }
         ForEach(Array(feed.shelves.enumerated()), id: \.element.id) { index, shelf in
             // A Group gives the conditional one view, so the transition and animation below attach to it.
             Group {
@@ -502,7 +513,11 @@ struct HomeScreen: View {
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         shelfHeader(shelf)
-                        shelfRow(shelf)
+                        if index == heroIndex {
+                            heroRow(shelf)
+                        } else {
+                            shelfRow(shelf)
+                        }
                     }
                 }
             }
@@ -712,18 +727,38 @@ struct HomeScreen: View {
     }
 
     private func card(_ item: HomeItem) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            RemoteArtwork(url: item.artworkURL, size: 104, radius: 8)
-            Text(item.title)
-                .font(Theme.body(12))
-                .foregroundColor(Theme.textPrimary)
-                .lineLimit(1)
-            Text(item.subtitle)
-                .font(Theme.micro(10))
-                .foregroundColor(Theme.textTertiary)
-                .lineLimit(1)
+        ShelfCard(width: ShelfMetrics.cardWidth, title: item.title, subtitle: item.subtitle) {
+            RemoteArtwork(url: item.artworkURL, size: ShelfMetrics.cardWidth, radius: 12)
         }
-        .frame(width: 104, alignment: .leading)
+    }
+
+    /// BitChord's HeroCardsRow: big cards, 70% of the screen wide, so the next one peeks in.
+    private func heroRow(_ shelf: HomeShelf) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: ShelfMetrics.cardSpacing) {
+                ForEach(shelf.items) { item in
+                    feedHero(item)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    /// One hero card, opening what a card in the row opens.
+    @ViewBuilder
+    private func feedHero(_ item: HomeItem) -> some View {
+        let hero = HeroCard(width: ShelfMetrics.heroWidth, title: item.title, subtitle: item.subtitle) { side in
+            RemoteArtwork(url: item.artworkURL, size: side, radius: 0)
+        }
+        if let browseID = item.browseID, item.videoID == nil {
+            NavigationLink(destination: RemoteDestination(title: item.title, browseID: browseID)) { hero }
+                .buttonStyle(RowPressStyle())
+                .homeItemMenu(item)
+        } else {
+            Button { play(item) } label: { hero }
+                .buttonStyle(RowPressStyle())
+                .homeItemMenu(item)
+        }
     }
 
     /// A song card starts playback through the same chain the search results use,
@@ -740,22 +775,62 @@ struct HomeScreen: View {
         return Double(index) / 12.0 < fraction
     }
 
-    private func recentShelf(_ items: [Track]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                ForEach(items) { track in
-                    Button(action: {
-                        player.play(track, in: items)
-                    }) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ArtworkView(image: track.artwork, size: 96, radius: 10)
-                            Text(track.title)
-                                .font(Theme.title(13))
-                                .foregroundColor(Theme.textPrimary)
-                                .lineLimit(1)
-                                .padding(.top, 6)
+    /// BitChord's list layout: four tracks to a column, the columns paged sideways.
+    private func recentColumns(_ items: [Track]) -> some View {
+        let columns = stride(from: 0, to: items.count, by: 4).map { start in
+            Array(items[start..<min(start + 4, items.count)])
+        }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                    VStack(spacing: 0) {
+                        ForEach(column) { track in
+                            recentTrackRow(track, in: items)
                         }
-                        .frame(width: 96, alignment: .leading)
+                    }
+                    .frame(width: ShelfMetrics.trackColumnWidth, alignment: .top)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func recentTrackRow(_ track: Track, in items: [Track]) -> some View {
+        Button {
+            player.play(track, in: items)
+        } label: {
+            HStack(spacing: 12) {
+                ArtworkView(image: track.artwork, size: 48, radius: 7)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text(track.artistKey)
+                        .font(.system(size: 12))
+                        .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { TrackMenuItems(track: track) }
+    }
+
+    /// BitChord's grid layout for Recents: big cards, as the other shelves draw them.
+    private func recentHeroes(_ items: [Track]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: ShelfMetrics.cardSpacing) {
+                ForEach(items) { track in
+                    Button {
+                        player.play(track, in: items)
+                    } label: {
+                        HeroCard(width: ShelfMetrics.heroWidth, title: track.title, subtitle: track.artistKey) { side in
+                            ArtworkView(image: track.artwork, size: side, radius: 0)
+                        }
                     }
                     .buttonStyle(.plain)
                     .contextMenu { TrackMenuItems(track: track) }
@@ -765,12 +840,29 @@ struct HomeScreen: View {
         }
     }
 
+    /// The button that flips Recents between its two layouts, as BitChord's heading does.
+    private var recentLayoutToggle: some View {
+        Button {
+            recentsList.toggle()
+        } label: {
+            Image(systemName: recentsList ? "square.grid.2x2" : "list.bullet")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundColor(Theme.textSecondary)
+                .frame(width: 32, height: 32)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(recentsList ? "Show as big cards" : "Show as a list")
+    }
+
     private var albumShelf: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 12) {
                 ForEach(library.albums) { album in
                     NavigationLink(destination: AlbumDetailScreen(group: album)) {
-                        GroupCard(group: album, width: 132)
+                        ShelfCard(width: ShelfMetrics.cardWidth, title: album.title, subtitle: album.subtitle) {
+                            ArtworkView(image: album.artwork, size: ShelfMetrics.cardWidth, radius: 12)
+                        }
                     }
                     .buttonStyle(.plain)
                 }
@@ -988,7 +1080,7 @@ struct AlbumDetailScreen: View {
                         Text("\(index + 1)")
                             .font(Theme.mono(11))
                             .foregroundColor(
-                                player.current?.id == track.id ? Theme.accent : Theme.textTertiary
+                                player.current?.id == track.id ? keyTint : Theme.textTertiary
                             )
                             .frame(width: 20, alignment: .center)
 
@@ -996,7 +1088,7 @@ struct AlbumDetailScreen: View {
                             Text(track.title)
                                 .font(Theme.title(15))
                                 .foregroundColor(
-                                    player.current?.id == track.id ? Theme.accent : Theme.textPrimary
+                                    player.current?.id == track.id ? keyTint : Theme.textPrimary
                                 )
                                 .lineLimit(1)
                             Text(track.artistKey)
@@ -1018,13 +1110,17 @@ struct AlbumDetailScreen: View {
                         }
                     }
                     .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(player.current?.id == track.id ? keyTint.opacity(0.14) : Color.clear)
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
                     TrackMenuItems(track: track, onInfo: { infoTrack = track })
                 }
-                Divider().background(Theme.edge).padding(.leading, 32)
+                Divider().background(keyTint.opacity(0.22)).padding(.leading, 32)
             }
         }
         .sheet(item: $infoTrack) { track in
