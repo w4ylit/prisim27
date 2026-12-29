@@ -1230,7 +1230,11 @@ private struct PlayerBody: View {
                     Image(systemName: "line.3.horizontal")
                         .font(.subheadline.weight(.semibold))
                         .foregroundColor(ink.tertiary)
-                        .frame(width: 16)
+                        .frame(width: 16, height: 44)
+                        .contentShape(Rectangle())
+                        // The reorder lives on the handle only. On the whole row, its long press held
+                        // the list's touches and stopped the queue from scrolling.
+                        .simultaneousGesture(queueReorder(from: index))
                 }
                 ArtworkView(image: track.artwork, size: 42, radius: 7)
                 // The text column takes what is left and cuts its own lines. Its width is set here,
@@ -1283,9 +1287,9 @@ private struct PlayerBody: View {
         .background(GeometryReader { geo in
             Color.clear.onAppear { if rowHeight == 0 { rowHeight = geo.size.height } }
         })
-        // Long press, then drag, to move a song among the upcoming ones. Each step is committed as it
-        // happens, so letting go keeps the order. The playing song and the ones before it do not move.
-        .simultaneousGesture(queueReorder(from: index))
+        // Long press on the handle, then drag, to move a song among the upcoming ones. Each step is
+        // committed as it happens, so letting go keeps the order. The playing song and the ones before
+        // it do not move.
         // The playing song is not removed from here; the rest are.
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if !isCurrent {
