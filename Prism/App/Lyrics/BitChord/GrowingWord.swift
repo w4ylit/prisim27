@@ -16,15 +16,15 @@ import Foundation
 /// long it is held — while the frame only ever asks where in the move a given letter has
 /// got to. Letters are counted in UTF-16 units, as on Android; the words that qualify
 /// (see `canGrow`) are ones where that is also one unit per visible letter.
-public struct GrowingWord: Sendable, Hashable {
+struct GrowingWord: Sendable, Hashable {
     /// Which of the line's words this is.
-    public let index: Int
-    public let startMs: Int
-    public let endMs: Int
+    let index: Int
+    let startMs: Int
+    let endMs: Int
     /// When the last letter has finished moving and is just sitting lifted.
-    public let restsAtMs: Int
+    let restsAtMs: Int
     /// How many letters (UTF-16 units) the word has.
-    public let letterCount: Int
+    let letterCount: Int
 
     private let scalePeak: [Float]
     private let shiftPeak: [Float]
@@ -86,7 +86,7 @@ public struct GrowingWord: Sendable, Hashable {
     /// `CharGrowth.shift` in ems, so the caller converts once with the font size it is
     /// actually drawing at. A value type, so sampling every letter every frame allocates
     /// nothing (Android wrote into a reused object for the same reason).
-    public func sample(_ charIndex: Int, _ positionMs: Int) -> CharGrowth {
+    func sample(_ charIndex: Int, _ positionMs: Int) -> CharGrowth {
         guard scalePeak.indices.contains(charIndex) else { return CharGrowth() }
         let span = Float(max(endMs - startMs, 1))
         let elapsed = Float(positionMs - startMs) - Float(charIndex) * span * GrowConstants.stagger
@@ -123,17 +123,17 @@ public struct GrowingWord: Sendable, Hashable {
 }
 
 /// Where one letter of a `GrowingWord` is.
-public struct CharGrowth: Sendable, Hashable {
+struct CharGrowth: Sendable, Hashable {
     /// Swell, about the letter's own centre. 1 is the letter as laid out.
-    public var scale: Float = 1
+    var scale: Float = 1
     /// Lean away from the middle of the word, in ems.
-    public var shift: Float = 0
+    var shift: Float = 0
     /// Lift, in multiples of the ordinary sung-word rise.
-    public var rise: Float = 0
+    var rise: Float = 0
     /// Bloom, 0…1, at its own peak partway up rather than at the top.
-    public var bloom: Float = 0
+    var bloom: Float = 0
 
-    public init(scale: Float = 1, shift: Float = 0, rise: Float = 0, bloom: Float = 0) {
+    init(scale: Float = 1, shift: Float = 0, rise: Float = 0, bloom: Float = 0) {
         self.scale = scale
         self.shift = shift
         self.rise = rise
