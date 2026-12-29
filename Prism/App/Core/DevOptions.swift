@@ -81,7 +81,7 @@ final class PortSwitches: ObservableObject {
     private enum Keys {
         static let swiftyTube = "prism.dev.swiftyTube.v1"
         static let videoMuxed = "prism.dev.videoMuxed.v1"
-        static let bitChordStreams = "prism.dev.bitChordStreams.v1"
+        static let bitChordStreams = "prism.dev.bitChordStreams.v2"
     }
 
     private init() {

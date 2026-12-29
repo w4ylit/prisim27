@@ -12,6 +12,12 @@ import StreamResolution
 enum BitChordYouTube {
     private static let resolver = StreamResolver.standard()
 
+    /// Creates the resolver now, at launch, so it is ready before the add-ons are warmed and its first
+    /// song does not pay for it. Safe to call more than once: the resolver is created once.
+    static func warm() {
+        _ = resolver
+    }
+
     /// A playable audio address for `videoID`, in the shape the rest of the streaming code expects.
     /// Nil on any failure, and nil while the Dev switch is off.
     static func format(videoID: String) async -> YouTubeAudio.Format? {

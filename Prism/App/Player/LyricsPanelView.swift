@@ -825,7 +825,7 @@ enum LyricsSpacing {
     /// Row padding above and below each line (so two rows are twice this apart).
     static let plain: CGFloat = 0
     static let apple: CGFloat = 0
-    static let trop: CGFloat = 3
-    static let mornye: CGFloat = 4
-    static let bitchord: CGFloat = 6
+    static let trop: CGFloat = 0
+    static let mornye: CGFloat = 0
+    static let bitchord: CGFloat = 0
 }

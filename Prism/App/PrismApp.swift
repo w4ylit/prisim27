@@ -37,6 +37,8 @@ struct PrismApp: App {
                     // finishes, so an offline launch already has something to play.
                     library.mergeDownloads(downloads.tracks)
                     library.scan()
+                    // The BitChord resolver is created before the add-ons are warmed, so it is ready first.
+                    BitChordYouTube.warm()
                     StreamCache.shared.warmAddons()
                 }
                 // At launch the network is often still coming up, so the add-ons are warmed again
