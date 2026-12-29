@@ -9,6 +9,18 @@ struct PrismApp: App {
     @ObservedObject private var network = NetworkStatus.shared
     @ObservedObject private var downloads = DownloadStore.shared
 
+    init() {
+        // One cache for what the listener sees: covers, artist photos and the GET metadata behind
+        // them. Set before the first request, so nothing lands in the old cache. 256 MB on disk, as
+        // the owner asked; songs have their own 256 MB in StreamCache. POST requests (InnerTube
+        // metadata) are not cached by URLCache.
+        URLCache.shared = URLCache(
+            memoryCapacity: 16 * 1024 * 1024,
+            diskCapacity: 256 * 1024 * 1024,
+            diskPath: "prism.art"
+        )
+    }
+
     var body: some Scene {
         WindowGroup {
             RootShell()
@@ -18,16 +30,6 @@ struct PrismApp: App {
                 .environmentObject(network)
                 .environmentObject(downloads)
                 .environmentObject(YouTubeSession.shared)
-                .onAppear {
-                    // AsyncImage goes through URLSession.shared, so a shared
-                    // URLCache is what makes Home's previews survive a tab
-                    // change instead of being fetched again cell by cell.
-                    URLCache.shared = URLCache(
-                        memoryCapacity: 64 * 1024 * 1024,
-                        diskCapacity: 512 * 1024 * 1024,
-                        diskPath: "prism.art"
-                    )
-                }
                 .preferredColorScheme(.dark)
                 .onAppear {
                     Trace.startWatchdog()

@@ -9,6 +9,7 @@ struct LyricsOptionsBar: View {
     @ObservedObject private var dev = DevOptions.shared
     @ObservedObject private var race = LyricsRace.shared
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {

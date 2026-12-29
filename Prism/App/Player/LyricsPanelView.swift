@@ -64,6 +64,7 @@ struct LyricsPanelView: View {
     /// The record's ink, so a pastel sleeve gets dark lyrics instead of white ones.
     @Environment(\.playerInk) private var ink
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     /// The line being sung. Set by `LyricFocusWatcher` when it changes, so the list redraws when
     /// the line does and not on every clock tick.
@@ -297,14 +298,14 @@ struct LyricsPanelView: View {
         return AnyView(VStack(alignment: .leading, spacing: 0) {
             content
             .font(.system(size: size, weight: .semibold))
-            .lineSpacing(2)
+            .lineSpacing(LyricsSpacing.line)
             .animation(reduceMotion ? nil : MornyeLyricMotion.easeOut(), value: active)
             .animation(MornyeLyricMotion.wave(distance, reduce: reduceMotion), value: distance)
             if sung, let backing { backing.transition(.opacity) }
         }
         .blur(radius: active ? 0 : MornyeLyricMotion.blur(distance: distance, focused: focus != nil))
         .scaleEffect(active ? 1 : MornyeLyricMotion.inactiveScale, anchor: .leading)
-        .padding(.vertical, 6)
+        .padding(.vertical, LyricsSpacing.mornye)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -335,8 +336,8 @@ struct LyricsPanelView: View {
             .foregroundColor(active ? Theme.textPrimary : Theme.textSecondary)
             .opacity(Self.tropOpacity(distance))
             .scaleEffect(active ? 1 : Self.tropScale(distance), anchor: .leading)
-            .lineSpacing(4)
-            .padding(.vertical, 6)
+            .lineSpacing(LyricsSpacing.line)
+            .padding(.vertical, LyricsSpacing.trop)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -380,7 +381,7 @@ struct LyricsPanelView: View {
             .foregroundColor(active ? ink.primary : ink.secondary)
             .opacity(opacity)
             .scaleEffect(active ? 1 : 0.972, anchor: .leading)
-            .lineSpacing(2)
+            .lineSpacing(LyricsSpacing.line)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -435,7 +436,7 @@ struct LyricsPanelView: View {
             .scaleEffect(active ? 1 : Self.metroScale(distance), anchor: .leading)
             // This line's own spring, delayed by its distance from the focus: the wave.
             .animation(waveAnimation(distance), value: distance * 2 + (active ? 1 : 0))
-            .lineSpacing(2)
+            .lineSpacing(LyricsSpacing.line)
             // Ad-libs sit under the line they answer, a step in from the lyric's edge.
             .padding(.leading, adLib ? 16 : 0)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -468,14 +469,14 @@ struct LyricsPanelView: View {
                 weight: .semibold
             ))
             .foregroundColor(ink.primary.opacity(textOpacity))
-            .lineSpacing(2)
+            .lineSpacing(LyricsSpacing.line)
             .opacity(rowOpacity)
             .blur(radius: reduceMotion ? 0 : BitChordLyricMotion.rowBlur(synced: synced, active: active, distance: distance))
             .scaleEffect(active ? 1 : BitChordLyricMotion.inactiveScale, anchor: .leading)
             .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: active)
             .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: distance)
-            // BitChord's glow room, 10pt: the rows breathe as they do on Android.
-            .padding(.vertical, 10)
+            // The row padding is the style's own spacing: see `LyricsSpacing`.
+            .padding(.vertical, LyricsSpacing.bitchord)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -677,6 +678,7 @@ private struct LyricFocusWatcher: View {
 
     @ObservedObject private var clock = PlaybackClock.shared
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {
@@ -699,6 +701,7 @@ private struct ActiveLyricText: View {
 
     @ObservedObject private var clock = PlaybackClock.shared
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {
@@ -809,4 +812,17 @@ enum BitChordLyricMotion {
     static func litAlpha(synced: Bool, sung: Bool, active: Bool) -> Double {
         (!synced || sung || active) ? 1 : unsungAlpha
     }
+}
+
+/// Spacing between lyric lines. Every style starts from plain's spacing: 2 pt between the lines of
+/// a wrapped lyric and no padding between rows. Each style then adds its own row padding, so the
+/// styles still look different, with plain the tightest and BitChord the most open.
+enum LyricsSpacing {
+    static let line: CGFloat = 2
+    /// Row padding above and below each line (so two rows are twice this apart).
+    static let plain: CGFloat = 0
+    static let apple: CGFloat = 0
+    static let trop: CGFloat = 3
+    static let mornye: CGFloat = 4
+    static let bitchord: CGFloat = 6
 }

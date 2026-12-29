@@ -97,6 +97,9 @@ enum InnerTube {
     /// `params` is the unfiltered answer, which is what "All" is.
     static let albumFilter = "EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"
     static let artistFilter = "EgWKAQIgAWoKEAkQBBANEAUQBA%3D%3D"
+    /// YouTube Music's "Videos" search filter (the value ytmusicapi uses). Without it, a search for
+    /// videos ran unfiltered and kept only the few videos the mixed answer happened to contain.
+    static let videosFilter = "EgWKAQIQAWoKEAkQBRAKEAMQBA%3D%3D"
 
     /// Songs only. Kept as its own entry point because it is the one call the playback
     /// path uses.

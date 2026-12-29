@@ -17,6 +17,7 @@ struct RemoteSongMenu: ViewModifier {
 
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @State private var choosingPlaylist = false
     @State private var sharing = false
     @State private var notice: String?
@@ -139,6 +140,7 @@ struct CollectionMenu: ViewModifier {
     let title: String
 
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @State private var sharing = false
     @State private var notice: String?
 
@@ -264,6 +266,7 @@ struct TrackMenuItems: View {
     var onInfo: (() -> Void)? = nil
 
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {

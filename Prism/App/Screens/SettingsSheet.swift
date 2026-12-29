@@ -6,6 +6,7 @@ import Perception
 struct SettingsSheet: View {
     @Environment(\.presentationMode) private var presentation
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @ObservedObject private var session = YouTubeSession.shared
     @ObservedObject private var providers = ProviderPrefs.shared
     @ObservedObject private var log = PlayLog.shared

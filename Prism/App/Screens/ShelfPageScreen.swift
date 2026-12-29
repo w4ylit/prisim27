@@ -12,6 +12,7 @@ struct ShelfPageScreen: View {
     @Environment(\.presentationMode) private var presentation
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @State private var page: SectionPage?
     @State private var loading = false
     @State private var failed = false

@@ -16,6 +16,7 @@ struct SearchScreen: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @State private var query = ""
     @State private var scope: Scope = .all
     @StateObject private var streaming = StreamingSearch()
@@ -287,7 +288,7 @@ struct SearchScreen: View {
         case .artists: return InnerTube.artistFilter
         // No playlist filter is known; the kind below narrows the unfiltered answer to playlists.
         case .playlists: return nil
-        case .videos: return nil
+        case .videos: return InnerTube.videosFilter
         }
     }
 

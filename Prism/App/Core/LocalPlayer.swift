@@ -31,17 +31,17 @@ final class LocalPlayer {
         }
     }
 
-    private(set) var current: Track?
-    private(set) var isPlaying = false
+    private(set) var current: Track? { didSet { PlayerSignal.shared.bump() } }
+    private(set) var isPlaying = false { didSet { PlayerSignal.shared.bump() } }
     /// Not published: five publishes a second invalidated every view showing the player.
     /// `PlaybackClock` carries the redraw signal for anything that displays time.
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
-    private(set) var queue: [Track] = []
-    private(set) var queueIndex = 0
-    private(set) var palette: [Color] = []
+    private(set) var queue: [Track] = [] { didSet { PlayerSignal.shared.bump() } }
+    private(set) var queueIndex = 0 { didSet { PlayerSignal.shared.bump() } }
+    private(set) var palette: [Color] = [] { didSet { PlayerSignal.shared.bump() } }
     /// Lyrics for the current track: embedded tags first, then a sidecar .lrc.
-    private(set) var lyrics: LyricsDocument?
+    private(set) var lyrics: LyricsDocument? { didSet { PlayerSignal.shared.bump() } }
     /// ReplayGain: apply the gain written in the tags. Off by default, because
     /// it changes the level the mastering engineer chose.
     /// Bit-perfect: no EQ, no ReplayGain, nothing between the file and the

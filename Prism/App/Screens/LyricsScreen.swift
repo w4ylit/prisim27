@@ -7,6 +7,7 @@ import Perception
 struct LyricsScreen: View {
     @ObservedObject private var prefs = LyricsPrefs.shared
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {

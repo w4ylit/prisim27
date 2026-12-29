@@ -10,6 +10,7 @@ struct RootShell: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var downloads: DownloadStore
     @Environment(\.scenePhase) private var scenePhase
@@ -311,6 +312,7 @@ struct TabBar: View {
 struct MiniDock: View {
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {

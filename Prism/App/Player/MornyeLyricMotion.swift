@@ -81,6 +81,7 @@ struct MornyeSungLine: View {
 
     @ObservedObject private var clock = PlaybackClock.shared
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {
@@ -133,6 +134,7 @@ struct MornyeGapDots: View {
 
     @ObservedObject private var clock = PlaybackClock.shared
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {

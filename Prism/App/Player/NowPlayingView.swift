@@ -15,6 +15,7 @@ import Perception
 struct NowPlayingView: View {
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @ObservedObject private var dev = DevOptions.shared
 
     /// What the ink is decided from: the picture's own average, with the palette only
@@ -59,6 +60,7 @@ private struct PlayerBody: View {
     @Environment(\.playerInk) private var ink
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @EnvironmentObject private var downloads: DownloadStore
     /// Read, not observed: this only answers "do I own a page for this artist or album?",
     /// and the answer changes with the library, not with playback.
@@ -981,6 +983,7 @@ private struct PlayerBody: View {
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { dismissSheet() }
+                    .gesture(sheetDismissDrag)
 
                 HStack(spacing: 8) {
                     Text(route == .lyrics ? "Lyrics" : "Queue")
@@ -994,6 +997,8 @@ private struct PlayerBody: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 8)
+                .contentShape(Rectangle())
+                .gesture(sheetDismissDrag)
 
                 if route == .lyrics {
                     lyricsPage
@@ -1014,23 +1019,26 @@ private struct PlayerBody: View {
             .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             .offset(y: sheetDrag)
-            .gesture(
-                DragGesture()
-                    .onChanged { value in
-                        sheetDrag = max(0, value.translation.height)
-                    }
-                    .onEnded { value in
-                        let threshold = DevOptions.shared.sheetDragThreshold
-                        if Double(value.translation.height) > threshold
-                            || Double(value.predictedEndTranslation.height) > threshold * 1.7 {
-                            dismissSheet()
-                        } else {
-                            withAnimation(DockMotion.snapBack) { sheetDrag = 0 }
-                        }
-                    }
-            )
         }
         .ignoresSafeArea()
+    }
+
+    /// Dismisses the pill by a drag on its handle and title row only. On the whole pill it took every
+    /// vertical swipe, so the queue and the lyrics could not scroll.
+    private var sheetDismissDrag: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                sheetDrag = max(0, value.translation.height)
+            }
+            .onEnded { value in
+                let threshold = DevOptions.shared.sheetDragThreshold
+                if Double(value.translation.height) > threshold
+                    || Double(value.predictedEndTranslation.height) > threshold * 1.7 {
+                    dismissSheet()
+                } else {
+                    withAnimation(DockMotion.snapBack) { sheetDrag = 0 }
+                }
+            }
     }
 
     private func dismissSheet() {
@@ -1423,6 +1431,7 @@ private struct RatingButton: View {
 
 private struct TimeScrubber: View {
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @ObservedObject private var clock = PlaybackClock.shared
     @Binding var scrubFraction: Double?
     var accent: Color
@@ -1461,6 +1470,7 @@ private struct TimeScrubber: View {
 /// growing as the listener reaches its end. A Load more button is there for when it does not.
 private struct QueueMoreRow: View {
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @ObservedObject private var autoplay = RemoteAutoplay.shared
     var accent: Color
 
@@ -1497,6 +1507,7 @@ private struct QueueMoreRow: View {
 /// painted in the accent; the rest stays grey. Shows nothing for untimed or missing lyrics.
 private struct NowPlayingLyricLine: View {
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @ObservedObject private var clock = PlaybackClock.shared
     @ObservedObject private var dev = DevOptions.shared
     var accent: Color

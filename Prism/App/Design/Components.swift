@@ -186,6 +186,7 @@ struct TrackRow: View {
     var isCurrent = false
     var showsTech = true
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     /// The metadata sheet, opened by holding the row. The owner asked for a long press on a song
     /// to reach it, and a row is where songs are: one place, so every list in the app gets it.

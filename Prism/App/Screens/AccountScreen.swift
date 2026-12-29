@@ -10,6 +10,7 @@ import Perception
 struct AccountScreen: View {
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @EnvironmentObject private var session: YouTubeSession
 
     @State private var page: YouTubeAccount.Page = .songs

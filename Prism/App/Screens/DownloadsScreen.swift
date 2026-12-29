@@ -10,6 +10,7 @@ import Perception
 struct DownloadsScreen: View {
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @EnvironmentObject private var downloads: DownloadStore
 
     @State private var confirmRemoveAll = false

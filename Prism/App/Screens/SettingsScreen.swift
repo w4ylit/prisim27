@@ -12,6 +12,7 @@ struct SettingsScreen: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @EnvironmentObject private var downloads: DownloadStore
     @State private var showImporter = false
     @State private var showSignIn = false

@@ -326,6 +326,7 @@ struct DevSection: View {
     /// the radius row here look broken. Both belong in the same place.
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     private var inkReading: String {
         let palette = player.palette.count >= 2 ? player.palette : LocalPlayer.fallbackPalette

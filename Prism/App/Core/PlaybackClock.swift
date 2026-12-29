@@ -44,12 +44,30 @@ final class PlaybackClock: ObservableObject {
     }
 }
 
+/// Redraw signal for the player's state: the track, the queue, play or pause, the palette and the
+/// lyrics. Build 404 made `LocalPlayer` `@Observable`, which stopped these changes from redrawing the
+/// views that show them (the play icon, the queue after a delete). `LocalPlayer` bumps this on each
+/// change, and every view that reads the player observes it. It does not tick: time stays on
+/// `PlaybackClock`, so the views that only show state do not redraw five times a second.
+final class PlayerSignal: ObservableObject {
+    static let shared = PlayerSignal()
+
+    @Published private(set) var revision: UInt64 = 0
+
+    private init() {}
+
+    func bump() {
+        revision &+= 1
+    }
+}
+
 /// A progress bar that redraws from the clock, so the player's own state need not
 /// publish five times a second for one two-point-high line.
 struct ClockProgress: View {
     let tint: Color
     @ObservedObject private var clock = PlaybackClock.shared
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
 
     var body: some View {
         WithPerceptionTracking {

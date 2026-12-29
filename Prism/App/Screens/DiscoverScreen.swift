@@ -15,6 +15,7 @@ struct DiscoverSection: Identifiable {
 struct DiscoverScreen: View {
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @StateObject private var cache = StreamCache.shared
     @ObservedObject private var ports = PortSwitches.shared
 

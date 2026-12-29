@@ -22,6 +22,7 @@ struct ArtistScreen: View {
 
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @EnvironmentObject private var library: LocalLibrary
     @StateObject private var cache = StreamCache.shared
 

@@ -8,6 +8,7 @@ struct LibraryScreen: View {
     @EnvironmentObject private var network: NetworkStatus
     @EnvironmentObject private var library: LocalLibrary
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     /// Show all on the Albums and Artists shelves: the full grid or list instead of five cards.
     @State private var showAllAlbums = false
     @State private var showAllArtists = false

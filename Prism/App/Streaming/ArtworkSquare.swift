@@ -21,7 +21,11 @@ enum ArtworkSquare {
     static func fetch(_ url: URL) async -> Data? {
         let quality = ArtworkQuality.current
         for candidate in candidates(for: url, quality: quality) {
-            guard let (data, response) = try? await URLSession.shared.data(from: candidate),
+            // A cached cover is used even after its server's freshness has run out, so covers that were
+            // seen once are not downloaded again when the queue or a page reopens.
+            guard let (data, response) = try? await URLSession.shared.data(
+                for: URLRequest(url: candidate, cachePolicy: .returnCacheDataElseLoad)
+            ),
                   (response as? HTTPURLResponse)?.statusCode == 200,
                   let image = UIImage(data: data)
             else { continue }

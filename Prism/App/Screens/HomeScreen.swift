@@ -8,6 +8,7 @@ struct HomeScreen: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var library: LocalLibrary
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @EnvironmentObject private var network: NetworkStatus
     @ObservedObject private var feed = HomeFeed.shared
     @EnvironmentObject private var session: YouTubeSession
@@ -877,6 +878,7 @@ struct AlbumDetailScreen: View {
     let group: TrackGroup
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @EnvironmentObject private var downloads: DownloadStore
 
     @State private var hero: UIImage?

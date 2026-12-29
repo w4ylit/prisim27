@@ -12,6 +12,7 @@ import Perception
 struct AppleMusicPlayerView: View {
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
+    @ObservedObject private var playerSignal = PlayerSignal.shared
     @Environment(\.playerInk) private var ink
     @ObservedObject private var clock = PlaybackClock.shared
 

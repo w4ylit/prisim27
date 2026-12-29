@@ -2385,3 +2385,34 @@ All 10 errors in the log were in this file. `StreamResolution` and the app targe
 run, because they depend on `BitChordCore`. Later errors are possible and would be new information.
 
 Not compiled in the sandbox (no Swift toolchain). Build 406: `BuildInfo.push = 406`.
+
+## 27. Build 410: the play button, queue, cache, lyrics spacing, resolver fallback, video search (Arena agent)
+
+Owner reports against build 409, and what each one changed:
+
+- **Play button did not change in any style.** Build 404 made `LocalPlayer` `@Observable`, which
+  stopped changes to its state from redrawing the views that show them. `LocalPlayer` now bumps
+  `PlayerSignal` (a tick-free `ObservableObject`, in `PlaybackClock.swift`) when the track, the queue,
+  play or pause, the palette or the lyrics change. Each view that reads the player observes it. Time
+  stays on `PlaybackClock`, so the state-only views do not redraw five times a second.
+- **Queue delete did not update until the pill redrew.** Same cause; a removal now bumps the signal.
+- **Queue and lyrics would not scroll.** The pill's dismiss drag was attached to the whole pill and took
+  every vertical swipe. It is now on the handle and the title row only (`sheetDismissDrag`).
+- **Cache.** URLCache is one 256 MB disk cache (16 MB memory), set in `PrismApp.init` before the first
+  request. It holds covers, artist photos and the GET metadata. Cover requests use `.returnCacheDataElseLoad`,
+  so a seen cover is not downloaded again after its server's freshness runs out. Streamed songs: 256 MB
+  (was 1 GB). POST requests (InnerTube metadata) are not cached by URLCache; that is a gap.
+- **Lyrics spacing.** Every style starts from plain's spacing (2 pt between wrapped lines, no padding
+  between rows). Each style then adds its own row padding (`LyricsSpacing` in `LyricsPanelView.swift`):
+  plain 0, apple 0, trop 3, mornye 4, bitchord 6. These are the values to tune.
+- **BitChord resolver never ran on a download.** The owner's log showed `yt fallback` and only
+  `YouTubeAudio` clients. The download path (`StreamCache.fetchAudio`) skipped BitChord and SwiftyTube
+  entirely. It now tries both first, saving MP4 audio only, then falls back to `YouTubeAudio`.
+- **Videos on search did not load.** The Videos scope ran an unfiltered search. It now uses the Videos
+  filter (`InnerTube.videosFilter`, from the ytmusicapi filter table). Not yet checked on device.
+
+**Not done in this build:** the Apple Music style is still the old one. BitChord's player is about 6,700
+lines (NowPlayingScreen, PlayerControls, PlayerDock, PlayerBackdrop, the canvas and the lyrics module)
+and depends on BitChord's model layer, which Prism does not have. It needs a staged port with its own build.
+
+Not compiled in the sandbox (no Swift toolchain). Build 410: `BuildInfo.push = 410`.

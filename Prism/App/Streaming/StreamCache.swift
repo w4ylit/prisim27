@@ -224,9 +224,9 @@ final class StreamCache: ObservableObject {
     /// song is not searched for or resolved again, so this is one download, off the main thread.
     /// A source that streams in segments (HLS) has no single file to save, so it is skipped.
     /// The disk the streamed copies may use, in bytes. The copies are a cache in Library/Caches, and the
-    /// owner's downloads are in Documents/Prism, so trimming here never removes a kept song. Default 1 GB;
-    /// the owner's decision, recorded in docs/STATUS.md §20.
-    static let streamCacheLimit: Int64 = 1_024 * 1_024 * 1_024
+    /// owner's downloads are in Documents/Prism, so trimming here never removes a kept song. 256 MB, the
+    /// owner's size for songs (the covers and metadata have their own 256 MB in URLCache, see PrismApp).
+    static let streamCacheLimit: Int64 = 256 * 1024 * 1024
 
     /// Removes the oldest streamed copies until the folder is under `streamCacheLimit`. The file just saved
     /// is kept, so a song that has just been saved is never the one removed.
@@ -685,6 +685,28 @@ final class StreamCache: ObservableObject {
     /// the client *after* the one that just failed, so the second attempt is a different
     /// question rather than the same one with a new timestamp.
     private func fetchAudio(remote: RemoteTrack, mp4 url: URL, aac: URL) async throws -> URL {
+        // BitChord's resolver first, then SwiftyTube behind its switch: the same order as streaming.
+        // Before this, a download never asked BitChord at all, which is why its failures never showed.
+        // Only MP4 audio is saved here (the file is `.m4a`); anything else goes to the next source.
+        let direct = [await BitChordYouTube.format(videoID: remote.id), await SwiftyTubeAudio.format(videoID: remote.id)]
+        for candidate in direct.compactMap({ $0 }) where candidate.mimeType.contains("mp4") {
+            do {
+                var download = URLRequest(url: candidate.url)
+                download.setValue(candidate.userAgent, forHTTPHeaderField: "User-Agent")
+                let (temporary, response) = try await URLSession.shared.download(for: download)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 200
+                guard status == 200 else { throw YouTubeAudioError.http(status) }
+                try? FileManager.default.removeItem(at: url)
+                try FileManager.default.moveItem(at: temporary, to: url)
+                bitrateFor(remote.id, candidate.bitrateKbps)
+                Trace.mark("download: \(candidate.client) saved \(remote.id.prefix(8))")
+                return url
+            } catch {
+                Trace.mark("download: \(candidate.client) refused: \(error.localizedDescription.prefix(30))")
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+
         var after: String?
         var lastError: Error = YouTubeAudioError.unplayable("no client answered")
 
