@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// The fallback parser is the part of the YouTube path that can be tested without
 /// a network, and it is the part that decides what actually plays: an MP4 offer

@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// Words, not substrings: "ep" is an EP in "EP" and in "Singles & EPs", and nowhere else.
 final class ReleaseKindTests: XCTestCase {

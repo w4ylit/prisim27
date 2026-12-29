@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// The JioSaavn layer is three pure functions around one HTTP call, and each of
 /// them has already been wrong once in someone else's client: the 320 rewrite,

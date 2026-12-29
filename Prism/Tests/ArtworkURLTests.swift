@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// Covers that were missing on search and queue rows: video thumbnails on ytimg, and the key a
 /// queued track's cover is stored under.

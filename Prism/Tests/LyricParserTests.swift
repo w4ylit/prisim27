@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// The lyric parser is the one piece of timing logic that must not regress:
 /// line-timed only, no word sweep, no provider chain.

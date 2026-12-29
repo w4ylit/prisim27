@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// Host-less logic tests: the formatting rules the UI reads everywhere, and the
 /// equalizer data imported from Trop. Compiled straight into the test bundle

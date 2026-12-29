@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// The InnerTube parser is the fragile part of the streaming client: YouTube
 /// changes its response shape without notice. These tests pin the paths that

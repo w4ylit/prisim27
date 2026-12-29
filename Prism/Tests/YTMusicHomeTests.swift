@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// The home feed is the widest parser in the app — every shelf type the service
 /// uses ends up as the same row of cards — so it is pinned against a fixture

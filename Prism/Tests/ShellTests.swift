@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// Host-less smoke tests for the shell skeleton. `ShellTab` is compiled into
 /// this bundle by project.yml; `Theme` is not, because it imports SwiftUI and

@@ -1,4 +1,5 @@
 import XCTest
+@testable import Prism
 
 /// FLAC tags are the one metadata path AVFoundation does not give us, so this
 /// parser is on its own. The tests build a real byte stream — marker, STREAMINFO,
