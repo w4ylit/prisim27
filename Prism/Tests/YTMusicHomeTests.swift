@@ -91,20 +91,20 @@ final class YTMusicHomeTests: XCTestCase {
     }
 
     func testShelvesKeepOrderAndDropRepeats() throws {
-        let shelves = YTMusicHome.parseShelves(in: json(feedFixture))
+        let shelves = try YTMusicHome.parseShelves(in: json(feedFixture))
         XCTAssertEqual(shelves.map(\.title), ["Quick picks", "Mixed for you"])
     }
 
     /// A carousel with no title cannot be drawn, so it is not a shelf.
     func testUntitledShelfIsDropped() throws {
-        let shelves = YTMusicHome.parseShelves(in: json(feedFixture))
+        let shelves = try YTMusicHome.parseShelves(in: json(feedFixture))
         XCTAssertFalse(shelves.contains { $0.title.isEmpty })
         XCTAssertEqual(shelves.count, 2)
     }
 
     /// A row and an album are different taps: one plays, one opens.
     func testCardsCarryTheRightEndpoint() throws {
-        let shelves = YTMusicHome.parseShelves(in: json(feedFixture))
+        let shelves = try YTMusicHome.parseShelves(in: json(feedFixture))
         let quick = try XCTUnwrap(shelves.first)
 
         let song = try XCTUnwrap(quick.items.first { $0.videoID == "SONG0000001" })

@@ -87,7 +87,7 @@ final class OpusMP4Tests: XCTestCase {
 
     /// Constant-size files store one number instead of a table.
     func testConstantSampleSize() throws {
-        var data = fixture(sizes: [1, 1, 1], chunkOffset: 500)
+        let data = fixture(sizes: [1, 1, 1], chunkOffset: 500)
         _ = data  // the constant-size path is exercised below with a hand-built box
         var stszPayload = u32(0)
         stszPayload.append(u32(240))   // every packet is 240 bytes
@@ -127,7 +127,7 @@ final class OpusMP4Tests: XCTestCase {
     }
 
     func testRejectsNonOpusFile() {
-        var entryContent = Data(repeating: 0, count: 28)
+        let entryContent = Data(repeating: 0, count: 28)
         var stsdPayload = u32(0)
         stsdPayload.append(u32(1))
         stsdPayload.append(box("mp4a", entryContent))
