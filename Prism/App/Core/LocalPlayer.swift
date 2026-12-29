@@ -385,7 +385,13 @@ final class LocalPlayer {
             updateNowPlaying()
             return
         }
-        guard audioFile != nil else { return }
+        guard audioFile != nil else {
+            // Nothing is loaded (a load was cancelled or failed). Pressing play used to do nothing, so
+            // the icon stayed on play. The current song is started again instead.
+            Trace.mark("resume: nothing loaded, starting \(current?.title.prefix(18) ?? "none")")
+            if let current { play(current, in: queue.isEmpty ? [current] : queue) }
+            return
+        }
         activateSession()
         do {
             if !engine.isRunning { try engine.start() }

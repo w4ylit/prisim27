@@ -39,6 +39,11 @@ struct PrismApp: App {
                     library.scan()
                     StreamCache.shared.warmAddons()
                 }
+                // At launch the network is often still coming up, so the add-ons are warmed again
+                // as soon as it is.
+                .onChange(of: network.isOnline) { online in
+                    if online { StreamCache.shared.warmAddons() }
+                }
         }
     }
 }

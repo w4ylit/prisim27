@@ -357,6 +357,7 @@ final class StreamCache: ObservableObject {
                 track.streamKey = "stream:addon:\(addon.base)|\(row.id)"
                 return track
             } catch {
+                forgetManifest(after: error, base: addon.base)
                 Trace.mark("stream addon refused: \(error.localizedDescription.prefix(50))")
             }
         }
@@ -524,11 +525,24 @@ final class StreamCache: ObservableObject {
             let addons = await MainActor.run { AddonStore.shared.addons }
             for addon in addons where addonManifests[addon.base] == nil {
                 let started = Date()
-                if let manifest = try? await AddonClient.manifest(addon.base) {
+                do {
+                    let manifest = try await AddonClient.manifest(addon.base)
                     addonManifests[addon.base] = manifest
                     Trace.mark("addon warm \(AddonClient.redact(addon.base)) \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+                } catch {
+                    // Usually the network is not up yet at launch. Warming runs again when it is.
+                    Trace.mark("addon warm \(AddonClient.redact(addon.base)) failed: \(error.localizedDescription.prefix(40))")
                 }
             }
+        }
+    }
+
+    /// A 401 or 403 means the add-on's settings (a key or a token) changed after its manifest was
+    /// read. The copy is dropped, so the next ask reads it again, the same as Refresh all does.
+    private func forgetManifest(after error: Error, base: String) {
+        if let failure = error as? AddonClient.Failure, case .http(let code) = failure, code == 401 || code == 403 {
+            addonManifests[base] = nil
+            Trace.mark("addon manifest dropped after HTTP \(code)")
         }
     }
 
@@ -566,6 +580,7 @@ final class StreamCache: ObservableObject {
                 let stream = try await AddonClient.stream(addon.base, id: row.id, defaults: manifest.defaults)
                 return try await addonAudio(stream, key: "\(addon.base)|\(row.id)", remote: remote)
             } catch {
+                forgetManifest(after: error, base: addon.base)
                 Trace.mark("addon \(host) refused: \(error.localizedDescription.prefix(50))")
             }
         }
