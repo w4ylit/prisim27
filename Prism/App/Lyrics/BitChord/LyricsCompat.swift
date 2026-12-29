@@ -8,7 +8,7 @@ import QuartzCore
 extension View {
     /// `scrollBounceBehavior(.basedOnSize)` (iOS 16.4); no effect before.
     @ViewBuilder
-    func compatScrollBounceBasedOnSize() -> some View {
+    func lyricScrollBounceBasedOnSize() -> some View {
         if #available(iOS 16.4, *) {
             scrollBounceBehavior(.basedOnSize)
         } else {
@@ -19,7 +19,7 @@ extension View {
     /// `contentMargins(_:_:for: .scrollContent)` (iOS 17) for the top or bottom edge. Before that,
     /// an empty inset reserves the same room.
     @ViewBuilder
-    func compatContentMargins(_ edges: Edge.Set, _ length: CGFloat) -> some View {
+    func lyricContentMargins(_ edges: Edge.Set, _ length: CGFloat) -> some View {
         if #available(iOS 17.0, *) {
             contentMargins(edges, length, for: .scrollContent)
         } else if edges.contains(.bottom) {
@@ -33,7 +33,7 @@ extension View {
 
     /// Reports a value derived from this view's geometry whenever it changes, as `onGeometryChange`
     /// (iOS 16+) does; read through a preference so it works on iOS 15.
-    func compatOnGeometryChange<T: Equatable>(
+    func lyricOnGeometryChange<T: Equatable>(
         for type: T.Type,
         of transform: @escaping (GeometryProxy) -> T,
         action: @escaping (T) -> Void
@@ -49,7 +49,7 @@ extension View {
     }
 
     /// `onChange(of:initial:_:)` with the (old, new) closure (iOS 17 form).
-    func compatOnChange<Value: Equatable>(
+    func lyricOnChange<Value: Equatable>(
         of value: Value,
         initial: Bool = false,
         _ action: @escaping (_ oldValue: Value, _ newValue: Value) -> Void
@@ -58,7 +58,7 @@ extension View {
     }
 
     /// `onChange(of:initial:_:)` with no parameters (iOS 17 form).
-    func compatOnChange<Value: Equatable>(
+    func lyricOnChange<Value: Equatable>(
         of value: Value,
         initial: Bool = false,
         _ action: @escaping () -> Void
@@ -74,7 +74,7 @@ private struct LyricGeometryValueKey<T: Equatable>: PreferenceKey {
     }
 }
 
-/// The iOS 15 path of `compatOnChange`: remembers the last value itself, since `onChange` there has
+/// The iOS 15 path of `lyricOnChange`: remembers the last value itself, since `onChange` there has
 /// no old value. `initial` runs the action once on appearing, with the value as both old and new.
 private struct LyricCompatOnChange<Value: Equatable>: ViewModifier {
     let value: Value
@@ -101,7 +101,7 @@ private struct LyricCompatOnChange<Value: Equatable>: ViewModifier {
 
 extension Animation {
     /// `.smooth(duration:)` (iOS 17); an ease-in-out before that.
-    static func compatSmooth(duration: Double) -> Animation {
+    static func lyricSmoothAnimation(duration: Double) -> Animation {
         .easeInOut(duration: duration)
     }
 }
@@ -110,7 +110,7 @@ extension Animation {
 /// CATransaction's completion block fires once every animation inside the transaction is done, back to
 /// iOS 10, so this stands in for the iOS 17 `withAnimation(_:completionCriteria:_:completion:)`.
 @discardableResult
-func compatWithAnimation<Result>(
+func lyricWithAnimation<Result>(
     _ animation: Animation? = .default,
     completion: @escaping () -> Void,
     _ body: () throws -> Result

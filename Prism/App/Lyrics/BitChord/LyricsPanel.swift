@@ -167,6 +167,12 @@ private struct LyricsList: View {
     /// One row with its fan, its position reader and its visibility bookkeeping. Kept out of the
     /// `ForEach` body: the chained modifiers there were too much for the type checker.
     private func positionedRow(index: Int, line: BCLyricLine) -> some View {
+        WithPerceptionTracking {
+            fannedRow(index: index, line: line)
+        }
+    }
+
+    private func fannedRow(index: Int, line: BCLyricLine) -> some View {
         let delay = LyricHandover.delayMs(
             behind: LyricHandover.behind(index: index, focus: model.focusLine, delta: fan.delta),
             durationMs: fan.durationMs
@@ -179,7 +185,7 @@ private struct LyricsList: View {
                 delayMs: delay
             ))
             .id(index)
-            .compatOnGeometryChange(for: CGFloat.self, of: rowPosition) { top in setTop(index, top) }
+            .lyricOnGeometryChange(for: CGFloat.self, of: rowPosition) { top in setTop(index, top) }
             .onAppear { visibleRows.insert(index) }
             .onDisappear { releaseRow(index) }
     }
@@ -204,9 +210,7 @@ private struct LyricsList: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(model.lines.enumerated()), id: \.offset) { index, line in
-                                WithPerceptionTracking {
-                                    positionedRow(index: index, line: line)
-                                }
+                                positionedRow(index: index, line: line)
                             }
                         }
                         .padding(.horizontal, max(chrome.bleed - LyricsPanelMetrics.glowRoom, 0))
@@ -214,16 +218,16 @@ private struct LyricsList: View {
                         .padding(.bottom, viewportHeight * 0.8)
                         .animation(reduceMotion ? nil : LyricMotion.easing(milliseconds: 460), value: subLines == nil)
                     }
-                    .compatScrollBounceBasedOnSize()
+                    .lyricScrollBounceBasedOnSize()
                     // The followed line rests at this margin, whatever its height: see followAnchor.
-                    .compatContentMargins(.top, LyricsPanelMetrics.followTop)
+                    .lyricContentMargins(.top, LyricsPanelMetrics.followTop)
                     .coordinateSpace(name: Self.space)
                     // Masked before bleeding out: a mask applied after the negative padding is sized to the
                     // panel's own column, which shaved the bloom and every start-aligned line's first
                     // letters, and knocked the platform-drawn lines off their frames.
                     .mask(fadingEdges)
                     .padding(.horizontal, -chrome.bleed)
-                    .compatOnGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewportHeight = $0 }
+                    .lyricOnGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewportHeight = $0 }
                     .modifier(ScrollInteractionTracking(model: model, onTravel: travel))
                     .simultaneousGesture(DragGesture(minimumDistance: 0, coordinateSpace: .local).onEnded { value in
                         // With the controls away, the lower half of the page is the way to bring them back;
@@ -236,8 +240,8 @@ private struct LyricsList: View {
                         tapRevealedAt = Date()
                         chrome.onRevealControls()
                     })
-                    .compatOnChange(of: followKey, initial: true) { follow(proxy) }
-                    .compatOnChange(of: model.isScrolling) { _, scrolling in chrome.onScrollingChange(scrolling) }
+                    .lyricOnChange(of: followKey, initial: true) { follow(proxy) }
+                    .lyricOnChange(of: model.isScrolling) { _, scrolling in chrome.onScrollingChange(scrolling) }
                     .task(id: catchUpAt) {
                         guard let wake = catchUpAt else { return }
                         do { try await Task.sleep(span: .seconds(max(wake.timeIntervalSinceNow, 0))) } catch { return }
@@ -356,7 +360,7 @@ private struct LyricsList: View {
         let run = fan.run + 1
         let span = LyricHandover.spanMs(durationMs: durationMs)
         fan = LyricFan(run: run, delta: top - LyricsPanelMetrics.followTop, durationMs: durationMs, elapsedMs: 0)
-        compatWithAnimation(.linear(duration: span / 1_000), completion: { endFan(run: run) }) {
+        lyricWithAnimation(.linear(duration: span / 1_000), completion: { endFan(run: run) }) {
             fan.elapsedMs = span
         }
     }

@@ -166,7 +166,7 @@ enum LyricFollow: Equatable {
         switch self {
         case .jump: nil
         case .glide(let milliseconds): LyricMotion.easing(milliseconds: milliseconds)
-        case .staged: .compatSmooth(duration: Double(durationMs) / 1_000)
+        case .staged: .lyricSmoothAnimation(duration: Double(durationMs) / 1_000)
         case .shortEase: LyricMotion.reduced
         }
     }
