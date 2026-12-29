@@ -10,13 +10,12 @@ struct PrismApp: App {
     @ObservedObject private var downloads = DownloadStore.shared
 
     init() {
-        // One cache for what the listener sees: covers, artist photos and the GET metadata behind
-        // them. Set before the first request, so nothing lands in the old cache. 256 MB on disk, as
-        // the owner asked; songs have their own 256 MB in StreamCache. POST requests (InnerTube
-        // metadata) are not cached by URLCache.
+        // The GET metadata the listener sees (and artist photos that load through AsyncImage) share
+        // URLCache's 64 MB disk; covers have their own 192 MB in `ContentCache`, so the two together are
+        // 256 MB. Songs have their own 256 MB in StreamCache. POST requests (InnerTube) are not cached here.
         URLCache.shared = URLCache(
             memoryCapacity: 16 * 1024 * 1024,
-            diskCapacity: 256 * 1024 * 1024,
+            diskCapacity: 64 * 1024 * 1024,
             diskPath: "prism.art"
         )
     }

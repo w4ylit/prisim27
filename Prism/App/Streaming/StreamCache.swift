@@ -239,8 +239,10 @@ final class StreamCache: ObservableObject {
             return (url, values.contentModificationDate ?? .distantPast, Int64(values.fileSize ?? 0))
         }
         var total = entries.reduce(Int64(0)) { $0 + $1.size }
-        guard total > Self.streamCacheLimit else { return }
-        for entry in entries.sorted(by: { $0.date < $1.date }) where total > Self.streamCacheLimit {
+        // Close to the limit (90%) starts the trim; it stops at 80%, so it does not run on every save.
+        guard total > Self.streamCacheLimit / 10 * 9 else { return }
+        let target = Self.streamCacheLimit / 10 * 8
+        for entry in entries.sorted(by: { $0.date < $1.date }) where total > target {
             guard entry.url != protected else { continue }
             try? fm.removeItem(at: entry.url)
             total -= entry.size

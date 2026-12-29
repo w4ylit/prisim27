@@ -20,6 +20,15 @@ enum ArtworkSquare {
     /// search answered with. A size that does not exist answers 404 and is skipped.
     static func fetch(_ url: URL) async -> Data? {
         let quality = ArtworkQuality.current
+        // The cropped square is what is cached, keyed by the picture's address and the quality it was made at.
+        let key = url.absoluteString + "|" + quality.rawValue
+        if let cached = ContentCache.covers.data(for: key) { return cached }
+        let fetched = await download(url, quality: quality)
+        if let fetched { ContentCache.covers.store(fetched, for: key) }
+        return fetched
+    }
+
+    private static func download(_ url: URL, quality: ArtworkQuality) async -> Data? {
         for candidate in candidates(for: url, quality: quality) {
             // A cached cover is used even after its server's freshness has run out, so covers that were
             // seen once are not downloaded again when the queue or a page reopens.

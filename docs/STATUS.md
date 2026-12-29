@@ -2416,3 +2416,14 @@ lines (NowPlayingScreen, PlayerControls, PlayerDock, PlayerBackdrop, the canvas 
 and depends on BitChord's model layer, which Prism does not have. It needs a staged port with its own build.
 
 Not compiled in the sandbox (no Swift toolchain). Build 410: `BuildInfo.push = 410`.
+
+**Build 411: eviction on both caches.**
+
+- Covers: `DiskCache` (`Prism/App/Core/DiskCache.swift`), 192 MB in `ContentCache.covers`. At 90% of the limit
+  it removes the least recently used files (by modification date, which a read moves forward) until it is at
+  80%. Oldest first, not heaviest. Cover fetches check it first and store the cropped square.
+- Songs: `StreamCache.trimStreamCache` starts at 90% of 256 MB and stops at 80%, oldest first.
+- Metadata (GET): URLCache, 64 MB disk and 16 MB memory. URLCache evicts by its own least-recently-used
+  order; the owner's "oldest or heaviest" rule cannot be applied to it per entry.
+
+Build 411: `BuildInfo.push = 411`. Not compiled in the sandbox.
