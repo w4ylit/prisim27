@@ -729,10 +729,11 @@ private struct ScaledLyricVoice: View {
     let particleTrigger: Int
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.lyricPointScale) private var pointScale
 
     var body: some View {
         var scaled = style
-        scaled.typeface = style.typeface.scaled(for: UIContentSizeCategory(dynamicTypeSize))
+        scaled.typeface = style.typeface.scaled(for: UIContentSizeCategory(dynamicTypeSize), pointScale: pointScale)
         return LyricVoice(line: line, style: scaled, dimAlpha: dimAlpha, glowAlpha: glowAlpha, clock: clock,
                           particleTrigger: particleTrigger)
     }

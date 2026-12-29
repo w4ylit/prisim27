@@ -38,21 +38,22 @@ Staged, outside the build (`Donor` is not in `project.yml` sources):
 ## Decisions
 
 - Lyric weights: bold, not semibold, for BitChord's text (user).
-- Animation: copied from BitChord (line motion, ad-libs, instrumental dots). Sizes are not yet changed (step 3).
+- Animation: copied from BitChord (line motion, ad-libs, instrumental dots).
+- Sizes: one factor, `lyricPointScale` = Prism `LyricsSize.points` × `DevOptions.lyricScale` ÷ 30 (BitChord's plain size).
+  Every BitChord typeface is multiplied by it in `ScaledLyricVoice`, so the hierarchy keeps its proportions. At standard
+  (23 pt) the plain line is 23 pt (BitChord's is 30) and the lead is about 26 pt (BitChord's is 34).
 - Prism has no lyric blur or reduce-motion toggle; see `BCLyricsSettings`.
 
 ## Still to do
 
-1. Sizes: replace BitChord's type sizes with Prism's `LyricsSize.points` times `DevOptions.lyricScale`, so the lyrics are
-   not as large as BitChord's. Check `LyricTypeface` and `LyricLineView`.
-2. Move the staged files out of `Prism/Donor/Lyrics/` into `Prism/App/Lyrics/BitChord/`, add them to `project.yml`, and point the `.bitchord` row at
+1. Move the staged files out of `Prism/Donor/Lyrics/` into `Prism/App/Lyrics/BitChord/`, add them to `project.yml`, and point the `.bitchord` row at
    `BitChordLyricsHost`. Replace the approximate `bitchordRow` in `LyricsPanelView.swift`.
-3. Check the layout at 320 pt (SE width).
-4. Performance: `LyricSweep` computes per call, and `isLifted` runs for every row each frame. Profile on device.
-5. `LyricLineView` still has a translation-particle view (`LyricsTranslationMotion` comment) that is unused. Remove it
+2. Check the layout at 320 pt (SE width).
+3. Performance: `LyricSweep` computes per call, and `isLifted` runs for every row each frame. Profile on device.
+4. `LyricLineView` still has a translation-particle view (`LyricsTranslationMotion` comment) that is unused. Remove it
    in the cleanup pass.
-6. `LyricSweep` name is clear, but Prism's `LyricsPanelView.swift` has a private `LyricSweep` view. Rename one before the move.
-7. Remove the inert translation and pick parameters from `LyricsList` (kept to keep the layout unchanged).
+5. `LyricSweep` name is clear, but Prism's `LyricsPanelView.swift` has a private `LyricSweep` view. Rename one before the move.
+6. Remove the inert translation and pick parameters from `LyricsList` (kept to keep the layout unchanged).
 
 ## Loss note
 

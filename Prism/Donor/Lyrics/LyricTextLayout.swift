@@ -16,6 +16,8 @@ struct LyricTypeface: Hashable {
     var lineHeight: CGFloat
     var weight: UIFont.Weight
 
+    /// BitChord's plain size. The point scale below is measured against it.
+    static let plainSize: CGFloat = 30
     /// The lead line of a synced page (Android: 34 sp ExtraBold on 41 sp).
     static let synced = LyricTypeface(size: 34, lineHeight: 41, weight: .bold)
     /// Lyrics with no timing at all (Android: 30 sp ExtraBold on 38 sp).
@@ -31,10 +33,10 @@ struct LyricTypeface: Hashable {
 
     /// The same setting at the reader's text size. Lyrics are display type, so the scale is
     /// capped at the first accessibility size: past that a single word no longer fits a line.
-    func scaled(for category: UIContentSizeCategory) -> LyricTypeface {
+    func scaled(for category: UIContentSizeCategory, pointScale: CGFloat = 1) -> LyricTypeface {
         let capped: UIContentSizeCategory = category > .accessibilityMedium ? .accessibilityMedium : category
         let traits = UITraitCollection(preferredContentSizeCategory: capped)
-        let factor = UIFontMetrics(forTextStyle: .title1).scaledValue(for: 1, compatibleWith: traits)
+        let factor = UIFontMetrics(forTextStyle: .title1).scaledValue(for: 1, compatibleWith: traits) * pointScale
         return LyricTypeface(size: (size * factor).rounded(), lineHeight: (lineHeight * factor).rounded(), weight: weight)
     }
 
@@ -216,5 +218,19 @@ final class LyricTextLayout {
     private static func isRightToLeft(_ text: String) -> Bool {
         guard let language = NLLanguageRecognizer.dominantLanguage(for: text) else { return false }
         return Locale.characterDirection(forLanguage: language.rawValue) == .rightToLeft
+    }
+}
+
+/// Prism's lyric size as a factor on every typeface: the plain line's point size (Prism's `LyricsSize`
+/// times the developer lyric scale) over BitChord's plain size, so the whole hierarchy keeps its
+/// proportions and the lyrics are Prism's size rather than BitChord's. 1 leaves BitChord's sizes.
+private struct LyricPointScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1
+}
+
+extension EnvironmentValues {
+    var lyricPointScale: CGFloat {
+        get { self[LyricPointScaleKey.self] }
+        set { self[LyricPointScaleKey.self] = newValue }
     }
 }

@@ -16,6 +16,13 @@ struct BitChordLyricsHost: View {
 
     @State private var clock = LyricFrameClock()
     @State private var lines: [BCLyricLine] = []
+    @ObservedObject private var prefs = LyricsPrefs.shared
+    @ObservedObject private var dev = DevOptions.shared
+
+    /// Prism's lyric size over BitChord's plain size (see `lyricPointScale`).
+    private var pointScale: CGFloat {
+        prefs.size.points * CGFloat(dev.lyricScale) / LyricTypeface.plainSize
+    }
 
     var body: some View {
         WithPerceptionTracking {
@@ -26,6 +33,7 @@ struct BitChordLyricsHost: View {
                 isPlaying: player.isPlaying,
                 onSeek: { ms in onSeek(TimeInterval(ms) / 1_000) }
             )
+            .environment(\.lyricPointScale, pointScale)
             .onAppear {
                 lines = BitChordLyricAdapter.lines(from: document.lines)
                 clock.source = { [player] in
