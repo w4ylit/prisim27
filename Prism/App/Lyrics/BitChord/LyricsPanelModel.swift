@@ -117,7 +117,12 @@ enum LyricRowStyle {
 enum LyricMotion {
     /// Away quickly, in slowly and softly — one curve for dimming, blurring, scaling and the scroll.
     static func easing(milliseconds: Int) -> Animation {
-        .timingCurve(0.41, 0, 0.12, 0.99, duration: Double(milliseconds) / 1_000)
+        let seconds = Double(milliseconds) / 1_000
+        // `Animation.timingCurve` is iOS 16+; before that, the nearest system ease.
+        if #available(iOS 16.0, *) {
+            return .timingCurve(0.41, 0, 0.12, 0.99, duration: seconds)
+        }
+        return .easeInOut(duration: seconds)
     }
 
     static let settle = easing(milliseconds: 400)
