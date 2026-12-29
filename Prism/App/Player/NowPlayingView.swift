@@ -1288,7 +1288,7 @@ private struct PlayerBody: View {
     /// queue, so there is nothing to snap back on release.
     private func queueReorder(from index: Int) -> some Gesture {
         LongPressGesture(minimumDuration: 0.35)
-            .sequenced(before: DragGesture(minimumDistance: 0))
+            .sequenced(before: DragGesture(minimumDistance: 8))
             .onChanged { value in
                 guard case .second(true, let drag?) = value else { return }
                 if dragOrigin == nil {

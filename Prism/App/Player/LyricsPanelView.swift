@@ -317,6 +317,7 @@ struct LyricsPanelView: View {
 
     /// When the next timed line starts, which ends an instrumental break.
     private func nextTime(after index: Int) -> TimeInterval {
+        guard document.lines.indices.contains(index) else { return 0 }
         let line = document.lines[index]
         let next = document.lines[(index + 1)...].first(where: { $0.isTimed })
         return next?.time ?? line.time + 4
@@ -575,6 +576,8 @@ struct LyricsPanelView: View {
     /// How far the current line has been sung, from 0 to 1. Static, so the line that is sung can
     /// work it out itself on each clock tick, without the whole list doing so.
     static func sweepProgress(lines: [LyricLine], index: Int, now: TimeInterval) -> CGFloat {
+        // A stale index (the lyrics changed under the view) must not trap the app.
+        guard lines.indices.contains(index) else { return 0 }
         let line = lines[index]
         // Word timings, when the source has them (BetterLyrics, as in Metrolist): the fill follows
         // the voice word by word, so a long line is never finished before it is sung.
