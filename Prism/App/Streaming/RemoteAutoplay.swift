@@ -51,6 +51,9 @@ final class RemoteAutoplay: ObservableObject {
     /// or the engine reaching the next name, and a question from any of those is an
     /// interruption nobody asked for.
     private var interactiveID: String?
+    /// Bumped each time the listener starts a song. A load that finishes after a newer one has
+    /// started belongs to a song nobody is listening to any more, so it must not play.
+    private var session = 0
 
     /// How many names to add at a time, and how few may remain before topping up.
     private let runway = 6
@@ -97,6 +100,7 @@ final class RemoteAutoplay: ObservableObject {
     /// resolves as it reaches them. A home card or a playlist hands over this way.
     func play(_ remotes: [RemoteTrack], startingAt index: Int, player: LocalPlayer) async {
         guard remotes.indices.contains(index) else { return }
+        session &+= 1
         installResolver(for: player)
 
         // The whole queue's covers, before the queue is even drawn: a list of grey squares
@@ -119,6 +123,8 @@ final class RemoteAutoplay: ObservableObject {
 
     /// Plays a remote track and fills the queue with what YouTube Music says is next.
     func begin(_ remote: RemoteTrack, player: LocalPlayer) async {
+        session &+= 1
+        let mine = session
         seen = [remote.id]
         named = [:]
         radioToken = nil
@@ -129,7 +135,17 @@ final class RemoteAutoplay: ObservableObject {
         StreamCache.shared.prefetchArtwork(for: remote)
 
         interactiveID = remote.id
-        guard let track = await StreamCache.shared.track(for: remote, choosing: true) else {
+        let loaded = await StreamCache.shared.track(for: remote, choosing: true)
+        guard mine == session else {
+            // The listener has chosen another song meanwhile. This one is kept for later, but never played.
+            if let loaded {
+                audio[remote.id] = loaded
+                origin[loaded.id] = remote
+            }
+            Trace.mark("stale load not played: \(remote.title.prefix(18))")
+            return
+        }
+        guard let track = loaded else {
             player.abortPreparation(StreamCache.shared.lastError ?? "Could not load \(remote.title).")
             return
         }
@@ -150,12 +166,15 @@ final class RemoteAutoplay: ObservableObject {
     /// Called whenever a track starts: keep the runway full, once the track has been playing a while.
     func trackStarted(_ track: Track, player: LocalPlayer) {
         guard let remote = origin[track.id] else { return }
+        let mine = session
         Task {
             // The next song's address is resolved early, so it is ready when this one ends. It used to wait
             // for the runway, which left a short song's successor unresolved at the boundary.
             try? await Task.sleep(nanoseconds: Self.prefetchDelay)
+            guard mine == self.session else { return }
             self.prefetch(player: player)
             try? await Task.sleep(nanoseconds: Self.runwayDelay)
+            guard mine == self.session else { return }
             await self.topUp(after: remote, player: player)
             self.prefetch(player: player)
         }
@@ -211,6 +230,7 @@ final class RemoteAutoplay: ObservableObject {
     // MARK: - Filling the queue
 
     private func topUp(after remote: RemoteTrack, player: LocalPlayer) async {
+        let mine = session
         let remaining = player.upNext.filter { LocalPlayer.isPending($0) }.count
         guard remaining < refillBelow else {
             prefetch(player: player)
@@ -219,6 +239,8 @@ final class RemoteAutoplay: ObservableObject {
 
         do {
             let answer = try await InnerTube.nextUpResponse(videoID: remote.id, limit: 20)
+            // A newer song started while this list was on its way: its queue is not this one.
+            guard mine == session else { return }
             let list = answer.tracks
             Trace.mark("upnext \(list.count) for \(remote.title.prefix(18)) \(YouTubeAuth.isSignedIn ? "account" : "signed out")")
             // The radio is the account's own, so its like states are the account's: they replace
