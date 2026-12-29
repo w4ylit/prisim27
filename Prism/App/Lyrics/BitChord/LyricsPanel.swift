@@ -164,6 +164,39 @@ private struct LyricsList: View {
 
     private static let space = "lyrics.list"
 
+    /// One row with its fan, its position reader and its visibility bookkeeping. Kept out of the
+    /// `ForEach` body: the chained modifiers there were too much for the type checker.
+    private func positionedRow(index: Int, line: BCLyricLine) -> some View {
+        let delay = LyricHandover.delayMs(
+            behind: LyricHandover.behind(index: index, focus: model.focusLine, delta: fan.delta),
+            durationMs: fan.durationMs
+        )
+        return row(index: index, line: line)
+            .modifier(LyricFanOut(
+                elapsedMs: fan.elapsedMs,
+                delta: fan.delta,
+                durationMs: fan.durationMs,
+                delayMs: delay
+            ))
+            .id(index)
+            .compatOnGeometryChange(for: CGFloat.self, of: rowPosition) { top in setTop(index, top) }
+            .onAppear { visibleRows.insert(index) }
+            .onDisappear { releaseRow(index) }
+    }
+
+    private func rowPosition(_ proxy: GeometryProxy) -> CGFloat {
+        proxy.frame(in: .named(Self.space)).minY
+    }
+
+    private func setTop(_ index: Int, _ top: CGFloat) {
+        rowTops.tops[index] = top
+    }
+
+    private func releaseRow(_ index: Int) {
+        visibleRows.remove(index)
+        rowTops.tops[index] = nil
+    }
+
     var body: some View {
         WithPerceptionTracking {
             ScrollViewReader { proxy in
@@ -172,23 +205,7 @@ private struct LyricsList: View {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(model.lines.enumerated()), id: \.offset) { index, line in
                                 WithPerceptionTracking {
-                                    row(index: index, line: line)
-                                        .modifier(LyricFanOut(
-                                            elapsedMs: fan.elapsedMs,
-                                            delta: fan.delta,
-                                            durationMs: fan.durationMs,
-                                            delayMs: LyricHandover.delayMs(
-                                                behind: LyricHandover.behind(index: index, focus: model.focusLine, delta: fan.delta),
-                                                durationMs: fan.durationMs
-                                            )
-                                        ))
-                                        .id(index)
-                                        .compatOnGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { rowTops.tops[index] = $0 }
-                                        .onAppear { visibleRows.insert(index) }
-                                        .onDisappear {
-                                            visibleRows.remove(index)
-                                            rowTops.tops[index] = nil
-                                        }
+                                    positionedRow(index: index, line: line)
                                 }
                             }
                         }
