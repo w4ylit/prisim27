@@ -40,6 +40,7 @@ final class StreamingPlayback {
         let options: [String: Any] = headers.isEmpty ? [:] : ["AVURLAssetHTTPHeaderFieldsKey": headers]
         let asset = AVURLAsset(url: url, options: options)
         let newItem = AVPlayerItem(asset: asset)
+        if SpatialAudio.isOn { SpatialAudio.attach(to: newItem) }
         let newPlayer = AVPlayer(playerItem: newItem)
         newPlayer.automaticallyWaitsToMinimizeStalling = true
 

@@ -36,6 +36,10 @@ final class AppState: ObservableObject {
     }
     /// Slow drift of that backdrop. Experimental by design: it animates a full-screen
     /// image forever, so it is a switch rather than a decision.
+    /// Spatial audio for streamed songs (see `SpatialAudio`). Read when a song loads.
+    @Published var spatialAudio: Bool = false {
+        didSet { defaults.set(spatialAudio, forKey: SpatialAudio.key) }
+    }
     @Published var playerBackdropMotion: Bool = false {
         didSet { defaults.set(playerBackdropMotion, forKey: Keys.backdropMotion) }
     }
@@ -142,6 +146,7 @@ final class AppState: ObservableObject {
             // The old full-screen switch carries over as the Full screen style.
             playerStyle = .fullScreen
         }
+        spatialAudio = defaults.bool(forKey: SpatialAudio.key)
         if defaults.object(forKey: Keys.backdropMotion) != nil {
             playerBackdropMotion = defaults.bool(forKey: Keys.backdropMotion)
         }

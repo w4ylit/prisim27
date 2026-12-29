@@ -237,6 +237,12 @@ struct SettingsScreen: View {
                 }
             }
             divider
+            settingRow("Spatial audio", "Widens the stereo image of streamed songs, as BitChord does. Takes effect from the next song. Local files are not widened yet.", value: app.spatialAudio ? "On" : "Off") {
+                Toggle("", isOn: $app.spatialAudio)
+                    .labelsHidden()
+                    .toggleStyle(SwitchToggleStyle(tint: Theme.accent))
+            }
+            divider
             settingRow("Skip disliked songs", "When you dislike a song, play the next one straight away.") {
                 Toggle("", isOn: $app.skipOnDislike)
                     .labelsHidden()
