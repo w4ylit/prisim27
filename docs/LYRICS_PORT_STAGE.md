@@ -1,6 +1,6 @@
 # BitChord lyrics port: stage note
 
-Status: staged, not compiled (no Swift toolchain in the sandbox). Pushed as build 415 with the build unchanged (everything is in the excluded `Donor` folder). The lyrics port is not wired into
+Status: in the app build from build 417 (`Prism/App/Lyrics/BitChord/`). Not compiled here (no Swift toolchain). The BitChord style is chosen in the lyrics pen and shows `BitChordLyricsHost` in the full-screen player; the other styles are unchanged. The lyrics port is not wired into
 the app. The `.bitchord` lyric row still uses Prism's own panel.
 
 Option 2 (chosen): keep BitChord's panel layout and replace only the player, session, and settings inputs with
@@ -46,8 +46,7 @@ Staged, outside the build (`Donor` is not in `project.yml` sources):
 
 ## Still to do
 
-1. Move the staged files out of `Prism/Donor/Lyrics/` into `Prism/App/Lyrics/BitChord/`, add them to `project.yml`, and point the `.bitchord` row at
-   `BitChordLyricsHost`. Replace the approximate `bitchordRow` in `LyricsPanelView.swift`.
+1. Done in build 417: files moved to `Prism/App/Lyrics/BitChord/` (`App` is already in `project.yml` sources, so no project change); `NowPlayingView` shows `BitChordLyricsHost` for the `.bitchord` style. Still open: `LyricsPanelView`'s approximate `bitchordRow` (and `BitChordLyricMotion`) is now unreachable from the player; remove it in a cleanup pass.
 2. Check the layout at 320 pt (SE width).
 3. Performance: `LyricSweep` computes per call, and `isLifted` runs for every row each frame. Profile on device.
 4. `LyricLineView` still has a translation-particle view (`LyricsTranslationMotion` comment) that is unused. Remove it

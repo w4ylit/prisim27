@@ -91,6 +91,8 @@ private struct PlayerBody: View {
     @State private var showingInfo = false
     /// The lyric options bar, opened by the pen in the lyrics title row.
     @State private var lyricsOptionsOpen = false
+    /// Observed so that choosing the BitChord style in the pen switches the page at once.
+    @ObservedObject private var lyricsPrefs = LyricsPrefs.shared
     /// The which-recording question, when the catalogue offered more than one answer.
     @ObservedObject private var chooser = CandidateChooser.shared
     @ObservedObject private var ratings = TrackRatings.shared
@@ -1068,13 +1070,25 @@ private struct PlayerBody: View {
     @ViewBuilder
     private var lyricsPage: some View {
         if let document = player.lyrics, !document.lines.isEmpty {
-            LyricsPanelView(
-                document: document,
-                focusIndex: player.focusLineIndex,
-                tint: player.palette.first ?? Theme.accent,
-                onSeek: { player.seek(to: $0) },
-                optionsOpen: $lyricsOptionsOpen
-            )
+            Group {
+                if lyricsPrefs.style == .bitchord {
+                    // The BitChord panel, ported (Prism/App/Lyrics/BitChord). Its own list does the scrolling.
+                    BitChordLyricsHost(
+                        document: document,
+                        trackKey: player.current.map { "\($0.id)" } ?? "",
+                        player: player,
+                        onSeek: { player.seek(to: $0) }
+                    )
+                } else {
+                    LyricsPanelView(
+                        document: document,
+                        focusIndex: player.focusLineIndex,
+                        tint: player.palette.first ?? Theme.accent,
+                        onSeek: { player.seek(to: $0) },
+                        optionsOpen: $lyricsOptionsOpen
+                    )
+                }
+            }
             .padding(.horizontal, 22)
             .bottomContentInset(.fullBleed, breath: 10)
             .frame(maxHeight: .infinity, alignment: .top)
