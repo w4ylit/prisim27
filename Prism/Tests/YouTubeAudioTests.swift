@@ -75,7 +75,7 @@ final class YouTubeAudioTests: XCTestCase {
           ] }
         }
         """
-        XCTAssertNil(YouTubeAudio.bestAudio(in: json(onlyCipher)))
+        XCTAssertNil(YouTubeAudio.bestAudio(in: try json(onlyCipher)))
     }
 
     /// A refusal must be readable, because it is shown to the listener when both
