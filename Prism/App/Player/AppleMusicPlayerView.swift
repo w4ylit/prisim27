@@ -4,11 +4,17 @@ import Perception
 /// The Apple Music player: the visual core of BitChord's player (its `PortraitPlayer`), ported to
 /// run on Prism's `LocalPlayer` and laid out for the iPhone SE. What is here: a blurred backdrop,
 /// the cover (which shrinks when the music pauses), the current lyric line, the scrubber, and the
-/// transport. What is not here, because it depends on BitChord's own engine and modules: the canvas
-/// animation, the mesh backdrop, listen-together, lyric sharing, and the queue page (the Classic
-/// player has the queue).
+/// transport. The lyric line opens the lyrics panel and the top-right key opens the queue; both use the
+/// same panels as the other players (see `AppleMusicPages.swift`). What is not here, because it depends
+/// on BitChord's own engine and modules: the canvas animation, the mesh backdrop, listen-together, and
+/// lyric sharing.
 ///
 /// Licensed GPL-3.0, as BitChord-iOS is.
+/// The pages the Apple Music player opens over itself.
+private enum AppleMusicPage {
+    case lyrics, queue
+}
+
 struct AppleMusicPlayerView: View {
     @EnvironmentObject private var app: AppState
     @Environment(LocalPlayer.self) private var player: LocalPlayer
@@ -20,6 +26,8 @@ struct AppleMusicPlayerView: View {
     @State private var scrubFraction: Double?
     /// The blurred cover behind the page, made once per song.
     @State private var backdrop: UIImage?
+    /// The lyrics or queue page open over the player, or nil for the player alone.
+    @State private var page: AppleMusicPage?
 
     /// Side margin. BitChord uses 30 on phones; 28 keeps the cover big on a 320pt SE.
     private static let gutter: CGFloat = 28
@@ -63,6 +71,9 @@ struct AppleMusicPlayerView: View {
                     }
                     .padding(.horizontal, Self.gutter)
                     .frame(width: geo.size.width, height: geo.size.height)
+                }
+                if let page {
+                    pageSheet(page)
                 }
             }
             .foregroundColor(ink.primary)
@@ -132,8 +143,15 @@ struct AppleMusicPlayerView: View {
 
             Spacer()
 
-            // Balances the close button, so the label stays centred.
-            Color.clear.frame(width: Self.touch, height: Self.touch)
+            Button {
+                withAnimation(Motion.quick) { page = .queue }
+            } label: {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: Self.touch, height: Self.touch)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Queue")
         }
         .frame(height: Self.touch)
     }
@@ -211,6 +229,53 @@ struct AppleMusicPlayerView: View {
         .frame(height: 46)
         .frame(maxWidth: .infinity)
         .animation(Motion.quick, value: index)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            withAnimation(Motion.quick) { page = .lyrics }
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("Open lyrics")
+    }
+
+    /// The lyrics or queue page over the player, with its own close key at the top.
+    private func pageSheet(_ page: AppleMusicPage) -> some View {
+        let insets = ScreenMetrics.safeAreaInsets
+        return VStack(spacing: 0) {
+            HStack {
+                Color.clear.frame(width: Self.touch, height: Self.touch)
+                Spacer()
+                Text(page == .lyrics ? "Lyrics" : "Queue")
+                    .letterSpacing(0.6)
+                    .font(Theme.micro(11))
+                    .textCase(.uppercase)
+                    .foregroundColor(ink.secondary)
+                Spacer()
+                Button {
+                    withAnimation(Motion.quick) { self.page = nil }
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: Self.touch, height: Self.touch)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close")
+            }
+            .frame(height: Self.touch)
+            .padding(.top, insets.top)
+
+            Group {
+                switch page {
+                case .lyrics: AppleMusicLyricsPage()
+                case .queue: AppleMusicQueuePage()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, max(insets.bottom, 12))
+        }
+        .padding(.horizontal, Self.gutter)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.opacity(0.6).ignoresSafeArea())
+        .transition(.move(edge: .bottom))
     }
 
     // MARK: - Scrubber
