@@ -214,7 +214,12 @@ final class StreamCache: ObservableObject {
             Trace.mark("stream \(name) \(hit ? "hit" : "miss") \(Int(Date().timeIntervalSince(step) * 1000)) ms \(remote.title.prefix(18))")
             step = Date()
         }
-        if let track = await addonStreamTrack(for: remote) {
+        // BitChord's resolver first: its address is ready in about half a second. The add-ons and the JioSaavn
+        // search are asked only when it gives nothing, as they used to be asked first.
+        if let track = await bitChordStreamTrack(for: remote) {
+            lap("bitchord", true)
+            found = track
+        } else if let track = await addonStreamTrack(for: remote) {
             lap("addon", true)
             found = track
         } else {
@@ -224,7 +229,7 @@ final class StreamCache: ObservableObject {
                 found = track
             } else {
                 lap("saavn", false)
-                found = await youTubeStreamTrack(for: remote)
+                found = await youTubeStreamTrack(for: remote, includeBitChord: false)
                 lap("youtube", found != nil)
             }
         }
@@ -345,8 +350,6 @@ final class StreamCache: ObservableObject {
                 let stream = try await AddonClient.stream(addon.base, id: row.id, defaults: manifest.defaults)
                 if case .dash? = stream.transport { continue }
                 guard await addressAnswers(stream.url, userAgent: AddonClient.userAgent) else { continue }
-                let cover = await ArtworkSource.current.coverURL(for: remote)
-                let artwork = await artworkData(url: cover, key: remote.id)
                 var track = Track(
                     url: stream.url,
                     title: remote.title,
@@ -357,7 +360,7 @@ final class StreamCache: ObservableObject {
                     bitDepth: stream.bitDepth ?? 0,
                     bitrateKbps: 0,
                     format: stream.format.uppercased(),
-                    artworkData: artwork,
+                    artworkData: nil,
                     sizeBytes: 0,
                     albumID: remote.albumID,
                     artistID: remote.artistID,
@@ -367,6 +370,7 @@ final class StreamCache: ObservableObject {
                 )
                 track.streamHeaders = ["User-Agent": AddonClient.userAgent]
                 track.streamKey = "stream:addon:\(addon.base)|\(row.id)"
+                coverLater(for: track, remoteID: remote.id) { await ArtworkSource.current.coverURL(for: remote) }
                 return track
             } catch {
                 forgetManifest(after: error, base: addon.base)
@@ -384,7 +388,6 @@ final class StreamCache: ObservableObject {
         let cover = ArtworkSource.current == .youTube
             ? (remote.artworkURL ?? song.artworkURL)
             : (song.artworkURL ?? remote.artworkURL)
-        let artwork = await artworkData(url: cover, key: song.id)
         var track = Track(
             url: stream.url,
             title: song.title,
@@ -395,22 +398,20 @@ final class StreamCache: ObservableObject {
             bitDepth: 0,
             bitrateKbps: bitrateFor(song.id, stream.kbps),
             format: "AAC",
-            artworkData: artwork,
+            artworkData: nil,
             sizeBytes: 0,
             youTubeArtwork: remote.artworkURL,
             jioSaavnArtwork: song.artworkURL
         )
         track.streamKey = "stream:saavn:\(song.id)"
+        coverLater(for: track, remoteID: remote.id) { cover }
         return track
     }
 
-    /// A YouTube video, played as a song. SwiftyTube first; the `YouTubeAudio` path is the fallback.
-    /// The artist is the uploader and the album is blank, whichever path answers.
+    /// A YouTube video, played as a song. BitChord's resolver first, then SwiftyTube; the `YouTubeAudio` path
+    /// is the fallback. The artist is the uploader and the album is blank, whichever path answers.
     private func videoStreamTrack(for remote: RemoteTrack) async -> Track? {
-        if let bit = await BitChordYouTube.format(videoID: remote.id),
-           await addressAnswers(bit.url, userAgent: bit.userAgent) {
-            return await youTubeTrack(from: bit, for: remote, album: "")
-        }
+        if let track = await bitChordStreamTrack(for: remote, album: "") { return track }
         if let address = await VideoPlayback.address(videoID: remote.id),
            await addressAnswers(address.format.url, userAgent: address.format.userAgent) {
             return await youTubeTrack(from: address.format, for: remote, artist: address.author, album: "")
@@ -421,12 +422,11 @@ final class StreamCache: ObservableObject {
     /// YouTube Music's address. The client that minted it is asked again, once, if its address is
     /// refused, as the download path does: a refused address is not played by the streaming
     /// player either.
-    private func youTubeStreamTrack(for remote: RemoteTrack, album: String? = nil) async -> Track? {
-        // BitChord's resolver first (with its cipher tier), then SwiftyTube behind its Dev switch,
-        // then the `YouTubeAudio` path.
-        if let bit = await BitChordYouTube.format(videoID: remote.id),
-           await addressAnswers(bit.url, userAgent: bit.userAgent) {
-            return await youTubeTrack(from: bit, for: remote, album: album)
+    private func youTubeStreamTrack(for remote: RemoteTrack, album: String? = nil, includeBitChord: Bool = true) async -> Track? {
+        // BitChord's resolver first (with its cipher tier), unless the caller has already asked it; then
+        // SwiftyTube behind its Dev switch, then the `YouTubeAudio` path.
+        if includeBitChord, let track = await bitChordStreamTrack(for: remote, album: album) {
+            return track
         }
         if let swifty = await SwiftyTubeAudio.format(videoID: remote.id),
            await addressAnswers(swifty.url, userAgent: swifty.userAgent) {
@@ -467,9 +467,37 @@ final class StreamCache: ObservableObject {
         return http.statusCode == 200 || http.statusCode == 206
     }
 
+    /// BitChord's address as a track. The resolver has already proven the address serves bytes, so it is
+    /// not probed again here; that second round trip used to sit in front of every song.
+    private func bitChordStreamTrack(for remote: RemoteTrack, album: String? = nil) async -> Track? {
+        guard let bit = await BitChordYouTube.format(videoID: remote.id) else { return nil }
+        return await youTubeTrack(from: bit, for: remote, album: album)
+    }
+
+    /// A streamed song's cover, fetched after the song has started. The song does not wait for it. The cover
+    /// is stored where the song reads it (its own id) and under the queue's key, and the player is told to redraw.
+    private func coverLater(for track: Track, remoteID: String, cover: @escaping () async -> URL?) {
+        let trackKey = track.id as NSString
+        let queueKey = StreamCache.placeholderArtworkKey(for: remoteID) as NSString
+        if ArtworkCache.shared.object(forKey: trackKey) != nil { return }
+        if let known = ArtworkCache.shared.object(forKey: queueKey) {
+            ArtworkCache.shared.setObject(known, forKey: trackKey)
+            artworkRevision += 1
+            return
+        }
+        Task {
+            guard let url = await cover(),
+                  let data = await ArtworkSquare.fetch(url, role: .visible),
+                  let image = UIImage(data: data)
+            else { return }
+            ArtworkCache.shared.setObject(image, forKey: trackKey)
+            ArtworkCache.shared.setObject(image, forKey: queueKey)
+            artworkRevision += 1
+            PlayerSignal.shared.bump()
+        }
+    }
+
     private func youTubeTrack(from format: YouTubeAudio.Format, for remote: RemoteTrack, artist: String? = nil, album: String? = nil) async -> Track {
-        let cover = await ArtworkSource.current.coverURL(for: remote)
-        let artwork = await artworkData(url: cover, key: remote.id)
         var track = Track(
             url: format.url,
             title: remote.title,
@@ -480,7 +508,7 @@ final class StreamCache: ObservableObject {
             bitDepth: 0,
             bitrateKbps: bitrateFor(remote.id, format.bitrateKbps),
             format: "M4A",
-            artworkData: artwork,
+            artworkData: nil,
             sizeBytes: 0,
             albumID: remote.albumID,
             artistID: remote.artistID,
@@ -490,6 +518,7 @@ final class StreamCache: ObservableObject {
         )
         track.streamHeaders = ["User-Agent": format.userAgent]
         track.streamKey = "stream:\(remote.id)"
+        coverLater(for: track, remoteID: remote.id) { await ArtworkSource.current.coverURL(for: remote) }
         lastError = nil
         return track
     }

@@ -106,7 +106,18 @@ final class RemoteAutoplay: ObservableObject {
         // The whole queue's covers, before the queue is even drawn: a list of grey squares
         // that fills in one row at a time is worse than the same list filling in at once.
         CoverPriority.resetQueue()
-        StreamCache.shared.prefetchArtwork(for: remotes)
+        // The tapped song's cover first. The rest of the queue's covers wait a few seconds: the cover search
+        // runs one at a time, and a queue's worth of searches ahead of it held the song's own cover back.
+        let base = CoverPriority.reserve(remotes.count)
+        StreamCache.shared.prefetchArtwork(for: remotes[index], order: base + index)
+        let queued = session
+        Task {
+            try? await Task.sleep(nanoseconds: Self.queueCoversDelay)
+            guard queued == self.session else { return }
+            for (offset, remote) in remotes.enumerated() where offset != index {
+                StreamCache.shared.prefetchArtwork(for: remote, order: base + offset)
+            }
+        }
         let placeholders = remotes.map { StreamCache.shared.placeholder(for: $0) }
         for (remote, placeholder) in zip(remotes, placeholders) {
             named[placeholder.id] = remote
@@ -164,6 +175,8 @@ final class RemoteAutoplay: ObservableObject {
     private static let runwayDelay: UInt64 = 35_000_000_000
     /// How long after a song starts its successor is resolved. BitChord warms the next track after 2 s.
     private static let prefetchDelay: UInt64 = 3_000_000_000
+    /// How long a queue's covers wait after the tapped song's, so they do not hold up that song's cover.
+    private static let queueCoversDelay: UInt64 = 3_000_000_000
 
     /// Called whenever a track starts: keep the runway full, once the track has been playing a while.
     func trackStarted(_ track: Track, player: LocalPlayer) {

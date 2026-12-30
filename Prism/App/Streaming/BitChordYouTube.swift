@@ -15,8 +15,15 @@ enum BitChordYouTube {
     /// Creates the resolver now, at launch, so it is ready before the add-ons are warmed and its first
     /// song does not pay for it. Safe to call more than once: the resolver is created once.
     static func warm() {
-        _ = resolver
+        _ = warmed
     }
+
+    /// Runs once: creates the resolver and pays for its `prewarm()` (the cipher's player script and the visitor
+    /// id) in the background, as BitChord does at launch. Without it the first song paid for that setup itself.
+    private static let warmed: Void = {
+        _ = resolver
+        Task.detached(priority: .utility) { await resolver.prewarm() }
+    }()
 
     /// A playable audio address for `videoID`, in the shape the rest of the streaming code expects.
     /// Nil on any failure, and nil while the Dev switch is off.
