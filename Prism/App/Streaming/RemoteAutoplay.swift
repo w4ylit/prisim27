@@ -105,6 +105,7 @@ final class RemoteAutoplay: ObservableObject {
 
         // The whole queue's covers, before the queue is even drawn: a list of grey squares
         // that fills in one row at a time is worse than the same list filling in at once.
+        CoverPriority.resetQueue()
         StreamCache.shared.prefetchArtwork(for: remotes)
         let placeholders = remotes.map { StreamCache.shared.placeholder(for: $0) }
         for (remote, placeholder) in zip(remotes, placeholders) {
@@ -132,6 +133,7 @@ final class RemoteAutoplay: ObservableObject {
         let began = CACurrentMediaTime()
 
         installResolver(for: player)
+        CoverPriority.resetQueue()
         StreamCache.shared.prefetchArtwork(for: remote)
 
         interactiveID = remote.id

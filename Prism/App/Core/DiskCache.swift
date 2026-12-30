@@ -3,14 +3,17 @@ import Foundation
 
 /// A size-limited file cache in Library/Caches.
 ///
-/// Eviction: when the folder passes 90% of its limit, the least recently used files are removed
-/// until it is down to 80%. "Used" is the file's modification date, which a read moves forward.
-/// Oldest first, not heaviest: an old cover is the one the listener is least likely to want again,
-/// and a big one is not a reason to drop a small one that is still on screen.
+/// Eviction: when the folder passes 90% of its limit, files are removed until it is down to 80%.
+/// Files nobody asked for lately go first, oldest first: "used" is the file's modification date,
+/// which a read moves forward. Files on the priority list (see `setPriority`) go last, and the
+/// least wanted of those go first. Oldest first, not heaviest: a big file is not a reason to drop
+/// a small one that is still on screen.
 final class DiskCache {
     private let folder: URL
     private let limit: Int64
     private let queue = DispatchQueue(label: "prism.diskcache", qos: .utility)
+    /// File name -> rank, lower is more wanted. Only read and written on `queue`.
+    private var priority: [String: Int] = [:]
 
     init(name: String, limit: Int64) {
         self.limit = limit
@@ -30,6 +33,19 @@ final class DiskCache {
         guard let data = try? Data(contentsOf: url) else { return nil }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
         return data
+    }
+
+    /// The keys the listener wants most, most wanted first. Anything not on the list is evicted before
+    /// anything on it, so what is on screen and what is queued survives a trim. Replaces the last list.
+    func setPriority(_ keys: [String]) {
+        queue.async { [self] in
+            var ranks: [String: Int] = [:]
+            for (index, key) in keys.enumerated() {
+                let name = file(for: key).lastPathComponent
+                if ranks[name] == nil { ranks[name] = index }
+            }
+            priority = ranks
+        }
     }
 
     /// Saves `data` for `key`, then trims if the folder is close to its limit. Written off the caller's thread.
@@ -53,7 +69,14 @@ final class DiskCache {
         let start = Int64(Double(limit) * 0.9)
         let target = Int64(Double(limit) * 0.8)
         guard total > start else { return }
-        for entry in entries.sorted(by: { $0.date < $1.date }) where total > target {
+        // Least wanted first: unlisted files (rank nil), then the highest ranks; within a rank, oldest first.
+        let order = entries.sorted { a, b in
+            let ra = priority[a.url.lastPathComponent] ?? Int.max
+            let rb = priority[b.url.lastPathComponent] ?? Int.max
+            if ra != rb { return ra > rb }
+            return a.date < b.date
+        }
+        for entry in order where total > target {
             try? fm.removeItem(at: entry.url)
             total -= entry.size
         }

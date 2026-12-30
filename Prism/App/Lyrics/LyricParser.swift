@@ -192,6 +192,13 @@ enum LyricParser {
             .map { LyricLine(time: 0, text: $0, isTimed: false) }
     }
 
+    /// Music notes and nothing else (`♪`, `♫ ♫`, `♬`): what a source writes where a song has no words.
+    static func isMusicMarkOnly(_ text: String) -> Bool {
+        let marks: Set<Character> = ["♪", "♫", "♬", "♩"]
+        let visible = text.filter { !$0.isWhitespace }
+        return !visible.isEmpty && visible.allSatisfy { marks.contains($0) }
+    }
+
     /// TTML by content: a `<tt` root, an XML declaration, or a `<span`.
     static func looksLikeTTML(_ text: String) -> Bool {
         ["<tt", "<?xml", "<span"].contains { text.range(of: $0, options: .caseInsensitive) != nil }

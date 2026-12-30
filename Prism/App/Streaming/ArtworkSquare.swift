@@ -13,15 +13,25 @@ enum ArtworkSquare {
         quality == .highest ? 2000 : 1200
     }
 
+    /// The disk key of a cover: the picture's address and the quality it is made at. Shared by the
+    /// fetch and by the queue's priority list, so both name the same file.
+    static func cacheKey(for url: URL, quality: ArtworkQuality = .current) -> String {
+        url.absoluteString + "|" + quality.rawValue
+    }
+
     /// Downloads a picture and returns it square.
     ///
     /// A YouTube still is tried largest first. `hqdefault` and `sddefault` have black bars
     /// built into the picture, so the bar-free `mqdefault` is the fallback before the one the
     /// search answered with. A size that does not exist answers 404 and is skipped.
-    static func fetch(_ url: URL) async -> Data? {
+    ///
+    /// `role` says why the picture is wanted. A `.visible` cover is one the listener is looking at,
+    /// and it moves to the top of the cache's priority list. A `.queued` one is prefetched and is
+    /// ranked by the queue (see `CoverPriority`).
+    static func fetch(_ url: URL, role: CoverRole = .visible) async -> Data? {
         let quality = ArtworkQuality.current
-        // The cropped square is what is cached, keyed by the picture's address and the quality it was made at.
-        let key = url.absoluteString + "|" + quality.rawValue
+        let key = cacheKey(for: url, quality: quality)
+        if role == .visible { CoverPriority.sawCover(key) }
         if let cached = ContentCache.covers.data(for: key) { return cached }
         let fetched = await download(url, quality: quality)
         if let fetched { ContentCache.covers.store(fetched, for: key) }
@@ -112,6 +122,12 @@ enum ArtworkSquare {
         }
         return rendered.jpegData(compressionQuality: 0.95)
     }
+}
+
+/// Why a cover is wanted: on screen now, or fetched ahead for the queue.
+enum CoverRole {
+    case visible
+    case queued
 }
 
 /// How the cover is chosen, from Settings.

@@ -83,10 +83,10 @@ struct CollectionScreen: View {
                 VStack(spacing: 0) {
                     StickyScrollTracker(space: "collection")
 
-                    StickyHero(image: hero, tint: accent, height: 340, space: "collection", alignment: .top) {
-                        facts
-                            .padding(.top, 84)
-                    }
+                    // The record is part of the page, like the buttons under it: it scrolls with them.
+                    facts
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 84)
 
                     if !tracks.isEmpty {
                         controls
@@ -104,6 +104,8 @@ struct CollectionScreen: View {
                         .padding(.horizontal, Theme.gutter)
                         .padding(.top, 18)
                 }
+                // The sleeve's colour runs the whole length of the page and fades to black at the foot.
+                .background(alignment: .top) { AlbumWash(image: hero, tint: accent) }
             }
             .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())

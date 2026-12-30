@@ -912,10 +912,10 @@ struct AlbumDetailScreen: View {
                 VStack(spacing: 0) {
                     StickyScrollTracker(space: "album")
 
-                    StickyHero(image: hero, tint: accent, height: 340, space: "album", alignment: .top) {
-                        facts
-                            .padding(.top, 84)
-                    }
+                    // The record is part of the page, like the buttons under it: it scrolls with them.
+                    facts
+                        .padding(.horizontal, Theme.gutter)
+                        .padding(.top, 84)
 
                     controls
                         .padding(.horizontal, Theme.gutter)
@@ -924,9 +924,9 @@ struct AlbumDetailScreen: View {
                     rows
                         .padding(.horizontal, Theme.gutter)
                         .padding(.top, 18)
-                        // The sleeve's blur carries on down behind the songs, as it does behind the header.
-                        .background(alignment: .top) { songsWash }
                 }
+                // The sleeve's colour runs the whole length of the page and fades to black at the foot.
+                .background(alignment: .top) { AlbumWash(image: hero, tint: accent) }
             }
             .bottomContentInset()
             .background(Theme.background.ignoresSafeArea())
@@ -1124,25 +1124,6 @@ struct AlbumDetailScreen: View {
         }
         .sheet(item: $infoTrack) { track in
             SongInfoScreen(track: track)
-        }
-    }
-
-    /// The blurred sleeve, behind the song list: it fades into the page colour at the foot, so the
-    /// rows read against the record's colour and the page ends smoothly.
-    @ViewBuilder
-    private var songsWash: some View {
-        if let hero {
-            Image(uiImage: hero)
-                .resizable()
-                .scaledToFill()
-                .overlay(
-                    LinearGradient(
-                        colors: [Color.black.opacity(0.25), Theme.background.opacity(0.95)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .clipped()
         }
     }
 

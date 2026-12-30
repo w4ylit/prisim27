@@ -80,22 +80,33 @@ final class StreamCache: ObservableObject {
     /// than the record's sleeve.
     ///
     /// Fire and forget on purpose: nothing waits for a cover.
+    /// A whole queue, in its order: the first song is the first place in the cache's priority list.
     func prefetchArtwork(for remotes: [RemoteTrack]) {
-        for remote in remotes {
-            prefetchArtwork(for: remote)
+        let first = CoverPriority.reserve(remotes.count)
+        for (offset, remote) in remotes.enumerated() {
+            prefetchArtwork(for: remote, order: first + offset)
         }
     }
 
-    func prefetchArtwork(for remote: RemoteTrack) {
+    func prefetchArtwork(for remote: RemoteTrack, order: Int? = nil) {
         let key = StreamCache.placeholderArtworkKey(for: remote.id)
-        if ArtworkCache.shared.object(forKey: key as NSString) != nil { return }
+        let slot = order ?? CoverPriority.reserve(1)
+        if ArtworkCache.shared.object(forKey: key as NSString) != nil {
+            // Already on screen, so nothing is downloaded. Its cover still has to stay on disk while it is queued.
+            Task {
+                guard let url = await ArtworkSource.current.coverURL(for: remote) else { return }
+                CoverPriority.queue(ArtworkSquare.cacheKey(for: url), order: slot)
+            }
+            return
+        }
         guard !artworkInFlight.contains(key) else { return }
         artworkInFlight.insert(key)
 
         Task {
             defer { artworkInFlight.remove(key) }
-            guard let url = await ArtworkSource.current.coverURL(for: remote),
-                  let data = await ArtworkSquare.fetch(url),
+            guard let url = await ArtworkSource.current.coverURL(for: remote) else { return }
+            CoverPriority.queue(ArtworkSquare.cacheKey(for: url), order: slot)
+            guard let data = await ArtworkSquare.fetch(url, role: .queued),
                   let image = UIImage(data: data)
             else { return }
             ArtworkCache.shared.setObject(image, forKey: key as NSString)

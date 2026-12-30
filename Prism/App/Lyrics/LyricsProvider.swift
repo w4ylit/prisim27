@@ -32,8 +32,21 @@ struct LyricsDocument {
     init(album: String? = nil, artist: String? = nil, lines: [LyricLine], source: Source) {
         self.album = album
         self.artist = artist
-        self.lines = Adlib.separate(lines)
+        self.lines = Adlib.separate(LyricsDocument.instrumentalMarksRemoved(lines))
         self.source = source
+    }
+
+    /// A line that is only music notes (`♪`, `♫`, ...) is an instrumental stretch, not text. It becomes a
+    /// timed line with no text, so the panel shows its dots from its time until the next line starts.
+    /// An untimed line that is only notes is dropped: there is no time to hang dots on.
+    static func instrumentalMarksRemoved(_ lines: [LyricLine]) -> [LyricLine] {
+        lines.compactMap { line in
+            guard LyricParser.isMusicMarkOnly(line.text) else { return line }
+            guard line.isTimed else { return nil }
+            var dots = LyricLine(time: line.time, text: "", isTimed: true, end: line.end)
+            dots.backing = line.backing
+            return dots
+        }
     }
 
     var isSynced: Bool { lines.contains { $0.isTimed } }

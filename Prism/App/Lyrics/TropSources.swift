@@ -84,7 +84,8 @@ enum TropSources {
 
         if lyrics.isSynced {
             let lines = lyrics.lines
-                .map { LyricLine(time: $0.start, text: $0.text.isEmpty ? "♪" : $0.text) }
+                // An empty line is an instrumental stretch; the document turns it into dots.
+                .map { LyricLine(time: $0.start, text: $0.text) }
                 .sorted { $0.time < $1.time }
             return lines.isEmpty ? nil : LyricsDocument(lines: lines, source: .youTubeMusic)
         }
