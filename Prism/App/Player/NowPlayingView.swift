@@ -1348,6 +1348,7 @@ private struct PlayerBody: View {
             PullDownHandle(
                 onChanged: { translation in
                     dismissDrag = max(0, translation)
+                    PlayerDrag.shared.progress = min(1, dismissDrag / max(1, travel))
                 },
                 onEnded: { translation, velocity in
                     let projected = translation + velocity * 0.12
@@ -1356,6 +1357,7 @@ private struct PlayerBody: View {
                     } else {
                         withAnimation(reduceMotion ? DockMotion.reducedEase : DockMotion.snapBack) {
                             dismissDrag = 0
+                            PlayerDrag.shared.progress = 0
                         }
                     }
                 },
@@ -1380,6 +1382,7 @@ private struct PlayerBody: View {
         guard !isClosing else { return }
         withAnimation(DockMotion.opening(reduced: reduceMotion)) {
             dismissDrag = travel
+            PlayerDrag.shared.progress = 1
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + DockMotion.dropHold) {
             close()
@@ -1400,7 +1403,10 @@ private struct PlayerBody: View {
                 // player is in its place the next time it opens.
                 var unanimated = Transaction()
                 unanimated.disablesAnimations = true
-                withTransaction(unanimated) { dismissDrag = 0 }
+                withTransaction(unanimated) {
+                    dismissDrag = 0
+                    PlayerDrag.shared.progress = 0
+                }
             }
         }
     }

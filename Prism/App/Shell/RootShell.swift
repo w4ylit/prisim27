@@ -86,11 +86,7 @@ struct RootShell: View {
                 // Instead it parks off-screen and stops taking touches.
                 // The dim behind the open player, as BitChord's dock has it. It sits under the player and
                 // takes no touches, so the shell still stops taking them as it did.
-                Color.black
-                    .opacity(app.showPlayer ? DockMotion.scrimAlpha : 0)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .animation(DockMotion.opening(reduced: reduceMotion), value: app.showPlayer)
+                PlayerScrim(open: app.showPlayer)
 
                 GeometryReader { geo in
                     NowPlayingView()
