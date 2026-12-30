@@ -13,6 +13,9 @@ struct StoredSong: Codable, Hashable {
     let title: String
     let artist: String
     let artwork: String?
+    /// The record and its link. Optional: mixes saved before these were kept decode without them.
+    var album: String? = nil
+    var albumID: String? = nil
 }
 
 /// One of the day's mixes: a stretch of past listening, and its most played songs.
@@ -313,7 +316,14 @@ final class HistoryMixes: ObservableObject {
                     return ca != cb ? ca > cb : a.order < b.order
                 }
                 .prefix(songLimit)
-                .map { StoredSong(id: $0.track.id, title: $0.track.title, artist: $0.track.artist, artwork: $0.track.artworkURL?.absoluteString) }
+                .map { StoredSong(
+                    id: $0.track.id,
+                    title: $0.track.title,
+                    artist: $0.track.artist,
+                    artwork: $0.track.artworkURL?.absoluteString,
+                    album: $0.track.album,
+                    albumID: $0.track.albumID
+                ) }
 
             result.append(StoredMix(
                 title: "From " + target.title,
@@ -347,7 +357,9 @@ extension StoredSong {
             subtitle: artist,
             artworkURL: artwork.flatMap { URL(string: $0) },
             videoID: id,
-            browseID: nil
+            browseID: nil,
+            album: album ?? "",
+            albumID: albumID
         )
     }
 }

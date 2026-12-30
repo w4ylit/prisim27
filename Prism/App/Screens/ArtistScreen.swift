@@ -568,17 +568,22 @@ struct ArtistScreen: View {
     /// as broken.
     private func play(from index: Int) {
         guard let page, page.topSongs.indices.contains(index) else { return }
-        let all = page.topSongs
+        let all = named(page.topSongs, by: page.name)
         player.prepare(cache.placeholder(for: all[index]))
         app.showPlayer = true
         Task { await RemoteAutoplay.shared.play(all, startingAt: index, player: player) }
+    }
+
+    /// The page's songs with the artist's name where a row left it out, so none plays as "Unknown Artist".
+    private func named(_ songs: [RemoteTrack], by artist: String) -> [RemoteTrack] {
+        songs.map { $0.filling(artist: artist, album: nil) }
     }
 
     /// The same songs, in an order nobody chose. "Mix" is what the button in the reference
     /// app is called; what it does here is shuffle, and it does not pretend to be a radio.
     private func mix() {
         guard let page, !page.topSongs.isEmpty else { return }
-        let all = page.topSongs.shuffled()
+        let all = named(page.topSongs, by: page.name).shuffled()
         player.prepare(cache.placeholder(for: all[0]))
         app.showPlayer = true
         Task { await RemoteAutoplay.shared.play(all, startingAt: 0, player: player) }

@@ -27,7 +27,27 @@ struct CollectionScreen: View {
     private func rowArtist(_ track: RemoteTrack) -> String {
         let own = track.artist.trimmingCharacters(in: .whitespacesAndNewlines)
         if !own.isEmpty, own != "Unknown Artist" { return own }
-        return header?.artistName ?? ""
+        return pageArtist
+    }
+
+    /// The artist the page's rows share, for when the header did not come through: the header's own
+    /// name first, then the artist most of the rows name. Empty when nothing names one.
+    private var pageArtist: String {
+        let named = header?.artistName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !named.isEmpty { return named }
+        var counts: [String: Int] = [:]
+        for track in tracks {
+            let name = track.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !name.isEmpty, name != "Unknown Artist" { counts[name, default: 0] += 1 }
+        }
+        return counts.max { $0.value < $1.value }?.key ?? ""
+    }
+
+    /// The record's name for its rows: the header's, or on an album page whose header did not come
+    /// through, the title the page was opened with. Empty for a playlist or a mix.
+    private var pageAlbum: String {
+        if let header { return header.isAlbum ? header.title : "" }
+        return browseID.hasPrefix("MPRE") ? title : ""
     }
 
     /// A row as the audio matcher should see it. A row whose own artist or album did not come
@@ -36,7 +56,7 @@ struct CollectionScreen: View {
     /// title stand in for what the row lacks.
     private func playable(_ track: RemoteTrack) -> RemoteTrack {
         let artist = rowArtist(track)
-        let album = track.album.isEmpty && (header?.isAlbum ?? false) ? (header?.title ?? "") : track.album
+        let album = track.album.isEmpty ? pageAlbum : track.album
         // A song on a release's own page belongs to that page. A row whose link did not come
         // through (common on a single's page) would otherwise have no album to open from the
         // player, and the name search cannot find a single.

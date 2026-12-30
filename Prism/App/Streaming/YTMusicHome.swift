@@ -10,6 +10,9 @@ struct HomeItem: Identifiable, Hashable {
     let videoID: String?
     /// Present when tapping it opens a collection (album, playlist, mix).
     let browseID: String?
+    /// The record and its link, when the item came from a source that knows them (a saved mix does).
+    var album: String = ""
+    var albumID: String? = nil
 
     var remote: RemoteTrack? {
         guard let videoID else { return nil }
@@ -17,9 +20,10 @@ struct HomeItem: Identifiable, Hashable {
             id: videoID,
             title: title,
             artist: SubtitleCredit.names(in: subtitle),
-            album: "",
+            album: album,
             duration: 0,
-            artworkURL: artworkURL
+            artworkURL: artworkURL,
+            albumID: albumID
         )
     }
 }
