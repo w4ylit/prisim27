@@ -133,7 +133,7 @@ struct LyricsPanelView: View {
                         // After this layout pass, so the list moves on the next turn of the loop.
                         DispatchQueue.main.async {
                             guard let index = liveFocus else { return }
-                            proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
+                            proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.5))
                         }
                     case .measuringAfter:
                         let before = flipBefore
@@ -151,6 +151,10 @@ struct LyricsPanelView: View {
                         .onChanged { _ in
                             // Hold the follow for a few seconds after a manual scroll.
                             browsingUntil = Date().addingTimeInterval(4)
+                            // When the hold ends, the list comes back to the sung line rather than staying where it was left.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 4.1) {
+                                if !isBrowsing { scrollToFocus(proxy, animated: true) }
+                            }
                         }
                 )
                 .onAppear { scrollToFocus(proxy, animated: false) }
@@ -158,7 +162,7 @@ struct LyricsPanelView: View {
                 .onChange(of: liveFocus) { _ in
                     guard !isBrowsing else { return }
                     if prefs.style == .apple {
-                        beginFlip()
+                        beginFlip(proxy)
                         // The jump first; the highlight when the jump has landed, plus the extra hold
                         // from Dev Settings (zero by default).
                         let target = liveFocus
@@ -545,7 +549,7 @@ struct LyricsPanelView: View {
     /// Apple style: the list jumps to the new line at once, and every line is shown where it was.
     /// The difference is then taken back out and springs to rest, one line after another, each
     /// after its own delay. The lines follow one path, staggered, rather than gliding as a block.
-    private func beginFlip() {
+    private func beginFlip(_ proxy: ScrollViewProxy) {
         // Readers off and on again, so a second change while the first is measured still gets a
         // fresh "before" reading.
         measuring = false
@@ -553,6 +557,10 @@ struct LyricsPanelView: View {
         DispatchQueue.main.async { measuring = true }
         // If the list did not move, no second reading arrives: give up on the measurement.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            // No "before" reading came, so the list was never moved: move it to the line now.
+            if flipPhase == .measuringBefore {
+                scrollToFocus(proxy, animated: true)
+            }
             if flipPhase != .idle {
                 flipPhase = .idle
                 measuring = false
@@ -669,10 +677,10 @@ struct LyricsPanelView: View {
         guard let index = liveFocus else { return }
         if animated {
             withAnimation(prefs.style == .mornye ? MornyeLyricMotion.scroll : .timingCurve(0.41, 0.0, 0.12, 0.99, duration: 0.45)) {
-                proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
+                proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.5))
             }
         } else {
-            proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.36))
+            proxy.scrollTo(index, anchor: UnitPoint(x: 0.5, y: 0.5))
         }
     }
 }

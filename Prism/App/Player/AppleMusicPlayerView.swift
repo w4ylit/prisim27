@@ -26,6 +26,8 @@ struct AppleMusicPlayerView: View {
     @State private var scrubFraction: Double?
     /// The blurred cover behind the page, made once per song.
     @State private var backdrop: UIImage?
+    /// How bright the blurred cover is, from 0 to 1. Decides how much black goes over it.
+    @State private var backdropLuminance: CGFloat = 0
     /// The lyrics or queue page open over the player, or nil for the player alone.
     @State private var page: AppleMusicPage?
 
@@ -77,7 +79,7 @@ struct AppleMusicPlayerView: View {
                 }
             }
             .foregroundColor(ink.primary)
-            .task(id: player.current?.id) {
+            .task(id: backdropID) {
                 await loadBackdrop()
             }
     
@@ -95,6 +97,10 @@ struct AppleMusicPlayerView: View {
                     .scaledToFill()
                     .transition(.opacity)
             }
+            // A black tint over the blur, so the text reads. A dark cover already has its black, so it gets none.
+            if app.playerBackdropBlur, backdrop != nil {
+                Color.black.opacity(Self.veil(forLuminance: backdropLuminance))
+            }
             // Darker toward the controls, so the transport and the lyric always read.
             LinearGradient(
                 colors: [Color.black.opacity(0.28), Color.black.opacity(0.58)],
@@ -106,17 +112,34 @@ struct AppleMusicPlayerView: View {
         .animation(Motion.standard, value: backdrop != nil)
     }
 
+    /// The black tint's strength for a blurred cover of the given brightness: none for a dark cover, the most
+    /// for a bright one, so the text stays readable on either.
+    static func veil(forLuminance luminance: CGFloat) -> Double {
+        let ramp = min(max((Double(luminance) - 0.2) / 0.3, 0), 1)
+        return 0.55 * ramp
+    }
+
+    /// Changes when the song changes, and again when its cover arrives (a streamed song's cover comes after it starts).
+    private var backdropID: String {
+        guard let track = player.current else { return "" }
+        let hasCover = ArtworkCache.shared.object(forKey: track.id as NSString) != nil || track.artworkData != nil
+        return track.id + (hasCover ? "+" : "-")
+    }
+
     private func loadBackdrop() async {
-        guard let track = player.current, let data = track.artworkData else {
+        guard let track = player.current else {
             backdrop = nil
+            backdropLuminance = 0
             return
         }
-        let key = StreamCache.artworkKey(track.id)
-        // Off the main thread: the blur is the expensive part of this page.
-        let image = await Task.detached(priority: .userInitiated) {
-            PageArtwork.blurred(data, key: key, radius: 40)
+        // The same blur as full screen. A streamed song's cover is in the cache, not on the track.
+        let radius = CGFloat(DevOptions.shared.backdropBlur)
+        let blurred = await Task.detached(priority: .userInitiated) { () -> (UIImage?, CGFloat) in
+            let image = BlurredArt.image(forTrack: track, radius: radius)
+            return (image, image.map(BlurredArt.luminance) ?? 0)
         }.value
-        backdrop = image
+        backdrop = blurred.0
+        backdropLuminance = blurred.1
     }
 
     // MARK: - Top bar
@@ -186,18 +209,19 @@ struct AppleMusicPlayerView: View {
     // MARK: - Title
 
     private var titleBlock: some View {
-        VStack(spacing: 3) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(player.current?.title ?? "Nothing playing")
                 .font(Theme.title(20))
                 .foregroundColor(ink.primary)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(artistLine)
                 .font(Theme.body(15))
                 .foregroundColor(ink.secondary)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var artistLine: String {
@@ -222,8 +246,8 @@ struct AppleMusicPlayerView: View {
                             .font(Theme.body(16))
                             .foregroundColor(lines[index].words.isEmpty ? ink.primary : ink.secondary)
                             .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.85)
+                            // As many lines as the line needs: a long line wraps, and is never cut short.
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity)
                         // Word-timed lines are swept word by word, as in the other styles.
                         if !lines[index].words.isEmpty {
@@ -238,8 +262,7 @@ struct AppleMusicPlayerView: View {
                             .font(.system(size: 16 * CGFloat(MornyeLyricMotion.backingScale), weight: .semibold))
                             .foregroundColor(ink.secondary)
                             .multilineTextAlignment(.center)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity)
                     }
                 }

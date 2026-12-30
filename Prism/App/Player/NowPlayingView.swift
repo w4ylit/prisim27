@@ -333,11 +333,7 @@ private struct PlayerBody: View {
 
     private func background(pillTop: CGFloat) -> some View {
         let blurred = app.playerBackdropBlur
-            ? BlurredArt.image(
-                for: player.current?.artworkData,
-                key: StreamCache.artworkKey(player.current?.id ?? ""),
-                radius: CGFloat(DevOptions.shared.backdropBlur)
-            )
+            ? BlurredArt.image(forTrack: player.current, radius: CGFloat(DevOptions.shared.backdropBlur))
             : nil
         // The artwork stays as it was. The colour layers are masked by `mixSeam`, so the scrubber sets
         // how they meet the artwork: a hard edge at 0, a smooth blend at 1.
