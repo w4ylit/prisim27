@@ -25,6 +25,10 @@ enum DockMotion {
     /// Under Reduce Motion the travel is a short ease, never a spring.
     static let reducedEase = Animation.easeInOut(duration: 0.2)
 
+    /// How long the drop after a drag on the grab strip runs before the player is closed. The offset is
+    /// continuous across the hand-off to the shell's slide, so this only has to cover most of the drop.
+    static let dropHold: TimeInterval = 0.3
+
     /// How long the player stays drawn after it starts to close: long enough for the spring to
     /// settle (within a point at stiffness 195, about 0.7s), so the slide is seen.
     static let closeHold: TimeInterval = 0.75

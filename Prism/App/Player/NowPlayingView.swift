@@ -97,6 +97,9 @@ private struct PlayerBody: View {
     @ObservedObject private var chooser = CandidateChooser.shared
     @ObservedObject private var ratings = TrackRatings.shared
     @State private var sheetDrag: CGFloat = 0
+    /// How far the whole player is pulled down by a drag on the grab strip. Follows the finger.
+    @State private var dismissDrag: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrubFraction: Double?
     @State private var isClosing = false
 
@@ -176,7 +179,7 @@ private struct PlayerBody: View {
                         // it stops taking touches while invisible, so a tap on empty
                         // space cannot seek a hidden scrubber.
                         Group {
-                            grabBand(height: grabHeight)
+                            grabBand(height: grabHeight, travel: geo.size.height)
                             // With the cover backdrop on, the zoomed artwork behind the player
                             // is the cover: the square one is not drawn, and the space it had
                             // is given to the page.
@@ -237,6 +240,9 @@ private struct PlayerBody: View {
             }
             .coordinateSpace(name: "player")
             .onPreferenceChange(PillTopKey.self) { pillTop = $0 }
+            // The whole player moves with the drag. Applied outside the named coordinate space, so the
+            // measurements made inside it do not change while it moves.
+            .offset(y: dismissDrag)
         }
     }
 
@@ -1334,26 +1340,23 @@ private struct PlayerBody: View {
 
     // MARK: - Grab
 
-    private func grabBand(height: CGFloat) -> some View {
+    private func grabBand(height: CGFloat, travel: CGFloat) -> some View {
         ZStack(alignment: .top) {
-            // The card does **not** follow the finger, and that is the fix.
-            // It used to offset itself by the reported translation — but the
-            // handle lives inside that offset view, so the view moved with the
-            // touch and `translation(in: pan.view)` measured almost nothing.
-            // The threshold was never reached, so the swipe always sprang back.
-            // Letting go now dismisses through `close()`, which is the same
-            // spring as the tap: one animation, two ways in.
-            //
-            // A second attempt made the card follow the finger by offsetting it,
-            // and that broke the app the same way it did the first time — the
-            // gesture's own view moved under the touch. It is not worth a third
-            // try: the handle already closes on a swipe, and the reaction is the
-            // animation, not the tracking.
+            // The player follows the finger. The drag is measured in the window, which does not move: the
+            // earlier attempts measured it in this view's own space, and the view moved with the touch, so
+            // the movement read as nothing and the swipe always sprang back.
             PullDownHandle(
+                onChanged: { translation in
+                    dismissDrag = max(0, translation)
+                },
                 onEnded: { translation, velocity in
-                    let travel = translation + velocity * 0.12
-                    if travel > 70 || velocity > 700 {
-                        close()
+                    let projected = translation + velocity * 0.12
+                    if projected > 70 || velocity > 700 {
+                        dropAndClose(to: travel)
+                    } else {
+                        withAnimation(reduceMotion ? DockMotion.reducedEase : DockMotion.snapBack) {
+                            dismissDrag = 0
+                        }
                     }
                 },
                 onTap: { close() }
@@ -1371,6 +1374,18 @@ private struct PlayerBody: View {
 
     /// Dismissal is deferred by one runloop turn. Removing the view that owns
     /// the gesture inside the gesture's own callback is a crash on iOS 15.
+    /// The drop after a drag: the player finishes going down on the close spring from where the finger
+    /// let go, and only then is it closed, so the shell's own slide carries on from the bottom edge.
+    private func dropAndClose(to travel: CGFloat) {
+        guard !isClosing else { return }
+        withAnimation(DockMotion.opening(reduced: reduceMotion)) {
+            dismissDrag = travel
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + DockMotion.dropHold) {
+            close()
+        }
+    }
+
     private func close() {
         guard !isClosing else { return }
         isClosing = true
@@ -1381,6 +1396,11 @@ private struct PlayerBody: View {
             // once replaced the content with an empty view, so the slide had nothing to show.
             DispatchQueue.main.asyncAfter(deadline: .now() + DockMotion.closeHold) {
                 isClosing = false
+                // The player is parked off-screen by now, so the drag offset returns to zero unseen and the
+                // player is in its place the next time it opens.
+                var unanimated = Transaction()
+                unanimated.disablesAnimations = true
+                withTransaction(unanimated) { dismissDrag = 0 }
             }
         }
     }

@@ -50,7 +50,10 @@ struct PullDownHandle: UIViewRepresentable {
         }
 
         @objc func handlePan(_ pan: UIPanGestureRecognizer) {
-            let translation = pan.translation(in: pan.view)
+            // Measured in the window, which does not move. Measured in the handle's own space, a handle that
+            // moves with the finger would read as no movement at all.
+            let space: UIView? = pan.view?.window ?? pan.view
+            let translation = pan.translation(in: space)
             switch pan.state {
             case .changed:
                 // Downward and more vertical than horizontal, or nothing.
@@ -58,7 +61,7 @@ struct PullDownHandle: UIViewRepresentable {
                     parent.onChanged(translation.y)
                 }
             case .ended, .cancelled, .failed:
-                parent.onEnded(translation.y, pan.velocity(in: pan.view).y)
+                parent.onEnded(translation.y, pan.velocity(in: space).y)
             default:
                 break
             }
