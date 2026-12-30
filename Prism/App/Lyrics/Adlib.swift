@@ -1,13 +1,29 @@
 import Foundation
 
-/// Splits parenthetical ad-libs out of a lead line, for the BitChord panel.
+/// Splits parenthetical ad-libs out of a lead line, for every lyric style.
 ///
 /// "I love you (yeah) (oh)" becomes the lead "I love you" and one ad-lib "(yeah, oh)". The brackets
-/// stay on the ad-lib, and several groups in one line are joined with commas. The ad-lib is drawn as
-/// a backing line under the lead, the same as a `[bg:]` line.
+/// stay on the ad-lib, and several groups in one line are joined with commas. The ad-lib is kept as
+/// backing for its line, the same as a `[bg:]` line, and each style draws it under the lead.
 ///
 /// A line that is only brackets, or whose brackets do not balance, is left as it is.
-enum BitChordAdlib {
+enum Adlib {
+    /// The lines with their ad-libs split out. A line with none is returned as it was.
+    static func separate(_ lines: [LyricLine]) -> [LyricLine] {
+        lines.map { line in
+            let parts = split(text: line.text, words: line.words)
+            guard !parts.adlibs.isEmpty else { return line }
+            return LyricLine(
+                time: line.time,
+                text: parts.text,
+                isTimed: line.isTimed,
+                words: parts.words,
+                backing: parts.adlibs + line.backing,
+                end: line.end
+            )
+        }
+    }
+
     struct Split: Equatable {
         let text: String
         let words: [LyricWord]

@@ -215,18 +215,30 @@ struct AppleMusicPlayerView: View {
         let lines = player.lyrics?.lines ?? []
         ZStack {
             if let index, lines.indices.contains(index) {
-                Text(lines[index].text)
-                    .font(Theme.body(16))
-                    .foregroundColor(ink.primary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .frame(maxWidth: .infinity)
-                    .id(index)
-                    .transition(.opacity)
+                // The ad-libs of this line sit under it, in the same block, as a small semibold line.
+                VStack(spacing: 2) {
+                    Text(lines[index].text)
+                        .font(Theme.body(16))
+                        .foregroundColor(ink.primary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .frame(maxWidth: .infinity)
+                    if !lines[index].backing.isEmpty {
+                        Text(lines[index].backing.joined(separator: " "))
+                            .font(.system(size: 16 * CGFloat(MornyeLyricMotion.backingScale), weight: .semibold))
+                            .foregroundColor(ink.secondary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .id(index)
+                .transition(.opacity)
             }
         }
-        .frame(height: 46)
+        .frame(minHeight: 46)
         .frame(maxWidth: .infinity)
         .animation(Motion.quick, value: index)
         .contentShape(Rectangle())

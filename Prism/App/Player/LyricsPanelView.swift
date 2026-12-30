@@ -223,27 +223,7 @@ struct LyricsPanelView: View {
         case .bitchord: lead = AnyView(bitchordRow(line: line, index: index))
         default: lead = AnyView(tropRow(line: line, index: index))
         }
-        guard !line.backing.isEmpty else { return lead }
-
-        // Ad-libs sit under their lead line, and show once it is sung. Apple indents them.
-        let sung = liveFocus.map { index <= $0 } ?? false
-        let indent: CGFloat = prefs.style == .apple ? 16 : 0
-        let color: Color = prefs.style == .trop ? Theme.textSecondary : ink.secondary
-        return AnyView(
-            VStack(alignment: .leading, spacing: 0) {
-                lead
-                if sung {
-                    LyricBackingLines(
-                        lines: line.backing,
-                        size: prefs.size.points * CGFloat(dev.lyricScale),
-                        color: color
-                    )
-                    .padding(.leading, indent)
-                    .transition(.opacity)
-                }
-            }
-            .animation(reduceMotion ? nil : Motion.standard, value: sung)
-        )
+        return lead
     }
 
     /// An instrumental break (a timed line with no text). Dots show while it plays, in every style.
@@ -325,28 +305,45 @@ struct LyricsPanelView: View {
 
     /// The Trop look, in the app's own colours: the sung line is bold and white, and the lines around
     /// it step down in size and light by their distance from it. Far lines sit back in grey.
+    /// The ad-libs under a lead line, drawn inside that line's own block: a small semibold line at
+    /// Mornye's ad-lib size. They take the row's opacity, blur and scale, so they move, fade and
+    /// blur with the line they answer and never appear on their own.
+    @ViewBuilder
+    private func adLibs(_ line: LyricLine, color: Color, indent: CGFloat = 0) -> some View {
+        if !line.backing.isEmpty {
+            LyricBackingLines(
+                lines: line.backing,
+                size: prefs.size.points * CGFloat(dev.lyricScale),
+                color: color
+            )
+            .padding(.leading, indent)
+        }
+    }
+
     private func tropRow(line: LyricLine, index: Int) -> some View {
         let active = index == liveFocus
         let distance = abs(index - (liveFocus ?? 0))
 
-        return Text(line.text)
-            .font(.system(
-                size: prefs.size.points * CGFloat(dev.lyricScale),
-                weight: active ? .bold : .semibold
-            ))
-            .foregroundColor(active ? Theme.textPrimary : Theme.textSecondary)
-            .opacity(Self.tropOpacity(distance))
-            .scaleEffect(active ? 1 : Self.tropScale(distance), anchor: .leading)
-            .lineSpacing(LyricsSpacing.line)
-            .padding(.vertical, LyricsSpacing.trop)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard line.isTimed else { return }
-                onSeek(line.time)
-            }
-            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
-            .animation(Motion.standard, value: distance)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(line.text)
+                .font(.system(
+                    size: prefs.size.points * CGFloat(dev.lyricScale),
+                    weight: active ? .bold : .semibold
+                ))
+                .foregroundColor(active ? Theme.textPrimary : Theme.textSecondary)
+                .lineSpacing(LyricsSpacing.line)
+            adLibs(line, color: Theme.textSecondary)
+        }
+        .opacity(Self.tropOpacity(distance))
+        .scaleEffect(active ? 1 : Self.tropScale(distance), anchor: .leading)
+        .padding(.vertical, LyricsSpacing.trop)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard line.isTimed else { return }
+            onSeek(line.time)
+        }
+        .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
     }
 
     /// Trop style: how far a line away from the sung one is dimmed.
@@ -374,22 +371,25 @@ struct LyricsPanelView: View {
         let distance = abs(index - (liveFocus ?? 0))
         let opacity: Double = active ? 1 : (distance == 1 ? 0.55 : (distance == 2 ? 0.38 : 0.24))
 
-        return Text(line.text)
-            .font(.system(
-                size: prefs.size.points * CGFloat(dev.lyricScale),
-                weight: (active && dev.boldCurrent) ? .bold : .semibold
-            ))
-            .foregroundColor(active ? ink.primary : ink.secondary)
-            .opacity(opacity)
-            .scaleEffect(active ? 1 : 0.972, anchor: .leading)
-            .lineSpacing(LyricsSpacing.line)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard line.isTimed else { return }
-                onSeek(line.time)
-            }
-            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(line.text)
+                .font(.system(
+                    size: prefs.size.points * CGFloat(dev.lyricScale),
+                    weight: (active && dev.boldCurrent) ? .bold : .semibold
+                ))
+                .foregroundColor(active ? ink.primary : ink.secondary)
+                .lineSpacing(LyricsSpacing.line)
+            adLibs(line, color: ink.secondary)
+        }
+        .opacity(opacity)
+        .scaleEffect(active ? 1 : 0.972, anchor: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard line.isTimed else { return }
+            onSeek(line.time)
+        }
+        .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
     }
 
     /// Metrolist's size by distance from the sung line: the lines around it are nearly full size,
@@ -412,46 +412,49 @@ struct LyricsPanelView: View {
         let opacity: Double = active ? 1 : Self.appleOpacity(distance)
         let adLib = Self.isAdLib(line.text)
 
-        return ZStack(alignment: .leading) {
-            // The quiet text is always there, so the paint fades over it rather than replacing it.
-            Text(line.text).foregroundColor(ink.secondary)
-            if active {
-                // Only the sung line redraws on the clock; the rest are plain text.
-                if line.words.isEmpty {
-                    // Line-synced: nothing to paint word by word, so the sung line is simply lit.
-                    Text(line.text).foregroundColor(ink.primary).transition(.opacity)
-                } else {
-                    ActiveLyricText(lines: shownLines, index: index, base: ink.secondary, fill: ink.primary)
-                        .transition(.opacity)
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .leading) {
+                // The quiet text is always there, so the paint fades over it rather than replacing it.
+                Text(line.text).foregroundColor(ink.secondary)
+                if active {
+                    // Only the sung line redraws on the clock; the rest are plain text.
+                    if line.words.isEmpty {
+                        // Line-synced: nothing to paint word by word, so the sung line is simply lit.
+                        Text(line.text).foregroundColor(ink.primary).transition(.opacity)
+                    } else {
+                        ActiveLyricText(lines: shownLines, index: index, base: ink.secondary, fill: ink.primary)
+                            .transition(.opacity)
+                    }
                 }
             }
-        }
             // The same face and weight as the plain style, so switching styles changes the motion
             // and not the type. It was .medium, which read as thin next to the plain lines.
             .font(.system(
                 size: prefs.size.points * CGFloat(dev.lyricScale),
                 weight: (active && dev.boldCurrent) ? .bold : .semibold
             ))
-            .opacity(adLib ? opacity * 0.8 : opacity)
-            .blur(radius: active ? 0 : Self.appleBlur(distance))
-            .scaleEffect(active ? 1 : Self.metroScale(distance), anchor: .leading)
-            // This line's own spring, delayed by its distance from the focus: the wave.
-            .animation(waveAnimation(distance), value: distance * 2 + (active ? 1 : 0))
             .lineSpacing(LyricsSpacing.line)
-            // Ad-libs sit under the line they answer, a step in from the lyric's edge.
-            .padding(.leading, adLib ? 16 : 0)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard line.isTimed else { return }
-                onSeek(line.time)
-            }
-            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
-            // Reported in the list's own space, before the displacement below, so the measurement
-            // is where the line sits and not where it is being pushed to.
-            .background(positionReader(index))
-            .offset(y: flips[index] ?? 0)
-            .animation(waveAnimation(distance), value: flips[index] ?? 0)
+            // Ad-libs sit under the line they answer, a step in from the lyric's edge, in the same block.
+            adLibs(line, color: ink.secondary, indent: 16)
+        }
+        .opacity(adLib ? opacity * 0.8 : opacity)
+        .blur(radius: active ? 0 : Self.appleBlur(distance))
+        .scaleEffect(active ? 1 : Self.metroScale(distance), anchor: .leading)
+        // This line's own spring, delayed by its distance from the focus: the wave.
+        .animation(waveAnimation(distance), value: distance * 2 + (active ? 1 : 0))
+        .padding(.leading, adLib ? 16 : 0)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard line.isTimed else { return }
+            onSeek(line.time)
+        }
+        .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
+        // Reported in the list's own space, before the displacement below, so the measurement
+        // is where the line sits and not where it is being pushed to.
+        .background(positionReader(index))
+        .offset(y: flips[index] ?? 0)
+        .animation(waveAnimation(distance), value: flips[index] ?? 0)
     }
 
     /// BitChord style: the focus idea of Apple, with BitChord's own numbers. The line in focus is
@@ -464,27 +467,30 @@ struct LyricsPanelView: View {
         let synced = line.isTimed
         let rowOpacity = BitChordLyricMotion.rowAlpha(synced: synced, active: active, distance: distance)
         let textOpacity = BitChordLyricMotion.litAlpha(synced: synced, sung: sung, active: active)
-        return Text(line.text)
-            .font(.system(
-                size: prefs.size.points * CGFloat(dev.lyricScale),
-                weight: .semibold
-            ))
-            .foregroundColor(ink.primary.opacity(textOpacity))
-            .lineSpacing(LyricsSpacing.line)
-            .opacity(rowOpacity)
-            .blur(radius: reduceMotion ? 0 : BitChordLyricMotion.rowBlur(synced: synced, active: active, distance: distance))
-            .scaleEffect(active ? 1 : BitChordLyricMotion.inactiveScale, anchor: .leading)
-            .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: active)
-            .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: distance)
-            // The row padding is the style's own spacing: see `LyricsSpacing`.
-            .padding(.vertical, LyricsSpacing.bitchord)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                guard line.isTimed else { return }
-                onSeek(line.time)
-            }
-            .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(line.text)
+                .font(.system(
+                    size: prefs.size.points * CGFloat(dev.lyricScale),
+                    weight: .semibold
+                ))
+                .foregroundColor(ink.primary.opacity(textOpacity))
+                .lineSpacing(LyricsSpacing.line)
+            adLibs(line, color: ink.secondary)
+        }
+        .opacity(rowOpacity)
+        .blur(radius: reduceMotion ? 0 : BitChordLyricMotion.rowBlur(synced: synced, active: active, distance: distance))
+        .scaleEffect(active ? 1 : BitChordLyricMotion.inactiveScale, anchor: .leading)
+        .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: active)
+        .animation(reduceMotion ? nil : BitChordLyricMotion.settle, value: distance)
+        // The row padding is the style's own spacing: see `LyricsSpacing`.
+        .padding(.vertical, LyricsSpacing.bitchord)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard line.isTimed else { return }
+            onSeek(line.time)
+        }
+        .accessibilityLabel(active ? "Current line, \(line.text)" : line.text)
     }
 
     /// Apple style: how far a line away from the sung one is dimmed and blurred. Nearby lines

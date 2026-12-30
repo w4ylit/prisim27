@@ -28,6 +28,14 @@ struct LyricsDocument {
     let lines: [LyricLine]
     let source: Source
 
+    /// Ad-libs in brackets are split out of their lines here, once, for every source and style.
+    init(album: String? = nil, artist: String? = nil, lines: [LyricLine], source: Source) {
+        self.album = album
+        self.artist = artist
+        self.lines = Adlib.separate(lines)
+        self.source = source
+    }
+
     var isSynced: Bool { lines.contains { $0.isTimed } }
 }
 
