@@ -88,7 +88,8 @@ final class LyricsCache {
         duration: TimeInterval,
         videoID: String?
     ) -> String {
-        [provider.rawValue, title, artist, album, String(Int(duration)), videoID ?? ""]
+        // "v2": results cached before the TTML fix showed raw markup, so they are not read back.
+        ["v2", provider.rawValue, title, artist, album, String(Int(duration)), videoID ?? ""]
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .joined(separator: "|")
     }

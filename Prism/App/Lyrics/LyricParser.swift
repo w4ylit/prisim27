@@ -184,11 +184,62 @@ enum LyricParser {
     /// Converts plain (untimed) lyrics into lines that are never highlighted
     /// and never seek when tapped.
     static func plainLines(_ plain: String) -> Array<LyricLine> {
-        return plain
+        let text = looksLikeTTML(plain) ? stripMarkup(unescapedMarkup(plain)) : plain
+        return text
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
             .map { LyricLine(time: 0, text: $0, isTimed: false) }
+    }
+
+    /// TTML by content: a `<tt` root, an XML declaration, or a `<span`.
+    static func looksLikeTTML(_ text: String) -> Bool {
+        ["<tt", "<?xml", "<span"].contains { text.range(of: $0, options: .caseInsensitive) != nil }
+    }
+
+    /// Markup that was escaped as text (`&lt;tt xmlns=...&gt;`), decoded back to tags.
+    static func unescapedMarkup(_ text: String) -> String {
+        guard text.contains("&lt;") || text.contains("&gt;") else { return text }
+        return text
+            .replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">")
+            .replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'")
+            .replacingOccurrences(of: "&amp;", with: "&")
+    }
+
+    /// What is left of a markup file once its tags are gone. The `<head>` (metadata and styling) is
+    /// dropped entirely. Each paragraph and line break ends a line, and each span ends a word.
+    static func stripMarkup(_ markup: String) -> String {
+        var body = markup
+        if let open = body.range(of: "<head", options: .caseInsensitive),
+           let close = body.range(of: "</head>", options: .caseInsensitive, range: open.lowerBound..<body.endIndex) {
+            body.removeSubrange(open.lowerBound..<close.upperBound)
+        }
+        var out = ""
+        var inTag = false
+        var tag = ""
+        for character in body {
+            if inTag {
+                if character == ">" {
+                    inTag = false
+                    let name = tag.lowercased()
+                    if name.hasPrefix("/p") || name.hasPrefix("br") {
+                        out.append("\n")
+                    } else if name.hasPrefix("/span") {
+                        out.append(" ")
+                    }
+                } else {
+                    tag.append(character)
+                }
+            } else if character == "<" {
+                inTag = true
+                tag = ""
+            } else {
+                out.append(character)
+            }
+        }
+        return out
     }
 
     /// Index of the active lyric line at `time`, or nil (e.g. before the

@@ -171,13 +171,15 @@ final class TTMLLines: NSObject, XMLParserDelegate {
         }
     }
 
-    /// Word-synced lines are taken as plain lines: the line's start and its whole text. The word
-    /// timings are not used, so the panel never gets a line it cannot lay out line by line.
+    /// A word-synced line keeps its words, and its text is those words. In word-synced TTML all the
+    /// text sits inside the word spans, so the text outside them is empty; before this, such a line was
+    /// dropped and the whole file fell back to showing its markup.
     private func emitLine(at start: TimeInterval) {
-        let text = plainText.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        let source = lineWords.isEmpty ? plainText : lineWords.map(\.text).joined(separator: " ")
+        let text = source.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         guard !text.isEmpty else { return }
         // The line ends where its own `end` says, or where its last word ends.
-        lines.append(LyricLine(time: start, text: text, end: lineEnd ?? lineWords.last?.end))
+        lines.append(LyricLine(time: start, text: text, words: lineWords, end: lineEnd ?? lineWords.last?.end))
     }
 
     private func localName(_ name: String) -> String {

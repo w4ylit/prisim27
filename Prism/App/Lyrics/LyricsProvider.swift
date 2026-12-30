@@ -112,7 +112,12 @@ enum LyricsProvider {
 
     /// Timestamps anywhere in the file mean it is LRC; otherwise the text is
     /// shown as untimed lines that never highlight and never seek.
-    private static func document(from text: String, source: LyricsDocument.Source) -> LyricsDocument {
+    private static func document(from raw: String, source: LyricsDocument.Source) -> LyricsDocument {
+        let text = LyricParser.unescapedMarkup(raw)
+        if LyricParser.looksLikeTTML(text) {
+            let lines = TTMLLines.parse(text)
+            if !lines.isEmpty { return LyricsDocument(lines: lines, source: source) }
+        }
         if containsTimestamp(text) {
             let lines = LyricParser.parseLRC(text)
             if !lines.isEmpty {

@@ -203,15 +203,16 @@ enum TropSources {
 
     /// LRC or TTML by content, otherwise plain lines (untimed, shown without following the audio).
     static func parseAny(_ raw: String) -> [LyricLine] {
-        let looksLikeTTML = raw.range(of: "<tt", options: .caseInsensitive) != nil
-            || raw.range(of: "<p", options: .caseInsensitive) != nil
+        let text = LyricParser.unescapedMarkup(raw)
+        let looksLikeTTML = text.range(of: "<tt", options: .caseInsensitive) != nil
+            || text.range(of: "<p", options: .caseInsensitive) != nil
         if looksLikeTTML {
-            let ttml = TTMLLines.parse(raw)
+            let ttml = TTMLLines.parse(text)
             if !ttml.isEmpty { return ttml }
         }
-        let timed = LyricParser.parseLRC(raw)
+        let timed = LyricParser.parseLRC(text)
         if !timed.isEmpty { return timed }
-        return LyricParser.plainLines(raw)
+        return LyricParser.plainLines(text)
     }
 
     private static func document(_ lines: [LyricLine], source: LyricsDocument.Source) -> LyricsDocument? {
