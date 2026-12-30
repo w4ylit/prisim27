@@ -62,16 +62,68 @@ enum LyricParser {
             }
             guard !times.isEmpty else { continue }
             // An empty line is an instrumental break: it is kept so the panel can show dots.
-            let text = stripWordTimes(rest.trimmingCharacters(in: .whitespacesAndNewlines))
+            let body = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = stripWordTimes(body)
+            let words = wordSpans(body)
             leadIndices = []
             for time in times {
                 leadIndices.append(out.count)
-                out.append(LyricLine(time: time, text: text))
+                out.append(LyricLine(time: time, text: text, words: words))
             }
         }
         // Stable by time: lines that start together keep the order they had in the file.
         let sorted = out.enumerated().sorted { ($0.element.time, $0.offset) < ($1.element.time, $1.offset) }.map(\.element)
-        return attachSameTimeLines(sorted)
+        return attachSameTimeLines(closeWords(sorted))
+    }
+
+    /// Word timings from enhanced LRC (`<mm:ss.xx>word`). A word runs to the next tag. Empty for a line
+    /// with no word tags, so plain LRC is unchanged. The last word's end is set by `closeWords`.
+    static func wordSpans(_ text: String) -> [LyricWord] {
+        var pieces: [(time: TimeInterval?, text: String)] = [(nil, "")]
+        var inTag = false
+        var tag = ""
+        for character in text {
+            if inTag {
+                if character == ">" {
+                    inTag = false
+                    if let time = timestamp(tag) {
+                        pieces.append((time, ""))
+                    } else {
+                        pieces[pieces.count - 1].text += "<" + tag + ">"
+                    }
+                } else {
+                    tag.append(character)
+                }
+            } else if character == "<" {
+                inTag = true
+                tag = ""
+            } else {
+                pieces[pieces.count - 1].text.append(character)
+            }
+        }
+        if inTag { pieces[pieces.count - 1].text += "<" + tag }
+        let timed: [(start: TimeInterval, text: String)] = pieces.compactMap { piece -> (start: TimeInterval, text: String)? in
+            guard let time = piece.time else { return nil }
+            let trimmed = piece.text.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty ? nil : (start: time, text: trimmed)
+        }
+        return timed.enumerated().map { index, word in
+            let end = index + 1 < timed.count ? timed[index + 1].start : word.start
+            return LyricWord(start: word.start, end: end, text: word.text)
+        }
+    }
+
+    /// Ends the last word of each word-timed line at the next line's start, and at most three seconds on.
+    static func closeWords(_ lines: [LyricLine]) -> [LyricLine] {
+        lines.enumerated().map { index, line in
+            guard let last = line.words.last else { return line }
+            let next = lines.dropFirst(index + 1).first { $0.time > line.time }?.time
+            let end = min(next ?? last.start + 2, last.start + 3)
+            var words = line.words
+            words[words.count - 1] = LyricWord(start: last.start, end: max(end, last.start + 0.2), text: last.text)
+            return LyricLine(time: line.time, text: line.text, isTimed: line.isTimed, words: words,
+                             backing: line.backing, end: line.end)
+        }
     }
 
     /// A line that starts at the same time as the line before it is an ad-lib of that line: it is

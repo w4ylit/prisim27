@@ -53,4 +53,18 @@ final class AdlibTests: XCTestCase {
         XCTAssertEqual(split.words.map(\.text), ["I", "love"])
         XCTAssertEqual(split.adlibs, ["(yeah)"])
     }
+
+    func testEnhancedLRCKeepsWordTimes() {
+        let lines = LyricParser.parseLRC("[00:01.00]<00:01.00>I <00:01.50>love <00:02.00>you")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(lines.first?.text, "I love you")
+        XCTAssertEqual(lines.first?.words.map(\.text), ["I", "love", "you"])
+        XCTAssertEqual(lines.first?.words.first?.start ?? -1, 1.0, accuracy: 0.001)
+        XCTAssertEqual(lines.first?.words.first?.end ?? -1, 1.5, accuracy: 0.001)
+    }
+
+    func testPlainLRCHasNoWords() {
+        let lines = LyricParser.parseLRC("[00:01.00]I love you")
+        XCTAssertEqual(lines.first?.words.isEmpty, true)
+    }
 }

@@ -88,14 +88,8 @@ struct LyricsPanelView: View {
 
     /// The lines as the chosen style shows them. Plain drops word timings, so it always reads the
     /// line times; Apple keeps them for the word-by-word painting.
-    private var shownLines: [LyricLine] {
-        guard prefs.style == .plain || prefs.style == .trop else { return document.lines }
-        return document.lines.map { line in
-            var copy = line
-            copy.words = []
-            return copy
-        }
-    }
+    /// Every style gets the words, so every style can sweep them word by word.
+    private var shownLines: [LyricLine] { document.lines }
 
     private var isBrowsing: Bool {
         guard let until = browsingUntil else { return false }
@@ -325,13 +319,18 @@ struct LyricsPanelView: View {
         let distance = abs(index - (liveFocus ?? 0))
 
         return VStack(alignment: .leading, spacing: 0) {
-            Text(line.text)
-                .font(.system(
-                    size: prefs.size.points * CGFloat(dev.lyricScale),
-                    weight: active ? .bold : .semibold
-                ))
-                .foregroundColor(active ? Theme.textPrimary : Theme.textSecondary)
-                .lineSpacing(LyricsSpacing.line)
+            ZStack(alignment: .leading) {
+                Text(line.text).foregroundColor(active && line.words.isEmpty ? Theme.textPrimary : Theme.textSecondary)
+                if active && !line.words.isEmpty {
+                    ActiveLyricText(lines: shownLines, index: index, base: Theme.textSecondary, fill: Theme.textPrimary)
+                        .transition(.opacity)
+                }
+            }
+            .font(.system(
+                size: prefs.size.points * CGFloat(dev.lyricScale),
+                weight: active ? .bold : .semibold
+            ))
+            .lineSpacing(LyricsSpacing.line)
             adLibs(line, color: Theme.textSecondary)
         }
         .opacity(Self.tropOpacity(distance))
@@ -702,7 +701,7 @@ private struct LyricFocusWatcher: View {
 }
 
 /// The sung line: the only one that redraws on the clock. It works out its own progress.
-private struct ActiveLyricText: View {
+struct ActiveLyricText: View {
     let lines: [LyricLine]
     let index: Int
     let base: Color

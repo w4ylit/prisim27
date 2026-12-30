@@ -217,13 +217,22 @@ struct AppleMusicPlayerView: View {
             if let index, lines.indices.contains(index) {
                 // The ad-libs of this line sit under it, in the same block, as a small semibold line.
                 VStack(spacing: 2) {
-                    Text(lines[index].text)
-                        .font(Theme.body(16))
-                        .foregroundColor(ink.primary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.85)
-                        .frame(maxWidth: .infinity)
+                    ZStack {
+                        Text(lines[index].text)
+                            .font(Theme.body(16))
+                            .foregroundColor(lines[index].words.isEmpty ? ink.primary : ink.secondary)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.85)
+                            .frame(maxWidth: .infinity)
+                        // Word-timed lines are swept word by word, as in the other styles.
+                        if !lines[index].words.isEmpty {
+                            ActiveLyricText(lines: lines, index: index, base: ink.secondary, fill: ink.primary)
+                                .font(Theme.body(16))
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
                     if !lines[index].backing.isEmpty {
                         Text(lines[index].backing.joined(separator: " "))
                             .font(.system(size: 16 * CGFloat(MornyeLyricMotion.backingScale), weight: .semibold))
