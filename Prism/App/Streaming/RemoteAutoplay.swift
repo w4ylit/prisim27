@@ -100,6 +100,7 @@ final class RemoteAutoplay: ObservableObject {
     /// resolves as it reaches them. A home card or a playlist hands over this way.
     func play(_ remotes: [RemoteTrack], startingAt index: Int, player: LocalPlayer) async {
         guard remotes.indices.contains(index) else { return }
+        SongLoadLog.tapped(remotes[index].title)
         session &+= 1
         installResolver(for: player)
 
@@ -135,6 +136,7 @@ final class RemoteAutoplay: ObservableObject {
 
     /// Plays a remote track and fills the queue with what YouTube Music says is next.
     func begin(_ remote: RemoteTrack, player: LocalPlayer) async {
+        SongLoadLog.tapped(remote.title)
         session &+= 1
         let mine = session
         seen = [remote.id]

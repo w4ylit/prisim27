@@ -34,7 +34,7 @@ enum Trace {
 
     /// The last `count` breadcrumbs, oldest first, as the text of a log file: the build, when it
     /// was exported, any stall on record, then one line per event.
-    static func exportText(count: Int = 20) -> String {
+    static func exportText(count: Int = 120) -> String {
         lock.lock()
         let last = Array(events.suffix(count))
         lock.unlock()
@@ -55,7 +55,7 @@ enum Trace {
     }
 
     /// Writes `exportText` to a .txt file in the temporary folder, ready to share.
-    static func exportFile(count: Int = 20) throws -> URL {
+    static func exportFile(count: Int = 120) throws -> URL {
         let name = "Prism-logs-\(Int(Date().timeIntervalSince1970)).txt"
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         try exportText(count: count).write(to: url, atomically: true, encoding: .utf8)

@@ -87,6 +87,8 @@ final class LocalPlayer {
     /// player is shown for that whole time, with the metadata that is already
     /// known, rather than staying invisible until the first sound.
     private(set) var isPreparing = false
+    /// Set while a quality upgrade replays the same song, so it is not logged as a new tap.
+    private var upgrading = false
 
     /// Installed by the streaming layer. Turns a *name* the queue is holding into
     /// a file the engine can play. This is what lets the queue contain what
@@ -273,7 +275,9 @@ final class LocalPlayer {
         var tracks = queue
         tracks[queueIndex] = track
         // Loading the new stream is what changes the sound; the seek then puts it back in place.
+        upgrading = true
         play(track, in: tracks)
+        upgrading = false
         seek(to: resume)
         if !wasPlaying { pause() }
         Trace.mark("quality: now playing \(track.bitrateKbps) kbps")
@@ -281,6 +285,7 @@ final class LocalPlayer {
 
     func play(_ track: Track, in tracks: [Track]) {
         guard !tracks.isEmpty else { return }
+        if !upgrading { SongLoadLog.tappedIfIdle(track.title) }
         isPreparing = false
         if shuffle, let index = tracks.firstIndex(of: track) {
             var rest = tracks
@@ -300,6 +305,7 @@ final class LocalPlayer {
         if shuffled != shuffle { shuffle = shuffled }
         queue = shuffled ? tracks.shuffled() : tracks
         queueIndex = 0
+        if !upgrading, let first = queue.first { SongLoadLog.tappedIfIdle(first.title) }
         loadCurrent(from: 0, autoplay: true)
     }
 
@@ -678,6 +684,7 @@ final class LocalPlayer {
                 node.play()
                 isPlaying = true
                 startClock()
+                SongLoadLog.ready(track)
             } else {
                 isPlaying = false
                 stopClock()
@@ -750,6 +757,7 @@ final class LocalPlayer {
             try fallback.load(url: track.url, at: time)
             isPlaying = autoplay
             if autoplay { fallback.play() } else { fallback.pause() }
+            if autoplay { SongLoadLog.ready(track) }
             duration = fallback.duration > 0 ? fallback.duration : track.duration
             currentTime = time
             lastError = "Engine fallback: \(reason)"
@@ -775,6 +783,10 @@ final class LocalPlayer {
         mixedCacheStarted = false
         network.onFinish = { [weak self] in self?.streamFinished() }
         network.onFailure = { [weak self] message in self?.streamFailed(message) }
+        network.onReady = { [weak self] in
+            guard let self, let track = self.current else { return }
+            SongLoadLog.ready(track)
+        }
         network.load(url: track.url, headers: track.streamHeaders ?? [:], at: time, autoplay: autoplay)
         duration = track.duration
         currentTime = time
@@ -796,6 +808,7 @@ final class LocalPlayer {
     /// copy, from the same place, so the listener hears a short pause rather than a skip.
     private func streamFailed(_ message: String) {
         Trace.mark("stream failed: \(message.prefix(40))")
+        if let track = current { SongLoadLog.failedOver(track, reason: message) }
         network.stop()
         guard queue.indices.contains(queueIndex), let saveAndPlay = streamFallback else {
             isPlaying = false

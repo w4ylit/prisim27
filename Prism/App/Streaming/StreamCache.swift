@@ -471,7 +471,9 @@ final class StreamCache: ObservableObject {
     /// not probed again here; that second round trip used to sit in front of every song.
     private func bitChordStreamTrack(for remote: RemoteTrack, album: String? = nil) async -> Track? {
         guard let bit = await BitChordYouTube.format(videoID: remote.id) else { return nil }
-        return await youTubeTrack(from: bit, for: remote, album: album)
+        let track = await youTubeTrack(from: bit, for: remote, album: album)
+        SongLoadLog.answered(videoID: remote.id, source: "BitChord \(bit.client)")
+        return track
     }
 
     /// A streamed song's cover, fetched after the song has started. The song does not wait for it. The cover
@@ -498,6 +500,7 @@ final class StreamCache: ObservableObject {
     }
 
     private func youTubeTrack(from format: YouTubeAudio.Format, for remote: RemoteTrack, artist: String? = nil, album: String? = nil) async -> Track {
+        SongLoadLog.answered(videoID: remote.id, source: "YouTube \(format.client)")
         var track = Track(
             url: format.url,
             title: remote.title,

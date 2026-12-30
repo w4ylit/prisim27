@@ -21,6 +21,8 @@ final class StreamingPlayback {
     var onFinish: (() -> Void)?
     /// Called when the stream cannot be played. The message says why.
     var onFailure: ((String) -> Void)?
+    /// Called once the streamed item is ready to play (the song can start).
+    var onReady: (() -> Void)?
 
     private var player: AVPlayer?
     private var item: AVPlayerItem?
@@ -65,6 +67,7 @@ final class StreamingPlayback {
                     self.onFailure?(message)
                 } else if status == .readyToPlay {
                     self.started = true
+                    self.onReady?()
                     let seconds = observed.duration.seconds
                     if seconds.isFinite, seconds > 0 { self.duration = seconds }
                 }
