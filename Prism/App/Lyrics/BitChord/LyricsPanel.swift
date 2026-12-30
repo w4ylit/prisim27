@@ -655,12 +655,12 @@ private struct LyricRow: View {
                             .transition(subTransition)
                     }
                     if let backing = line.background {
-                        voice(backing.withoutBracketPunctuation(), typeface: .backing, room: 0, glow: 0)
+                        voice(backing, typeface: .backing, room: 0, glow: 0)
                             .padding(.horizontal, room)
                             .padding(.bottom, room)
                             .opacity(LyricRowStyle.backingAlpha)
                         if let subBacking = sub?.background, subBacking.text.lyricDiffers(from: backing.text) {
-                            voice(subBacking.withoutBracketPunctuation(), typeface: .subBacking, room: 0, glow: 0)
+                            voice(subBacking, typeface: .subBacking, room: 0, glow: 0)
                                 .padding(.horizontal, room)
                                 .padding(.bottom, room)
                                 .offset(y: -LyricsPanelMetrics.subTuck)
@@ -716,7 +716,7 @@ private struct LyricRow: View {
     }
 
     private var accessibilityText: String {
-        [line.text, sub.map(\.text), line.background?.withoutBracketPunctuation().text]
+        [line.text, sub.map(\.text), line.background?.text]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
             .joined(separator: ", ")

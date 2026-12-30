@@ -52,14 +52,16 @@ enum BitChordLyricAdapter {
     /// its time and is not highlighted.
     static func lines(from source: [LyricLine]) -> [BCLyricLine] {
         source.map { line in
-            BCLyricLine(
+            // Parenthetical ad-libs leave the lead and become a backing line, brackets kept (BitChordAdlib).
+            let split = BitChordAdlib.split(text: line.text, words: line.words)
+            return BCLyricLine(
                 timeMs: milliseconds(line.time),
-                text: line.text,
-                words: line.words.map { word in
+                text: split.text,
+                words: split.words.map { word in
                     BCLyricWord(startMs: milliseconds(word.start), endMs: milliseconds(word.end), text: word.text)
                 },
                 sungUntilMs: line.end.map(milliseconds),
-                backing: line.backing,
+                backing: split.adlibs + line.backing,
                 isTimed: line.isTimed
             )
         }
