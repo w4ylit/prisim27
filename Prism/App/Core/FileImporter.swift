@@ -1,9 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The system file picker, scoped to audio, copying the chosen files into the
-/// app's own folder so the library owns them (no security-scoped bookmarks to
-/// keep alive, no dependency on the original location).
+/// The system file picker, scoped to audio. The chosen files are opened where they are: the
+/// library keeps a bookmark to each one and plays it from its own location.
 struct FileImporter: UIViewControllerRepresentable {
     let onPick: ([URL]) -> Void
 
@@ -14,7 +13,7 @@ struct FileImporter: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         let picker = UIDocumentPickerViewController(
             forOpeningContentTypes: [UTType.audio, UTType.mpeg4Audio, UTType.wav, UTType.mp3, UTType.aiff],
-            asCopy: true
+            asCopy: false
         )
         picker.allowsMultipleSelection = true
         picker.delegate = context.coordinator

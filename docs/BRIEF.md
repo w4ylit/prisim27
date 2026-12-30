@@ -192,3 +192,16 @@ Consequences, in order of how much they change the plan:
 4. The iOS 15 floor stops being negotiable in a *different* way: YouTube Music requires
    iOS 16+ in the App Store, which is precisely why this client exists. Every port must
    still compile at 15.0, no matter what target the source repo used.
+
+---
+
+## 5. Rules for bringing in UI from another project (owner's rule, 2026-12)
+
+1. **Keep Prism's sizes.** When copying a screen, a card or a control from BitChord or anywhere
+   else, copy the *style* (colour, layout, shape, motion, what is shown) and keep Prism's own
+   sizes: card art 104 pt on Home, 132 pt for album cards, 140 pt in the Library grid, the
+   `Theme` type ramp (`Theme.title`, `Theme.body`, `Theme.micro`, `Theme.detail`). The iPhone SE
+   (320×568) is the design target. A bigger card that looks right on a Pro-size phone is wrong here.
+2. **Do not import iOS 16/17 APIs** (section 2 lists them). Replace them with `Prism/Compat/`
+   equivalents before the file is copied.
+3. **Say what was copied.** Keep the GPL-3.0 attribution in the file header or the README.

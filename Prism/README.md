@@ -35,5 +35,6 @@ brew install xcodegen
 ## Third-party
 
 - Colour extraction and equalizer presets: imported from Trop (GPL-3.0), personal use only.
+- Marquee text (`App/Design/MarqueeText.swift`): adapted from Trop (GPL-3.0) for iOS 15.
 - Playback queue and policy: vendored from BitChord-iOS (GPL-3.0), personal use only.
 - See `docs/ytmusic-clients-survey.md` for why no other public client could be the base.

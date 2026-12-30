@@ -1,65 +1,71 @@
-# Prism 27
+# Prism
 
-A personal SwiftUI app that makes Apple Music look like the iOS 27 Music app on older devices — built for an iPhone 6s, minimum **iOS 15**.
+A personal iPhone music app for iOS 15 and later, built for an iPhone 6s first. It plays your local
+music library and streams from YouTube Music, and shows lyrics in four styles.
 
-> This project was written with AI assistance by someone who doesn't code. It's a personal project, but you're free to build on it (see [License](#license)).
->
-> Note: Prism 27 does **not** modify the Apple Music app itself (that's not possible on iOS) — it's a separate player/remote for your Apple Music library.
+> Personal project, built with AI assistance by someone who doesn't code. Use it, learn from it, or
+> build on it, but check the licence notes below first.
 
-## Features
+**Branch:** `arena/e562bc96-prisim27`. It is a working branch, and it is not released. Some features
+are still being ported or tuned, and the newest builds have not all been run on a device.
 
-- iOS 27-style Library, Search, mini player, and full now-playing screen
-- Playlists, albums (Recently Added), and songs browsing
-- Shuffle, repeat, scrubbing, and queue-aware next/previous
-- Time-synced lyrics from [LRCLIB](https://lrclib.net) — fetched **only when you open the lyrics view**
-- Works with your existing Apple Music library (subscription not required for locally stored songs)
+## Where the code is
+
+| Path | What it is |
+|---|---|
+| `Prism/` | The app. `Prism/project.yml` generates `Prism.xcodeproj` with XcodeGen. |
+| `Prism/App/` | The app code: `Core` (playback, library, downloads), `Lyrics`, `Player`, `Screens`, `Shell`, `Streaming`, `Design`. |
+| `Prism/Compat/` | iOS 15 shims for newer Swift and SwiftUI APIs. |
+| `Prism/Tests/` | Unit tests for the parsers and logic. |
+| `Packages/` | Vendored Swift packages: `SwiftyTube`, `SwiftyJS`, `Opus`. |
+| `docs/` | Notes, status, and design decisions. Start with `docs/STATUS.md`. |
+| `Sources/`, `project.yml` (root) | The old Prism 27 template. Not the app, and not built by CI. |
+
+`Prism/README.md` has the developer notes for the app itself.
+
+## What it does
+
+- **Library:** your local music, scanned from the app's Documents folder. Shows each file's codec, bit rate, and whether it is hi-res. Sort options and a grid view.
+- **Streaming:** search, artist and album pages, Discover, and Home through YouTube Music. Sign-in is optional.
+- **Player:** gapless queue, 10-band equaliser with presets, scrubbing, up next, and a marquee for long titles.
+- **SponsorBlock:** skips sponsor segments in streamed tracks.
+- **Downloads:** downloads for offline play, with an active-download row.
+- **Lyrics:** several sources, including LRCLIB, LyricsPlus, BetterLyrics, Musixmatch, Netease, KuGou, and Genius. Lyrics are cached on the device. Four views: Plain, Apple, Trop, and Mornye. Mornye's style is copied from the Mornye app. Ad-libs appear under their line once it is sung, and instrumental breaks show dots.
+- **Settings:** lyric source order, appearance, and dev options.
+
+Not done yet: Discord Rich Presence (blocked: Discord's presence on iOS needs account linking that
+has not been built), and a few Trop-style home features that need iOS 17.
 
 ## Privacy
 
-- Your library is read locally through the MediaPlayer framework. **Nothing in your library leaves the device.**
-- Lyrics: when you tap the lyrics button, the song's title, artist, album, and duration are sent to the public LRCLIB API (`lrclib.net`) to look up lyrics. No other data is sent, and no requests are made while you're not viewing lyrics.
+- Local files are read on the device. They are not uploaded anywhere.
+- Lyrics: when you open a lyrics view, the song title, artist, album, and duration are sent to the chosen lyrics providers to look up lyrics.
+- Streaming: when you use YouTube Music features, requests go to YouTube Music. SponsorBlock sends the video ID to its API to get skip times.
 
-## Building from source
+## Building
 
-Requirements: macOS with Xcode 14+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+You need a Mac with Xcode, and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
-```sh
+```bash
 brew install xcodegen
+cd Prism
 xcodegen generate
-open Prism27.xcodeproj
+open Prism.xcodeproj
 ```
 
-Select a simulator or your device and Run. Grant Apple Music access when prompted.
+To build for the simulator from the command line, run `./tools/verify.sh` from the repo root. Add
+`--test` to run the unit tests too.
 
-## Installing on a device (sideloading)
+Installing on a device: the CI build makes an unsigned IPA. Sideload it with
+[AltStore](https://altstore.io/), [SideStore](https://side.store/), or Sideloadly. Free Apple ID
+signing expires every 7 days.
 
-The GitHub Actions workflow (**Actions → "Build Prism 27 IPA" → latest run → `Prism27-IPA` artifact**) produces an **unsigned** IPA, so it can't be installed directly. Use a sideloading tool:
+CI runs on GitHub Actions (`.github/workflows/build.yml`). A Codemagic pipeline is also in
+`codemagic.yaml`. Both are sometimes blocked by runner capacity or by free minute limits.
 
-- [AltStore](https://altstore.io/) (requires a computer running AltServer; free Apple ID accounts expire every 7 days and must be refreshed)
-- [SideStore](https://side.store/) (refreshes on-device, no computer after setup)
-- Sideloadly
+## Licence and third-party code
 
-You can also just run the project from Xcode with your own Apple ID (free personal signing works for 7 days).
-
-## Tests
-
-Unit tests cover the lyric parsing/timing logic:
-
-```sh
-xcodegen generate
-xcodebuild test -project Prism27.xcodeproj -scheme Prism27 -destination 'platform=iOS Simulator,name=iPhone 16'
-```
-
-CI runs the test suite on every push and pull request, and publishes the unsigned IPA only after tests pass.
-
-## Alternative CI: Codemagic
-
-If GitHub's macOS runners are unavailable (they have recurring capacity outages), the repo also ships a [`codemagic.yaml`](codemagic.yaml) that runs the exact same pipeline on Codemagic's free cloud Macs:
-
-1. Sign up at [codemagic.io](https://codemagic.io) with GitHub — free plan includes 500 macOS minutes per month.
-2. Add the `w4ylit/prisim27` repository; Codemagic detects `codemagic.yaml` automatically.
-3. Start the **Build Prism 27 IPA** workflow (runs on every push). Download `Prism27.ipa` from the build page's **Artifacts** section — straight to your phone's browser if you like.
-
-## License
-
-[MIT](LICENSE)
+The repository's `LICENSE` file is MIT. However, the app includes code taken from GPL-3.0 projects,
+including Trop, BitChord-iOS, SwiftyMedia's SwiftyTube, and SwiftyJS. Those parts stay under GPL-3.0.
+Check the licence terms before you distribute the app or reuse its code. The app notes list each
+source, for example `Prism/README.md` and `Packages/SwiftyTube/README-PRISM.md`.

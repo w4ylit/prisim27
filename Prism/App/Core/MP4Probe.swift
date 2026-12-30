@@ -21,7 +21,7 @@ enum MP4Probe {
                 return "This file is protected (FairPlay). Apple Music downloads cannot be played by another app."
             }
             if codecs.contains(where: { $0.caseInsensitiveCompare("Opus") == .orderedSame }) {
-                return "Opus audio inside an .m4a. iOS has no Opus decoder, so AVFoundation refuses the file — convert to AAC or FLAC."
+                return "Opus audio inside an .m4a. iOS has no Opus decoder, so AVFoundation refuses it — Prism decodes it to PCM once, then plays that."
             }
             if codecs.contains("fLaC") {
                 return "FLAC inside an .m4a. AVFoundation reads FLAC as .flac or .caf, not in an MP4 container."

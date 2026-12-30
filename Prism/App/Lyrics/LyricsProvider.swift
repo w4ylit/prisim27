@@ -3,14 +3,51 @@ import Foundation
 
 /// One track's lyrics, ready for the panel.
 struct LyricsDocument {
+    /// The album and artist the source names for this recording, when it names them. Used to fill in a
+    /// streamed song that came without them. Nil for sources that do not say.
+    var album: String? = nil
+    var artist: String? = nil
     enum Source: String {
         case sidecar = "LRC file"
         case embedded = "Embedded"
         case remote = "LRCLIB"
+        case simpMusic = "SimpMusic"
+        case limusic = "Limusic"
+        case betterLyrics = "BetterLyrics"
+        case youTubeMusic = "YouTube Music"
+        case lrcRed = "lrc.red"
+        case unison = "Unison"
+        case paxsenix = "Paxsenix"
+        case musixmatch = "Musixmatch"
+        case netease = "Netease"
+        case kugou = "KuGou"
+        case genius = "Genius"
+        case lyricsPlus = "LyricsPlus"
     }
 
     let lines: [LyricLine]
     let source: Source
+
+    /// Ad-libs in brackets are split out of their lines here, once, for every source and style.
+    init(album: String? = nil, artist: String? = nil, lines: [LyricLine], source: Source) {
+        self.album = album
+        self.artist = artist
+        self.lines = Adlib.separate(LyricsDocument.instrumentalMarksRemoved(lines))
+        self.source = source
+    }
+
+    /// A line that is only music notes (`♪`, `♫`, ...) is an instrumental stretch, not text. It becomes a
+    /// timed line with no text, so the panel shows its dots from its time until the next line starts.
+    /// An untimed line that is only notes is dropped: there is no time to hang dots on.
+    static func instrumentalMarksRemoved(_ lines: [LyricLine]) -> [LyricLine] {
+        lines.compactMap { line in
+            guard LyricParser.isMusicMarkOnly(line.text) else { return line }
+            guard line.isTimed else { return nil }
+            var dots = LyricLine(time: line.time, text: "", isTimed: true, end: line.end)
+            dots.backing = line.backing
+            return dots
+        }
+    }
 
     var isSynced: Bool { lines.contains { $0.isTimed } }
 }
@@ -88,7 +125,12 @@ enum LyricsProvider {
 
     /// Timestamps anywhere in the file mean it is LRC; otherwise the text is
     /// shown as untimed lines that never highlight and never seek.
-    private static func document(from text: String, source: LyricsDocument.Source) -> LyricsDocument {
+    private static func document(from raw: String, source: LyricsDocument.Source) -> LyricsDocument {
+        let text = LyricParser.unescapedMarkup(raw)
+        if LyricParser.looksLikeTTML(text) {
+            let lines = TTMLLines.parse(text)
+            if !lines.isEmpty { return LyricsDocument(lines: lines, source: source) }
+        }
         if containsTimestamp(text) {
             let lines = LyricParser.parseLRC(text)
             if !lines.isEmpty {

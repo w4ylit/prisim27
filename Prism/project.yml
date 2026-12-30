@@ -21,6 +21,31 @@ settings:
       SWIFT_OPTIMIZATION_LEVEL: "-O"
       ENABLE_NS_ASSERTIONS: "NO"
       DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+packages:
+  # SwiftyTube and SwiftyJS, vendored from github.com/SwiftyMedia (GPL-3.0), lowered from iOS 17 to the
+  # iOS 15 floor; see Packages/SwiftyTube/README-PRISM.md for the changes made.
+  SwiftyJS:
+    path: ../Packages/SwiftyJS
+  SwiftyTube:
+    path: ../Packages/SwiftyTube
+  # GRDB: the SQLite layer for the lyrics cache and listening history (Trop's storage, iOS 11+).
+  GRDB:
+    url: https://github.com/groue/GRDB.swift.git
+    from: 6.29.3
+  # Xiph Opus, vendored source (see Packages/Opus/README.md). iOS ships no Opus
+  # decoder, and the owner's .m4a files are Opus in an MP4 container.
+  Opus:
+    path: ../Packages/Opus
+  # BitChord's YouTube stream resolver, copied as it stands (GPL-3.0). Its own module, so its names
+  # do not clash with SwiftyTube's. See Packages/BitChordStreams/LICENSE-BitChord.
+  BitChordStreams:
+    path: ../Packages/BitChordStreams
+  # Perception: the iOS 15 backport of @Observable (@Perceptible), the same package BitChord uses.
+  # Added ahead of the @Observable conversion; nothing imports it yet. MIT.
+  Perception:
+    url: https://github.com/pointfreeco/swift-perception.git
+    from: 2.0.0
+
 targets:
   Prism:
     type: application
@@ -39,6 +64,14 @@ targets:
       - Assets.xcassets
       # Prism/Legacy/ is the previous UI, kept for reference only and
       # deliberately excluded from the build.
+      # - Legacy
+    dependencies:
+      - package: Opus
+      - package: GRDB
+      - package: SwiftyTube
+      - package: BitChordStreams
+        product: StreamResolution
+      - package: Perception
     info:
       path: Generated/Info.plist
       properties:
@@ -68,18 +101,14 @@ targets:
   PrismTests:
     type: bundle.unit-test
     platform: iOS
-    # Host-less logic tests (same arrangement as the template): the pure
-    # shell types compile straight into the test bundle, no TEST_HOST.
+    # Hosted unit tests: the bundle runs inside the Prism app, so `@testable import Prism`
+    # sees every app type (ShellTab, Theme, LibraryIndex, StreamCache, ...). The earlier
+    # host-less arrangement compiled only seven files into the bundle, and the rest of the
+    # tests could not find their types.
     sources:
       - path: Tests
-      # Pure logic only: no UIKit, no AVFoundation, so the bundle stays host-less.
-      - path: App/Shell/ShellTab.swift
-      - path: App/Streaming/InnerTube.swift
-      - path: App/Core/FlacTags.swift
-      - path: App/Streaming/JioSaavn.swift
-      - path: App/Core/Formatting.swift
-      - path: App/Core/EqualizerPresets.swift
-      - path: App/Lyrics/LyricParser.swift
+    dependencies:
+      - target: Prism
     settings:
       base:
         PRODUCT_NAME: $(TARGET_NAME)
@@ -89,3 +118,5 @@ targets:
         CODE_SIGN_IDENTITY: ""
         CODE_SIGNING_REQUIRED: "NO"
         CODE_SIGNING_ALLOWED: "NO"
+        TEST_HOST: "$(BUILD_PRODUCTS_DIR)/Prism.app/Prism"
+        BUNDLE_LOADER: "$(TEST_HOST)"

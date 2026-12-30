@@ -24,6 +24,15 @@ workflows:
           source: true
       cancel_previous_builds: true
     scripts:
+      - name: Check vendored code
+        script: |
+          set -eo pipefail
+          # A demo program left inside Packages/ compiles happily and then
+          # collides with the app's own main at link time — which is exactly how
+          # the Opus build failed once ("duplicate symbol '_main'"). Cheap here,
+          # expensive after a full compile.
+          python3 tools/check_vendor.py
+
       - name: Install XcodeGen
         script: |
           set -eo pipefail
@@ -79,6 +88,7 @@ workflows:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            -skipMacroValidation \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
@@ -89,6 +99,9 @@ workflows:
           set -eo pipefail
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/Prism.app Payload/
+          # Sign with the Keychain group the session is stored in, so a reinstall (TrollStore)
+          # finds the same items. Packaging only: the Xcode project is not changed.
+          codesign --force --deep --sign - --entitlements Prism/App/Prism.entitlements Payload/Prism.app
           zip -r Prism.ipa Payload
 
       # Tests run last and are advisory: the app target compiling is what
@@ -106,6 +119,7 @@ workflows:
           if xcodebuild test \
             -project Prism/Prism.xcodeproj \
             -scheme Prism \
+            -skipMacroValidation \
             -destination "id=$UDID" \
             2>&1 | tee test.log; then
             echo "TESTS PASSED"
@@ -136,6 +150,15 @@ workflows:
           source: true
       cancel_previous_builds: true
     scripts:
+      - name: Check vendored code
+        script: |
+          set -eo pipefail
+          # A demo program left inside Packages/ compiles happily and then
+          # collides with the app's own main at link time — which is exactly how
+          # the Opus build failed once ("duplicate symbol '_main'"). Cheap here,
+          # expensive after a full compile.
+          python3 tools/check_vendor.py
+
       - name: Install XcodeGen
         script: |
           set -eo pipefail
