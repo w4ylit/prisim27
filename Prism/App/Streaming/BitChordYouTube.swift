@@ -10,7 +10,13 @@ import StreamResolution
 ///
 /// The resolver is one shared actor. It keeps its own visitor data and cipher cache, as in BitChord.
 enum BitChordYouTube {
-    private static let resolver = StreamResolver.standard()
+    /// Wired as BitChord's app wires it: the PoToken provider (its BotGuard token is minted in a web view,
+    /// and `prewarm()` pays for it) and the signed-in session. The session is Prism's own cookie header.
+    /// The playback ceiling is left at its default (no limit): Prism has no per-network quality setting yet.
+    private static let resolver = StreamResolver.standard(
+        poTokens: WebViewPoTokenProvider(),
+        auth: PrismStreamAuth()
+    )
 
     /// Creates the resolver now, at launch, so it is ready before the add-ons are warmed and its first
     /// song does not pay for it. Safe to call more than once: the resolver is created once.
