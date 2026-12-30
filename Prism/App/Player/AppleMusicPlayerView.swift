@@ -140,6 +140,7 @@ struct AppleMusicPlayerView: View {
         }.value
         backdrop = blurred.0
         backdropLuminance = blurred.1
+        Trace.mark("apple backdrop luminance \(Int(blurred.1 * 100))%, veil \(Int(Self.veil(forLuminance: blurred.1) * 100))%")
     }
 
     // MARK: - Top bar

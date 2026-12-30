@@ -559,6 +559,7 @@ struct LyricsPanelView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             // No "before" reading came, so the list was never moved: move it to the line now.
             if flipPhase == .measuringBefore {
+                Trace.mark("lyrics flip: no reading after 0.5 s, scrolled to the line")
                 scrollToFocus(proxy, animated: true)
             }
             if flipPhase != .idle {

@@ -1,3 +1,4 @@
+import QuartzCore
 import Foundation
 import StreamResolution
 
@@ -14,7 +15,7 @@ enum BitChordYouTube {
     /// and `prewarm()` pays for it) and the signed-in session. The session is Prism's own cookie header.
     /// The playback ceiling is left at its default (no limit): Prism has no per-network quality setting yet.
     private static let resolver = StreamResolver.standard(
-        poTokens: WebViewPoTokenProvider(),
+        poTokens: TimedPoTokenProvider(inner: WebViewPoTokenProvider()),
         auth: PrismStreamAuth()
     )
 
@@ -28,16 +29,22 @@ enum BitChordYouTube {
     /// id) in the background, as BitChord does at launch. Without it the first song paid for that setup itself.
     private static let warmed: Void = {
         _ = resolver
-        Task.detached(priority: .utility) { await resolver.prewarm() }
+        Task.detached(priority: .utility) {
+            let began = CACurrentMediaTime()
+            await resolver.prewarm()
+            Trace.mark("bitchord prewarm \(Int((CACurrentMediaTime() - began) * 1000)) ms")
+        }
     }()
 
     /// A playable audio address for `videoID`, in the shape the rest of the streaming code expects.
     /// Nil on any failure, and nil while the Dev switch is off.
     static func format(videoID: String) async -> YouTubeAudio.Format? {
         guard await MainActor.run(body: { PortSwitches.shared.bitChordStreams }) else { return nil }
+        let began = CACurrentMediaTime()
         do {
             let stream = try await resolver.resolve(videoID)
-            Trace.mark("bitchord: \(stream.profileId) itag \(stream.itag) for \(videoID.prefix(8))")
+            let ms = Int((CACurrentMediaTime() - began) * 1000)
+            Trace.mark("bitchord: \(stream.profileId) itag \(stream.itag) for \(videoID.prefix(8)) in \(ms) ms")
             return YouTubeAudio.Format(
                 url: stream.url,
                 itag: stream.itag,
@@ -47,7 +54,8 @@ enum BitChordYouTube {
                 userAgent: stream.mediaHeaders["User-Agent"] ?? "Mozilla/5.0"
             )
         } catch {
-            Trace.mark("bitchord: no address for \(videoID.prefix(8)): \(error.localizedDescription)")
+            let ms = Int((CACurrentMediaTime() - began) * 1000)
+            Trace.mark("bitchord: no address for \(videoID.prefix(8)) after \(ms) ms: \(error.localizedDescription.prefix(80))")
             return nil
         }
     }

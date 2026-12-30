@@ -10,7 +10,11 @@ import StreamResolution
 struct PrismStreamAuth: StreamAuthProvider {
     func streamAuthSession() async -> StreamAuthSession? {
         let headers = YouTubeSessionHeaders.current()
-        guard let cookie = headers["Cookie"], !cookie.isEmpty else { return nil }
+        guard let cookie = headers["Cookie"], !cookie.isEmpty else {
+            Trace.mark("auth: signed out, anonymous request")
+            return nil
+        }
+        Trace.mark("auth: signed in, cookie \(cookie.count) chars")
         return StreamAuthSession(cookie: cookie, authUser: headers["X-Goog-AuthUser"] ?? "0")
     }
 }

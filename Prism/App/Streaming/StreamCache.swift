@@ -1,3 +1,4 @@
+import QuartzCore
 import CryptoKit
 import SwiftUI
 import UIKit
@@ -462,8 +463,15 @@ final class StreamCache: ObservableObject {
         request.setValue("bytes=0-1", forHTTPHeaderField: "Range")
         if let userAgent { request.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
         request.timeoutInterval = 10
+        let began = CACurrentMediaTime()
+        let host = url.host ?? "?"
+        func ms() -> Int { Int((CACurrentMediaTime() - began) * 1000) }
         guard let (_, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse else { return false }
+              let http = response as? HTTPURLResponse else {
+            Trace.mark("probe failed after \(ms()) ms \(host)")
+            return false
+        }
+        Trace.mark("probe \(http.statusCode) in \(ms()) ms \(host)")
         return http.statusCode == 200 || http.statusCode == 206
     }
 
@@ -487,11 +495,13 @@ final class StreamCache: ObservableObject {
             artworkRevision += 1
             return
         }
+        let began = CACurrentMediaTime()
         Task {
             guard let url = await cover(),
                   let data = await ArtworkSquare.fetch(url, role: .visible),
                   let image = UIImage(data: data)
             else { return }
+            Trace.mark("cover \(track.title.prefix(18)) in \(Int((CACurrentMediaTime() - began) * 1000)) ms")
             ArtworkCache.shared.setObject(image, forKey: trackKey)
             ArtworkCache.shared.setObject(image, forKey: queueKey)
             artworkRevision += 1
